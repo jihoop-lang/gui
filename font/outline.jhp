@@ -1,0 +1,165 @@
+import std.arena as memory
+import "tables.jhp" { Face, Slice, glyph_data, word }
+
+pub struct Point { x: f32, y: f32, flags: i64 }
+pub struct Outline {
+    points: *Point, count: i64, capacity: i64
+    ends: *i64, contours: i64, reserved: i64
+    parts: i64
+}
+
+struct Reader { data: Slice, pos: i64 }
+
+fn byte(r: *Reader) -> i64 {
+    let at = r.pos
+    r.pos += 1
+    if at >= r.data.size { return 0 }
+    r.data.data[at] as i64
+}
+
+fn short(r: *Reader) -> i64 {
+    let at = r.pos
+    r.pos += 2
+    word(r.data, at)
+}
+
+fn delta(r: *Reader, flags: i64, tiny: i64, same: i64) -> i64 {
+    if (flags & tiny) != 0 {
+        let v = byte(r)
+        if (flags & same) == 0 { return -v }
+        return v
+    }
+    if (flags & same) != 0 { return 0 }
+    short(r) as i16 as i64
+}
+
+fn simple(a: *memory.Arena, r: *Reader, o: *Outline, contours: i64) -> bool {
+    if contours + o.contours > 8192 || r.pos + 2 * contours + 2 > r.data.size { return false }
+    memory.reserve_array(i64, a, &o.ends, o.contours, &o.reserved, o.contours + contours)
+    var n = 0
+    var i = 0
+    while i < contours {
+        let end = short(r)
+        if end < n { return false }
+        n = end + 1
+        o.ends[o.contours + i] = o.count + end
+        i += 1
+    }
+    o.contours += contours
+    let instructions = short(r)
+    r.pos += instructions
+    if r.pos >= r.data.size || n + o.count > 65536 { return false }
+    memory.reserve_array(Point, a, &o.points, o.count, &o.capacity, o.count + n)
+    let p = o.points + o.count
+    i = 0
+    while i < n {
+        let flag = byte(r)
+        var repeat = 1
+        if (flag & 8) != 0 { repeat += byte(r) }
+        if i + repeat > n || r.pos > r.data.size { return false }
+        while repeat > 0 { p[i].flags = flag; i += 1; repeat -= 1 }
+    }
+    var x = 0
+    i = 0
+    while i < n {
+        x += delta(r, p[i].flags, 2, 16)
+        if x < -32768 || x > 32767 { return false }
+        p[i].x = x as f32
+        i += 1
+    }
+    var y = 0
+    i = 0
+    while i < n {
+        y += delta(r, p[i].flags, 4, 32)
+        if y < -32768 || y > 32767 { return false }
+        p[i].y = y as f32
+        i += 1
+    }
+    o.count += n
+    r.pos <= r.data.size
+}
+
+fn factor(r: *Reader) -> f32 { (short(r) as i16 as f32) / 16384.0f32 }
+
+fn append(a: *memory.Arena, f: *Face, id: i64, o: *Outline, depth: i64) -> bool {
+    if depth > 16 || o.parts >= 512 { return false }
+    o.parts += 1
+    let data = glyph_data(f, id)
+    if data.data == null { return false }
+    if data.size == 0 { return true }
+    if data.size < 10 { return false }
+    let contours = word(data, 0) as i16 as i64
+    var r = Reader { data: data, pos: 10 }
+    if contours == 0 { return true }
+    if contours > 0 { return simple(a, &r, o, contours) }
+    if contours != -1 { return false }
+
+    // Resolve the child in its own coordinates. When offsets are point
+    // indices, align the transformed child point with a previous parent point.
+    let start = o.count
+    var flags = 32
+    while (flags & 32) != 0 {
+        flags = short(&r)
+        let index = short(&r)
+        var arg1 = 0
+        var arg2 = 0
+        let xy = (flags & 2) != 0
+        if (flags & 1) != 0 {
+            arg1 = short(&r)
+            arg2 = short(&r)
+            if xy { arg1 = arg1 as i16 as i64; arg2 = arg2 as i16 as i64 }
+        } else {
+            arg1 = byte(&r)
+            arg2 = byte(&r)
+            if xy { arg1 = arg1 as i8 as i64; arg2 = arg2 as i8 as i64 }
+        }
+        var xx = 1.0f32
+        var xy_scale = 0.0f32
+        var yx_scale = 0.0f32
+        var yy = 1.0f32
+        if (flags & 8) != 0 { xx = factor(&r); yy = xx }
+        else if (flags & 64) != 0 { xx = factor(&r); yy = factor(&r) }
+        else if (flags & 128) != 0 {
+            xx = factor(&r)
+            xy_scale = factor(&r)
+            yx_scale = factor(&r)
+            yy = factor(&r)
+        }
+        let child = o.count
+        if r.pos > data.size || !append(a, f, index, o, depth + 1) { return false }
+        var i = child
+        while i < o.count {
+            let x = o.points[i].x
+            let y = o.points[i].y
+            o.points[i].x = x * xx + y * yx_scale
+            o.points[i].y = x * xy_scale + y * yy
+            i += 1
+        }
+        var dx = arg1 as f32
+        var dy = arg2 as f32
+        if !xy {
+            if start + arg1 >= child || child + arg2 >= o.count { return false }
+            dx = o.points[start + arg1].x - o.points[child + arg2].x
+            dy = o.points[start + arg1].y - o.points[child + arg2].y
+        } else if (flags & 2048) != 0 {
+            dx = arg1 as f32 * xx + arg2 as f32 * yx_scale
+            dy = arg1 as f32 * xy_scale + arg2 as f32 * yy
+        }
+        i = child
+        while i < o.count {
+            o.points[i].x += dx
+            o.points[i].y += dy
+            i += 1
+        }
+    }
+    if (flags & 256) != 0 {
+        let instructions = short(&r)
+        r.pos += instructions
+    }
+    r.pos <= data.size
+}
+
+pub fn read(a: *memory.Arena, f: *Face, id: i64, o: *Outline) -> bool {
+    *o = zeroed(Outline)
+    append(a, f, id, o, 0)
+}

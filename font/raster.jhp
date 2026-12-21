@@ -1,0 +1,191 @@
+import "tables.jhp" { Face }
+import "outline.jhp" { Outline, Point, read }
+import std.arena as memory
+
+// The bitmap is relative to the pen on the baseline in y-down pixels.
+pub struct Mask { pixels: *u8, width: i64, height: i64, left: i64, top: i64 }
+struct Edge { x: f32, y: f32, bottom: f32, slope: f32, winding: i64 }
+struct Path { a: *memory.Arena, edges: *Edge, count: i64, capacity: i64 }
+struct Hit { x: f32, winding: i64 }
+
+fn mid(p: Point, q: Point) -> Point {
+    Point { x: (p.x + q.x) * 0.5f32, y: (p.y + q.y) * 0.5f32, flags: 1 }
+}
+
+fn line(path: *Path, p: Point, q: Point) -> bool {
+    if p.y == q.y { return true }
+    if path.count >= 16384 { return false }
+    memory.reserve_array(Edge, path.a, &path.edges, path.count, &path.capacity, path.count + 1)
+    let edge = path.edges + path.count
+    path.count += 1
+    if p.y < q.y {
+        edge.x = p.x
+        edge.y = p.y
+        edge.bottom = q.y
+        edge.winding = 1
+    } else {
+        edge.x = q.x
+        edge.y = q.y
+        edge.bottom = p.y
+        edge.winding = -1
+    }
+    edge.slope = (q.x - p.x) / (q.y - p.y)
+    true
+}
+
+// Subdivide until the distance between the curve and its chord at the
+// midpoint is at most 1/16 pixel. Bound recursion for malformed outlines.
+fn curve(path: *Path, p: Point, control: Point, q: Point, depth: i64) -> bool {
+    let dx = p.x + q.x - 2.0f32 * control.x
+    let dy = p.y + q.y - 2.0f32 * control.y
+    if dx * dx + dy * dy <= 0.0625f32 || depth >= 10 { return line(path, p, q) }
+    let a = mid(p, control)
+    let b = mid(control, q)
+    let split = mid(a, b)
+    curve(path, p, a, split, depth + 1) && curve(path, split, b, q, depth + 1)
+}
+
+fn contour(path: *Path, p: *Point, n: i64) -> bool {
+    if n < 2 { return true }
+    var start = p[0]
+    var i = 1
+    var end = n
+    if (start.flags & 1) == 0 {
+        i = 0
+        if (p[n - 1].flags & 1) != 0 { start = p[n - 1]; end -= 1 }
+        else { start = mid(p[n - 1], p[0]) }
+    }
+    var current = start
+    while i < end {
+        let next = p[i]
+        i += 1
+        if (next.flags & 1) != 0 {
+            if !line(path, current, next) { return false }
+            current = next
+        } else {
+            var anchor = start
+            if i < end {
+                if (p[i].flags & 1) == 0 { anchor = mid(next, p[i]) }
+                else { anchor = p[i]; i += 1 }
+            }
+            if !curve(path, current, next, anchor, 0) { return false }
+            current = anchor
+        }
+    }
+    line(path, current, start)
+}
+
+fn floor(x: f32) -> i64 {
+    let whole = x as i64
+    if (whole as f32) > x { return whole - 1 }
+    whole
+}
+
+fn extent(o: *Outline, scale: f32, m: *Mask) -> bool {
+    var i = 0
+    while i < o.count {
+        let p = o.points + i
+        p.x *= scale
+        p.y *= -scale
+        if p.x < -4096.0f32 || p.x > 4096.0f32 || p.y < -4096.0f32 || p.y > 4096.0f32 { return false }
+        let x = floor(p.x)
+        let y = floor(p.y)
+        let right = -floor(-p.x)
+        let bottom = -floor(-p.y)
+        if i == 0 || x < m.left { m.left = x }
+        if i == 0 || y < m.top { m.top = y }
+        if i == 0 || right > m.width { m.width = right }
+        if i == 0 || bottom > m.height { m.height = bottom }
+        i += 1
+    }
+    m.width -= m.left
+    m.height -= m.top
+    m.width <= 1024 && m.height <= 1024
+}
+
+// Horizontal coverage is exact on each subscanline. Use the nonzero
+// winding rule, including for intersecting contours of composite glyphs.
+fn cover(row: *f32, width: i64, left: f32, right: f32) {
+    var x = left
+    if x < 0.0f32 { x = 0.0f32 }
+    var i = x as i64
+    while i < width && x < right {
+        var next = (i + 1) as f32
+        if next > right { next = right }
+        row[i] += next - x
+        x = next
+        i += 1
+    }
+}
+
+fn scanline(path: *Path, hits: *Hit, m: *Mask, row: *f32, y: f32, budget: *i64) -> bool {
+    var n = 0
+    var i = 0
+    while i < path.count {
+        let edge = path.edges + i
+        i += 1
+        if y < edge.y || y >= edge.bottom { continue }
+        let x = edge.x + (y - edge.y) * edge.slope - m.left as f32
+        var j = n
+        while j > 0 && hits[j - 1].x > x {
+            hits[j] = hits[j - 1]
+            j -= 1
+        }
+        *budget -= n - j + 1
+        if *budget < 0 { return false }
+        hits[j] = Hit { x: x, winding: edge.winding }
+        n += 1
+    }
+    var winding = 0
+    var left = 0.0f32
+    i = 0
+    while i < n {
+        if winding == 0 { left = hits[i].x }
+        winding += hits[i].winding
+        if winding == 0 { cover(row, m.width, left, hits[i].x) }
+        i += 1
+    }
+    true
+}
+
+pub fn rasterize(a: *memory.Arena, f: *Face, id: i64, pixels: i64, m: *Mask) -> bool {
+    *m = zeroed(Mask)
+    if f == null || pixels < 1 || pixels > 512 { return false }
+    var o = zeroed(Outline)
+    if !read(a, f, id, &o) || !extent(&o, pixels as f32 / f.em as f32, m) { return false }
+    if m.width == 0 || m.height == 0 { return true }
+    var path = zeroed(Path)
+    path.a = a
+    var first = 0
+    var i = 0
+    while i < o.contours {
+        let last = o.ends[i]
+        if !contour(&path, o.points + first, last - first + 1) { return false }
+        first = last + 1
+        i += 1
+    }
+    var budget = 16777216 - path.count * 8 * m.height
+    if budget < 0 { return false }
+    m.pixels = memory.alloc(a, m.width * m.height)
+    let hits = memory.alloc_array(Hit, a, path.count)
+    let row = memory.alloc_array(f32, a, m.width)
+    var y = 0
+    while y < m.height {
+        var sample = 0
+        while sample < 8 {
+            let at = (m.top + y) as f32 + (sample as f32 + 0.5f32) * 0.125f32
+            if !scanline(&path, hits, m, row, at, &budget) { return false }
+            sample += 1
+        }
+        var x = 0
+        while x < m.width {
+            var value = (row[x] * 31.875f32 + 0.5f32) as i64
+            if value > 255 { value = 255 }
+            m.pixels[y * m.width + x] = value as u8
+            row[x] = 0.0f32
+            x += 1
+        }
+        y += 1
+    }
+    true
+}

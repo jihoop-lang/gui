@@ -1,0 +1,189 @@
+import std.arena as memory
+import std.file
+
+pub struct Slice { data: *u8, size: i64 }
+
+pub fn section(s: Slice, at: i64, size: i64) -> Slice {
+    if at < 0 || size < 0 || at > s.size - size { return zeroed(Slice) }
+    Slice { data: s.data + at, size: size }
+}
+
+// Read unaligned, big-endian fields only inside checked tables.
+pub fn word(s: Slice, at: i64) -> i64 {
+    if at < 0 || at > s.size - 2 { return 0 }
+    (s.data[at] as i64 << 8) | s.data[at + 1] as i64
+}
+
+pub fn signed(s: Slice, at: i64) -> i64 { word(s, at) as i16 as i64 }
+fn long(s: Slice, at: i64) -> i64 { (word(s, at) << 16) | word(s, at + 2) }
+
+fn find_table(source: Slice, base: i64, tag: *u8) -> Slice {
+    let key = long(Slice { data: tag, size: 4 }, 0)
+    let count = word(source, base + 4)
+    var i = 0
+    while i < count {
+        let offset = base + 12 + 16 * i
+        if long(source, offset) == key {
+            return section(source, long(source, offset + 8), long(source, offset + 12))
+        }
+        i += 1
+    }
+    zeroed(Slice)
+}
+
+pub struct Face {
+    em: i64, ascent: i64, descent: i64, gap: i64
+    count: i64, advances: i64, wide: bool
+    metrics: Slice, locations: Slice, glyphs: Slice
+    bmp: Slice, full: Slice, kern: Slice
+}
+
+fn maps(face: *Face, cmap: Slice) -> bool {
+    let n = word(cmap, 2)
+    if n > 1024 || 4 + 8 * n > cmap.size { return false }
+    var i = 0
+    while i < n {
+        let at = 4 + 8 * i
+        let platform = word(cmap, at)
+        let encoding = word(cmap, at + 2)
+        i += 1
+        if platform != 0 && !(platform == 3 && (encoding == 1 || encoding == 10)) { continue }
+        let offset = long(cmap, at + 4)
+        let kind = word(cmap, offset)
+        if kind == 4 && face.bmp.size == 0 {
+            let table = section(cmap, offset, word(cmap, offset + 2))
+            let pairs = word(table, 6)
+            if pairs > 0 && (pairs & 1) == 0 && 16 + pairs * 4 <= table.size { face.bmp = table }
+        } else if kind == 12 && face.full.size == 0 {
+            let table = section(cmap, offset, long(cmap, offset + 4))
+            if 16 + 12 * long(table, 12) <= table.size { face.full = table }
+        }
+    }
+    face.bmp.size > 0 || face.full.size > 0
+}
+
+fn pairs(kern: Slice) -> Slice {
+    if word(kern, 0) != 0 || word(kern, 2) == 0 { return zeroed(Slice) }
+    let sub = section(kern, 4, word(kern, 6))
+    if word(sub, 4) != 1 || sub.size < 14 + word(sub, 6) * 6 { return zeroed(Slice) }
+    sub
+}
+
+pub fn parse(data: *u8, size: i64, index: i64, face: *Face) -> bool {
+    if face == null || data == null || size < 12 || index < 0 { return false }
+    let source = Slice { data: data, size: size }
+    var base = 0
+    if long(source, 0) == 0x74746366 { // ttcf
+        if index >= long(source, 8) || size < 16 + 4 * index { return false }
+        base = long(source, 12 + index * 4)
+    } else if index != 0 { return false }
+    let version = long(source, base)
+    if version != 0x10000 && version != 0x74727565 { return false }
+    if base + 12 + 16 * word(source, base + 4) > size { return false }
+    let head = find_table(source, base, "head")
+    let hhea = find_table(source, base, "hhea")
+    let maxp = find_table(source, base, "maxp")
+    if head.size < 54 || hhea.size < 36 || maxp.size < 6 || long(head, 12) != 0x5f0f3cf5 { return false }
+    var f = zeroed(Face)
+    f.em = word(head, 18)
+    f.ascent = signed(hhea, 4)
+    f.descent = signed(hhea, 6)
+    f.gap = signed(hhea, 8)
+    f.count = word(maxp, 4)
+    f.advances = word(hhea, 34)
+    f.wide = word(head, 50) == 1
+    f.metrics = find_table(source, base, "hmtx")
+    f.locations = find_table(source, base, "loca")
+    f.glyphs = find_table(source, base, "glyf")
+    f.kern = pairs(find_table(source, base, "kern"))
+    let stride = if f.wide { 4 } else { 2 }
+    if f.em < 16 || f.em > 16384 || f.ascent <= f.descent || word(head, 50) > 1 ||
+       f.advances < 1 || f.advances > f.count || f.metrics.size < 2 * (f.count + f.advances) ||
+       f.locations.size < stride * (f.count + 1) || f.glyphs.size < 10 ||
+       !maps(&f, find_table(source, base, "cmap")) { return false }
+    *face = f
+    true
+}
+
+pub fn load(a: *memory.Arena, path: *u8, index: i64) -> *Face {
+    let b = file.read(a, path, 0x8000000)
+    if b == null { return null }
+    let f = memory.alloc_one(Face, a)
+    if !parse(b.data, b.len, index, f) { return null }
+    f
+}
+
+fn lookup_bmp(s: Slice, code: i64) -> i64 {
+    if code > 65535 || s.size == 0 { return 0 }
+    let n = word(s, 6) / 2
+    var low = 0
+    var high = n
+    while low < high {
+        let middle = (low + high) / 2
+        if word(s, 14 + middle * 2) < code { low = middle + 1 } else { high = middle }
+    }
+    if low == n { return 0 }
+    let start = word(s, 16 + 2 * (n + low))
+    if code < start { return 0 }
+    let delta = signed(s, 16 + 4 * n + low * 2)
+    let at = 16 + 6 * n + low * 2
+    let offset = word(s, at)
+    if offset == 0 { return (code + delta) & 65535 }
+    let id = word(s, at + offset + 2 * (code - start))
+    if id == 0 { return 0 }
+    (id + delta) & 65535
+}
+
+pub fn lookup(f: *Face, code: i64) -> i64 {
+    if code < 0 || code > 0x10ffff || (code >= 0xd800 && code < 0xe000) { return 0 }
+    let s = f.full
+    var low = 0
+    var high = long(s, 12)
+    while low < high {
+        let middle = (low + high) / 2
+        let at = 16 + middle * 12
+        let first = long(s, at)
+        if code < first { high = middle }
+        else if code > long(s, at + 4) { low = middle + 1 }
+        else {
+            let id = long(s, at + 8) + code - first
+            if id < f.count { return id }
+            return 0
+        }
+    }
+    let id = lookup_bmp(f.bmp, code)
+    if id >= f.count { return 0 }
+    id
+}
+
+pub fn advance(f: *Face, id: i64) -> i64 {
+    if id < 0 || id >= f.count { return 0 }
+    if id >= f.advances { return word(f.metrics, (f.advances - 1) * 4) }
+    word(f.metrics, id * 4)
+}
+
+pub fn kerning(f: *Face, left: i64, right: i64) -> i64 {
+    if left < 0 || right < 0 { return 0 }
+    let key = left * 65536 + right
+    var low = 0
+    var high = word(f.kern, 6)
+    while low < high {
+        let middle = (low + high) / 2
+        let at = 14 + 6 * middle
+        let pair = long(f.kern, at)
+        if key == pair { return signed(f.kern, at + 4) }
+        if key < pair { high = middle } else { low = middle + 1 }
+    }
+    0
+}
+
+fn offset(f: *Face, index: i64) -> i64 {
+    if f.wide { return long(f.locations, 4 * index) }
+    word(f.locations, 2 * index) * 2
+}
+
+pub fn glyph_data(f: *Face, index: i64) -> Slice {
+    if index < 0 || index >= f.count { return zeroed(Slice) }
+    let base = offset(f, index)
+    section(f.glyphs, base, offset(f, index + 1) - base)
+}

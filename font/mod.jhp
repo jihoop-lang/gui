@@ -1,0 +1,5 @@
+// TrueType outlines, rasterization and a reusable grayscale glyph atlas.
+// A Face borrows the source bytes. No font bytecode runs.
+pub import "tables.jhp" { Face, parse, load, lookup, advance, kerning }
+pub import "raster.jhp" { Mask, rasterize }
+pub import "atlas.jhp" { Glyph, Atlas, atlas, glyph, next, Placement, Run, layout }

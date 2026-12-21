@@ -1,0 +1,62 @@
+import "../font/mod.jhp" as font
+import "../font/tables.jhp" { glyph_data }
+import std.arena as mem
+import std.bytes
+import std.file
+
+fn main() -> i64 {
+    let a = mem.arena()
+    let data = file.read(a, "assets/NanumGothic-Regular.ttf", 4000000)
+    var face = zeroed(font.Face)
+    let f = &face
+    if data == null || !font.parse(data.data, data.len, 0, f) { return 1 }
+    if f.em != 1000 || f.count != 13297 || font.lookup(f, 0xac00) == 0 || font.lookup(f, 0x41) == 0 { return 2 }
+    if font.lookup(f, 0x1fffff) != 0 || font.lookup(f, 0xdfff) != 0 || font.lookup(f, -1) != 0 { return 3 }
+    if font.advance(f, font.lookup(f, 0x41)) < 100 { return 4 }
+    var limit = 1
+    while limit < 1000000 {
+        if font.parse(data.data, limit, 0, f) { return 5 }
+        limit *= 2
+    }
+    if font.parse(data.data, data.len, 1, f) || font.parse(null, data.len, 0, f) { return 6 }
+    let sheet = font.atlas(a, 512)
+    let hello = "안녕하세요, Jihoop!"
+    var run = zeroed(font.Run)
+    if !font.layout(a, sheet, f, 42, hello, bytes.length(hello), &run) { return 7 }
+    if run.count != 14 || run.width < 300 || run.height < 38 || sheet.count != 13 { return 8 }
+    if run.items[1].byte != 3 || run.items[10].glyph != run.items[11].glyph { return 9 }
+    let serial = sheet.serial
+    if !font.layout(a, sheet, f, 42, hello, bytes.length(hello), &run) || serial != sheet.serial { return 10 }
+    var n = 0
+    if font.next("한", 9, &n) != 0xd55c || n != 9 || font.next("한", 6, &n) != 0xd55c || n != 6 { return 11 }
+    if font.next("가", 6, &n) != 0xac00 || n != 6 || font.next("한", 1, &n) != 0xfffd || n != 1 { return 12 }
+    if !font.layout(a, sheet, f, 18, "한\r\n한", 14, &run) || run.height != run.stride * 2 ||
+       run.items[0].glyph != run.items[1].glyph || run.items[0].y + run.stride != run.items[1].y { return 13 }
+    let tiny = font.atlas(a, 16)
+    let id = font.lookup(f, 0x4f)
+    if font.glyph(tiny, f, id, 64) != null || tiny.serial != 1 || tiny.count != 0 { return 14 }
+    var m = zeroed(font.Mask)
+    if !font.rasterize(a, f, id, 64, &m) || m.width < 24 || m.pixels[(m.height / 2) * m.width + m.width / 2] != 0 { return 15 }
+    var ink = 0
+    var soft = 0
+    var i = 0
+    while i < m.width * m.height {
+        if m.pixels[i] == 255 { ink += 1 }
+        else if m.pixels[i] > 0 { soft += 1 }
+        i += 1
+    }
+    if ink < 80 || soft < 80 { return 16 }
+    if font.rasterize(a, f, f.count, 12, &m) || font.rasterize(a, f, id, 513, &m) { return 17 }
+    // Make a component refer to itself. The recursion bound must reject it.
+    let g = glyph_data(f, id)
+    if g.size < 18 { return 18 }
+    g.data[0] = 255
+    g.data[1] = 255
+    g.data[10] = 0
+    g.data[11] = 2
+    g.data[12] = (id >> 8) as u8
+    g.data[13] = id as u8
+    if font.rasterize(a, f, id, 64, &m) { return 19 }
+    mem.release(a)
+    0
+}
