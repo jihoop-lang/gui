@@ -1,0 +1,20 @@
+import "../vulkan/shaders.jhp" as spirv
+import std.arena as mem
+import std.io { write_all }
+import libjihoop.linux { os_create_private, os_close }
+
+fn save(shader: *spirv.Shader, path: *u8) -> bool {
+    let fd = os_create_private(path)
+    if fd < 0 { return false }
+    let ok = write_all(fd, shader.words as *u8, shader.count * 4)
+    os_close(fd)
+    ok
+}
+fn main(argc: i64, argv: **u8) -> i64 {
+    if argc != 3 { return 1 }
+    let a = mem.arena()
+    let ok = save(spirv.vertex(a), argv[1]) && save(spirv.fragment(a), argv[2])
+    mem.release(a)
+    if !ok { return 2 }
+    0
+}
