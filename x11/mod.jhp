@@ -1,0 +1,200 @@
+// X11 core protocol on a local Unix socket. Prefer MIT-SHM 1.2 AttachFd,
+// with core PutImage to a back pixmap when the extension is unavailable.
+import std.env
+import std.arena as mem
+import std.file
+import std.io { put, put_int }
+import std.bytes { ascii_digit, copy_bytes, length, has_prefix, equal_bytes }
+import libjihoop.linux { os_memfd, os_close, os_map_shared, os_resize_file, os_unmap }
+import libjihoop.socket
+import "../src/events.jhp" as events
+import "../src/stream.jhp" as stream
+
+pub struct Display {
+    arena: *mem.Arena, link: stream.Stream, events: events.Queue, reply: [32]u8
+    width: i64, height: i64, limit: i64, root: u32, visual: u32
+    window: u32, gc: u32, protocols: u32, delete: u32
+    shm: i64, segment: u32, mapping: *u8, bytes: i64
+    pixmap: u32, pix_width: i64, pix_height: i64
+}
+
+include "setup.jhp"
+include "wire.jhp"
+
+struct CreateWindow {
+    header: Header, id: u32, parent: u32, x: i16, y: i16
+    width: u16, height: u16, border: u16, class: u16, visual: u32, mask: u32
+    events: u32
+}
+struct Context { header: Header, id: u32, drawable: u32, mask: u32, exposures: u32 }
+
+fn create(s: *Display, title: *u8) -> bool {
+    if !query(s, 98, "MIT-SHM") { return false }
+    if s.reply[8] != 0 {
+        let opcode = s.reply[9] as i64
+        var version = header(opcode, 0, 4)
+        if !packet(s, &version) || !reply(s) { return false }
+        let data = (&s.reply[0]) as *u16
+        if data[4] == 1 && data[5] >= 2 { s.shm = opcode }
+    }
+    s.protocols = atom(s, "WM_PROTOCOLS")
+    s.delete = atom(s, "WM_DELETE_WINDOW")
+    let utf8 = atom(s, "UTF8_STRING")
+    let name = atom(s, "_NET_WM_NAME")
+    if s.protocols == 0 || s.delete == 0 || utf8 == 0 || name == 0 { return false }
+    var window = zeroed(CreateWindow)
+    window.header = header(1, 24, size_of(CreateWindow))
+    window.id = s.window
+    window.parent = s.root
+    window.width = s.width as u16
+    window.height = s.height as u16
+    window.class = 1
+    window.visual = s.visual
+    window.mask = 1 << 11 as u32
+    window.events = 0x22806fu32
+    var gc = Context { header: header(55, 0, size_of(Context)), id: s.gc, drawable: s.window, mask: 65536, exposures: 0 }
+    return packet(s, &window) && packet(s, &gc) &&
+           property(s, 39, 31, 8, title, length(title)) &&
+           property(s, name, utf8, 8, title, length(title)) &&
+           property(s, s.protocols, 4, 32, (&s.delete) as *u8, 1) &&
+           resource(s, 8, 0, s.window) && sync(s)
+}
+
+pub fn close(s: *Display) {
+    if s == null || s.arena == null { return }
+    stream.close(&s.link)
+    if s.mapping != null { os_unmap(s.mapping, s.bytes) }
+    mem.release(s.arena)
+    *s = zeroed(Display)
+}
+
+pub fn open(s: *Display, entries: **u8, title: *u8, width: i64, height: i64) -> bool {
+    if s.arena != null || title == null || length(title) > 4000 ||
+       width < 1 || height < 1 || width > 8192 || height > 8192 { return false }
+    s.arena = mem.arena()
+    s.width = width
+    s.height = height
+    let a = mem.arena()
+    let ok = connect(a, s, entries) && create(s, title)
+    mem.release(a)
+    if !ok { close(s) }
+    ok
+}
+
+pub fn minimum(s: *Display, width: i64, height: i64) -> bool {
+    if !s.link.open || width < 0 || height < 0 || width > 8192 || height > 8192 { return false }
+    var hints = zeroed([18]u32)
+    hints[0] = 16 // PMinSize
+    hints[5] = width as u32
+    hints[6] = height as u32
+    property(s, 40, 41, 32, (&hints[0]) as *u8, 18)
+}
+
+pub fn wait(s: *Display, timeout: i64) -> events.Event {
+    let until = stream.deadline(timeout)
+    while s.events.count == 0 {
+        let result = read(s, until)
+        if result < 0 { return events.Failed }
+        if result == 0 { return events.Timeout }
+    }
+    events.pop(&s.events)
+}
+
+struct Attach { header: Header, segment: u32, read_only: u8, pad: [3]u8 }
+struct SharedImage {
+    header: Header, drawable: u32, gc: u32
+    total_width: u16, total_height: u16, src_x: u16, src_y: u16
+    width: u16, height: u16, dst_x: i16, dst_y: i16
+    depth: u8, format: u8, event: u8, pad: u8, segment: u32, offset: u32
+}
+
+fn attach(s: *Display, bytes: i64) -> bool {
+    if bytes <= s.bytes { return true }
+    let fd = os_memfd("jihoop-x-shm")
+    if fd < 0 { return false }
+    if os_resize_file(fd, bytes) != 0 { os_close(fd); return false }
+    let mapping = os_map_shared(fd, bytes)
+    if mapping < 0 { os_close(fd); return false }
+    if s.mapping != null {
+        resource(s, s.shm, 2, s.segment)
+        os_unmap(s.mapping, s.bytes)
+    }
+    s.mapping = mapping as *u8
+    s.bytes = bytes
+    var req = zeroed(Attach)
+    req.header = header(s.shm, 6, size_of(Attach))
+    req.segment = s.segment
+    req.read_only = 1
+    let ok = stream.send(&s.link, (&req) as *u8, size_of(Attach), fd)
+    os_close(fd)
+    ok
+}
+
+fn shared(s: *Display, data: *u8, width: i64, height: i64) -> bool {
+    copy_bytes(s.mapping, data, width * height * 4)
+    var req = zeroed(SharedImage)
+    req.header = header(s.shm, 3, size_of(SharedImage))
+    req.drawable = s.window
+    req.gc = s.gc
+    req.total_width = width as u16
+    req.total_height = height as u16
+    req.width = width as u16
+    req.height = height as u16
+    req.depth = 24
+    req.format = 2
+    req.segment = s.segment
+    // Finish the server read before reusing this shared region.
+    packet(s, &req) && sync(s)
+}
+
+struct Pixmap { header: Header, id: u32, drawable: u32, width: u16, height: u16 }
+struct Image {
+    header: Header, drawable: u32, gc: u32, width: u16, height: u16
+    x: i16, y: i16, left: u8, depth: u8, pad: u16
+}
+struct CopyArea {
+    header: Header, src: u32, dst: u32, gc: u32, src_x: i16, src_y: i16
+    dst_x: i16, dst_y: i16, width: u16, height: u16
+}
+
+fn blit(s: *Display, data: *u8, width: i64, height: i64) -> bool {
+    if s.pix_width != width || s.pix_height != height {
+        if s.pix_width != 0 && !resource(s, 54, 0, s.pixmap) { return false }
+        var pixmap = Pixmap { header: header(53, 24, size_of(Pixmap)), id: s.pixmap, drawable: s.window,
+                              width: width as u16, height: height as u16 }
+        if !packet(s, &pixmap) { return false }
+        s.pix_width = width
+        s.pix_height = height
+    }
+    let stride = width * 4
+    let rows = (s.limit - size_of(Image)) / stride
+    if rows < 1 { return false }
+    var image = zeroed(Image)
+    image.drawable = s.pixmap
+    image.gc = s.gc
+    image.width = width as u16
+    image.depth = 24
+    var y = 0
+    while y < height {
+        let count = if height - y < rows { height - y } else { rows }
+        image.header = header(72, 2, size_of(Image) + stride * count)
+        image.height = count as u16
+        image.y = y as i16
+        if !packet(s, &image) || !stream.send(&s.link, data + y * stride, stride * count, -1) { return false }
+        y += count
+    }
+    var copy = zeroed(CopyArea)
+    copy.header = header(62, 0, size_of(CopyArea))
+    copy.src = s.pixmap
+    copy.dst = s.window
+    copy.gc = s.gc
+    copy.width = width as u16
+    copy.height = height as u16
+    packet(s, &copy) && sync(s)
+}
+
+pub fn present(s: *Display, data: *u8, width: i64, height: i64) -> bool {
+    if !s.link.open || data == null || width < 1 || height < 1 || width > 8192 || height > 8192 { return false }
+    if s.shm != 0 && attach(s, width * height * 4) { return shared(s, data, width, height) }
+    blit(s, data, width, height)
+}

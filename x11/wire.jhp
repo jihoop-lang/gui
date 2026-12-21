@@ -1,0 +1,134 @@
+// X protocol requests carry a native-endian length in units of four bytes.
+struct Header { major: u8, minor: u8, units: u16 }
+
+fn header(op: i64, option: i64, bytes: i64) -> Header {
+    Header { major: op as u8, minor: option as u8, units: ((bytes + 3) / 4) as u16 }
+}
+
+fn packet(comptime T: type, s: *Display, request: *T) -> bool {
+    stream.send(&s.link, request as *u8, size_of(T), -1)
+}
+
+struct Resource { header: Header, id: u32 }
+fn resource(s: *Display, op: i64, minor: i64, id: u32) -> bool {
+    var req = Resource { header: header(op, minor, 8), id: id }
+    packet(s, &req)
+}
+
+fn padded(s: *Display, data: *u8, count: i64) -> bool {
+    var zero = 0u32
+    if !stream.send(&s.link, data, count, -1) { return false }
+    let tail = (4 - (count & 3)) & 3
+    tail == 0 || stream.send(&s.link, (&zero) as *u8, tail, -1)
+}
+
+struct KeyPointer {
+    kind: u8, detail: u8, sequence: u16, time: u32
+    root: u32, event: u32, child: u32
+    root_x: i16, root_y: i16, x: i16, y: i16
+    state: u16, same_screen: u8, pad: u8
+}
+
+fn event(s: *Display, op: i64, data: *u8) {
+    let p = data as *KeyPointer
+    let words = data as *u32
+    let half = data as *u16
+    if op == 2 || op == 3 {
+        events.push(&s.events, events.key(p.detail as i64 - 8, op == 2, (p.state & 1) != 0))
+    } else if op == 4 || op == 5 {
+        if p.detail == 1 {
+            if op == 4 { events.push(&s.events, events.Click(p.x as i64, p.y as i64)) }
+            else { events.push(&s.events, events.Release(p.x as i64, p.y as i64)) }
+        } else if op == 4 && p.detail >= 4 && p.detail <= 7 {
+            let amount = if (p.detail & 1) == 0 { -2560 } else { 2560 }
+            if p.detail < 6 { events.push(&s.events, events.Scroll(0, amount)) }
+            else { events.push(&s.events, events.Scroll(amount, 0)) }
+        }
+    } else if op == 6 { events.push(&s.events, events.Motion(p.x as i64, p.y as i64)) }
+    else if op == 8 { events.push(&s.events, events.Leave) }
+    else if op == 9 || op == 10 { events.push(&s.events, events.Focus(op == 9)) }
+    else if op == 12 && half[8] == 0 { events.push(&s.events, events.Redraw) }
+    else if op == 22 && words[2] == s.window {
+        if half[8] as i64 != s.width || half[9] as i64 != s.height {
+            s.width = half[8] as i64
+            s.height = half[9] as i64
+            events.push(&s.events, events.Redraw)
+        }
+    } else if op == 17 || (op == 33 && data[1] == 32 && words[1] == s.window &&
+               words[2] == s.protocols && words[3] == s.delete) {
+        events.push(&s.events, events.Quit)
+    }
+}
+
+// At most one request requiring a reply is outstanding. Events received
+// while waiting for a reply stay queued for the application.
+fn read(s: *Display, until: i64) -> i64 {
+    let link = &s.link
+    let status = stream.need(link, 32, until)
+    if status != 1 { return status }
+    let op = (stream.data(link)[0] as i64) & 127
+    var size = 32
+    if op == 1 || op == 35 {
+        size += (stream.data(link) as *u32)[1] as i64 * 4
+        let complete = stream.need(link, size, until)
+        if complete != 1 { return complete }
+    }
+    let data = stream.data(link)
+    if op == 0 {
+        put(2, "X11 error ")
+        put_int(2, data[1])
+        put(2, " in request ")
+        put_int(2, data[10])
+        put(2, "\n")
+        link.failed = true
+        return -1
+    }
+    if op == 1 { copy_bytes(&s.reply[0], data, 32) }
+    else { event(s, op, data) }
+    stream.consume(link, size)
+    if s.events.lost { return -1 }
+    op
+}
+
+fn reply(s: *Display) -> bool {
+    let until = stream.deadline(5000)
+    var op = read(s, until)
+    while op > 1 { op = read(s, until) }
+    op == 1
+}
+
+fn sync(s: *Display) -> bool {
+    var req = header(43, 0, 4) // GetInputFocus
+    packet(s, &req) && reply(s)
+}
+
+struct Named { header: Header, size: u16, pad: u16 }
+
+fn query(s: *Display, opcode: i64, name: *u8) -> bool {
+    let n = length(name)
+    var req = Named { header: header(opcode, 0, 8 + n), size: n as u16, pad: 0 }
+    packet(s, &req) && padded(s, name, n) && reply(s)
+}
+
+fn atom(s: *Display, name: *u8) -> u32 {
+    if !query(s, 16, name) { return 0 }
+    ((&s.reply[0]) as *u32)[2]
+}
+
+struct Property {
+    header: Header, window: u32, property: u32, kind: u32
+    format: u8, pad: [3]u8, count: u32
+}
+
+fn property(s: *Display, key: u32, kind: u32, format: i64, data: *u8, count: i64) -> bool {
+    let size = count * (format / 8)
+    if size + 24 > s.limit { return false }
+    var req = zeroed(Property)
+    req.header = header(18, 0, 24 + size)
+    req.window = s.window
+    req.property = key
+    req.kind = kind
+    req.format = format as u8
+    req.count = count as u32
+    packet(s, &req) && padded(s, data, size)
+}
