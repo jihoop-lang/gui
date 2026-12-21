@@ -165,21 +165,6 @@ pub fn mask(w: *Window, bounds: Rect, u: i64, v: i64, brush: Paint) -> bool {
     box(w, bounds, 0.0, uv, brush)
 }
 
-// The initial estimate is within a factor of sqrt(2) of the norm.
-fn norm(x: f32, y: f32) -> f32 {
-    let sum = x * x + y * y
-    if sum == 0.0f32 { return 0.0f32 }
-    var estimate = if x < 0.0f32 { -x } else { x }
-    if y > estimate { estimate = y }
-    if -y > estimate { estimate = -y }
-    var i = 0
-    while i < 4 {
-        estimate = (estimate + sum / estimate) * 0.5f32
-        i += 1
-    }
-    estimate
-}
-
 // A rotated capsule gives the line its two antialiased round end caps.
 pub fn line(w: *Window, x0: i64, y0: i64, x1: i64, y1: i64, thickness: f32, color: i64) -> bool {
     if !w.drawing || !(thickness > 0.0f32 && thickness <= 4096.0f32) ||
@@ -187,7 +172,7 @@ pub fn line(w: *Window, x0: i64, y0: i64, x1: i64, y1: i64, thickness: f32, colo
     let scale = w.scale as f32 / 120.0f32
     let dx = (x1 - x0) as f32 * scale
     let dy = (y1 - y0) as f32 * scale
-    let length = norm(dx, dy)
+    let length = float_sqrt(dx * dx + dy * dy)
     let ux = if length == 0.0f32 { 1.0f32 } else { dx / length }
     let uy = if length == 0.0f32 { 0.0f32 } else { dy / length }
     let r = thickness * scale * 0.5f32
