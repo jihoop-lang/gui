@@ -1,0 +1,80 @@
+program "out/hello"
+
+build {
+    exec "${jihoop}" "build" "-O3" "--offline" "examples/hello.jhp" "-o" "out/hello"
+}
+
+target counter "Build the counter example" {
+    exec "${jihoop}" "build" "-O3" "--offline" "examples/counter.jhp" "-o" "out/counter"
+}
+
+group unit "Layout, controls and window state" {
+    matrix "-O0" "-O3"
+    each { native "tests/unit.jhp" "${source}" "${variant}" expect }
+
+    case geometry "Clip rectangles and round negative coordinates at 150% scale" "geometry"
+    case buttons "Activate focused buttons with Enter or Space and check click bounds" "buttons"
+    case focus "Wrap keyboard focus and cancel presses on release outside or lost focus" "focus"
+    case closed "Reject invalid dimensions and operations on an unopened window" "closed"
+    case queue "Coalesce consecutive motion and redraw events" "queue"
+}
+
+group input "Display protocol packets over local sockets" {
+    matrix "-O0" "-O3"
+    each { native "tests/events.jhp" "${source}" "${variant}" expect }
+    case wayland "Decode Wayland key, redraw, resize and close packets" "wayland"
+    case x11 "Decode X11 key, redraw, resize and close packets" "xevents"
+}
+
+group fonts "Bundled TrueType faces" {
+    matrix "-O0" "-O3"
+    test parser "Map glyphs and reject truncated and corrupt font tables" {
+        exec "${jihoop}" "run" "${variant}" "tests/font.jhp"
+    }
+    test regular "Walk every simple and composite outline in Nanum Gothic Regular" {
+        exec "${jihoop}" "run" "${variant}" "tests/outlines.jhp" contains "composites"
+    }
+    test bold "Walk every simple and composite outline in Nanum Gothic Bold" {
+        exec "${jihoop}" "run" "${variant}" "tests/outlines.jhp" "--" "assets/NanumGothic-Bold.ttf" contains "composites"
+    }
+}
+
+group compile "Build the examples and render tests without a display" {
+    matrix "-O0" "-O3"
+    test invalid "Report an invalid display backend before creating the hello window" {
+        exec "${jihoop}" "build" "${variant}" "examples/hello.jhp" "-o" "${tmp}/hello"
+        env "JIHOOP_GUI_BACKEND" "invalid"
+        exec "${tmp}/hello" status 1 diagnostic "could not initialize"
+    }
+    test counter "Compile the counter example" {
+        exec "${jihoop}" "build" "${variant}" "examples/counter.jhp" "-o" "${tmp}/counter"
+    }
+    test gpu "Compile the Vulkan readback client" {
+        exec "${jihoop}" "build" "${variant}" "tests/gpu.jhp" "-o" "${tmp}/gpu"
+    }
+    test render "Compile the pixel comparison client" {
+        exec "${jihoop}" "build" "${variant}" "tests/render.jhp" "-o" "${tmp}/render"
+    }
+}
+
+group package "Cross-builds, shader generation and public imports" {
+    test shaders "Compare both SPIR-V modules byte for byte at -O0 and -O3" {
+        exec "${jihoop}" "run" "-O0" "tests/shaders.jhp" "--" "${tmp}/v0" "${tmp}/f0"
+        exec "${jihoop}" "run" "-O3" "tests/shaders.jhp" "--" "${tmp}/v3" "${tmp}/f3"
+        exec "cmp" "${tmp}/v0" "${tmp}/v3"
+        exec "cmp" "${tmp}/f0" "${tmp}/f3"
+    }
+    test linux "Compile the window example for both supported Linux architectures" {
+        exec "${jihoop}" "build" "-O3" "--target" "aarch64" "examples/hello.jhp" "-o" "out/hello-aarch64"
+        exec "${jihoop}" "build" "-O3" "--target" "x86_64" "examples/hello.jhp" "-o" "out/hello-x86_64"
+    }
+    test import "Use the public GUI module from a separate path dependency" {
+        exec "cp" "tests/consumer.jhp" "${tmp}/main.jhp"
+        write "${tmp}/jihoop.jihoop" `package "consumer" { entry "main.jhp" }
+dep gui path "../../.."
+`
+        exec "${jihoop}" "run" "-O3" "--offline" "${tmp}/main.jhp"
+    }
+}
+
+include "tests/rendering.jtest"

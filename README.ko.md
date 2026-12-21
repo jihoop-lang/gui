@@ -17,8 +17,10 @@ x86-64 또는 AArch64 Linux에서 같은 버전의 Jihoop 컴파일러와 표준
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
 예제 실행에는 C 컴파일러, 셰이더 컴파일러, Vulkan SDK, 시스템 글꼴이 필요 없습니다.
 
+빌드와 테스트에 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
+
 ```sh
-./dev
+jbuild build
 out/hello
 ```
 
@@ -26,9 +28,9 @@ out/hello
 Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 [밝은 테마](examples/light.png)와 세 가지 풍경 색상도 같은 그리기 함수로
 만듭니다. 더 작은 [카운터 예제](examples/counter.jhp)는 저장소 루트에서
-`jihoop run examples/counter.jhp`로 실행합니다.
+`jbuild run examples/counter.jhp`로 실행합니다.
 
-- `./dev`는 `../jihoop/out/jihoop`을 먼저 찾고 없으면 PATH에서 찾습니다.
+- jbuild는 `../jihoop/out/jihoop`을 먼저 찾고 없으면 PATH에서 찾습니다.
   다른 컴파일러는 `JIHOOP` 환경 변수에 절대 경로로 지정하세요.
 - 기본 설정은 Wayland를 먼저 시도합니다. `JIHOOP_GUI_BACKEND=wayland`
   또는 `JIHOOP_GUI_BACKEND=x11`로 선택할 수 있습니다.
@@ -106,14 +108,20 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 
 ## 검증
 
+[테스트 계획](build.jbuild)에 등록된 검사와 파일 위치는 `jbuild test --list`로 확인합니다.
+`jbuild test --show unit/focus`로 준비 과정과 기대 결과를 읽은 뒤
+`jbuild test unit/focus`로 한 항목을, `jbuild test unit`로 묶음을 실행하세요.
+
 | 명령 | 검사하는 내용 |
 | --- | --- |
-| `./dev test` | 입력 패킷, 포커스, 두 글꼴 읽기, 셰이더 재현성, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
-| `./dev smoke` | 실제 렌더링 픽셀, 일괄 그리기, 150% 배율, 픽셀 읽기, 두 예제와 사용 가능한 디스플레이 연결. |
-| `./dev shaders` | SPIRV-Tools의 `spirv-val`로 두 모듈 검사. |
-| `./dev abi` | 설치된 C 헤더와 Vulkan 크기, 정렬, 필드 오프셋 비교. 이 검사에만 `cc`와 Vulkan 헤더가 필요합니다. |
-| `./dev x11` | MIT-SHM을 켜고 끈 별도 Xvfb 서버에서 입력, 크기 변경과 화면 비교. Xvfb, xdotool, xwd, ImageMagick을 씁니다. |
+| `jbuild test` | 입력 패킷, 포커스, 두 글꼴 읽기, 셰이더 재현성, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
+| `jbuild test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
+| `jbuild test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |
+| `jbuild test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`, X11은 `display/x11`로 검사합니다. |
+| `jbuild test shaders` | SPIRV-Tools의 `spirv-val`로 두 모듈 검사. |
+| `jbuild test abi` | 설치된 C 헤더와 Vulkan 크기, 정렬, 필드 오프셋 비교. 이 검사에만 `cc`와 Vulkan 헤더가 필요합니다. |
+| `jbuild test x11` | MIT-SHM을 켜고 끈 별도 Xvfb 서버에서 입력, 크기 변경과 화면 비교. Xvfb, xdotool, xwd, ImageMagick을 씁니다. |
 
 Khronos 검증 레이어를 설치하고 `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`을
-설정하면 `./dev smoke`에서 Vulkan 호출을 검사할 수 있습니다.
+설정하면 `jbuild test smoke`에서 Vulkan 호출을 검사할 수 있습니다.
 드라이버를 지정하려면 `VK_DRIVER_FILES`에 ICD JSON 파일 경로를 넣으세요.

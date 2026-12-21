@@ -1,0 +1,80 @@
+group smoke "Offscreen Vulkan rendering and readback" optional {
+    matrix "-O0" "-O3"
+    test counter "Draw the counter without a window" {
+        exec "${jihoop}" "build" "${variant}" "examples/counter.jhp" "-o" "${tmp}/counter"
+        exec "./testing/vulkan" "${tmp}/counter.log" "${tmp}/counter" "--offscreen" timeout 35
+    }
+    test gpu "Verify GPU batching, DMA-BUF export and mapped fallback" {
+        exec "${jihoop}" "build" "${variant}" "tests/gpu.jhp" "-o" "${tmp}/gpu"
+        exec "./testing/vulkan" "${tmp}/gpu.log" "${tmp}/gpu" timeout 35
+    }
+    test pixels "Compare colors, labels, clipping and fractional scaling" {
+        exec "${jihoop}" "build" "${variant}" "tests/render.jhp" "-o" "${tmp}/render"
+        exec "./testing/vulkan" "${tmp}/render.log" "${tmp}/render" timeout 35
+    }
+}
+
+group snapshots "Offscreen Vulkan snapshots" optional {
+    test themes "Distinguish themes and reproduce both images across optimization levels" {
+        needs build
+        exec "${jihoop}" "build" "-O0" "examples/hello.jhp" "-o" "${tmp}/hello"
+        exec "./testing/vulkan" "${tmp}/debug.log" "${tmp}/hello" "--snapshot" timeout 35
+        exec "test" "-s" "out/dark.bmp"
+        exec "test" "-s" "out/light.bmp"
+        exec "cmp" "-s" "out/dark.bmp" "out/light.bmp" status 1
+        exec "mv" "out/dark.bmp" "${tmp}/dark.bmp"
+        exec "mv" "out/light.bmp" "${tmp}/light.bmp"
+        exec "./testing/vulkan" "${tmp}/optimized.log" "${bin}" "--snapshot" timeout 35
+        exec "cmp" "out/dark.bmp" "${tmp}/dark.bmp"
+        exec "cmp" "out/light.bmp" "${tmp}/light.bmp"
+    }
+}
+
+group display "Live desktop connections with Vulkan" optional {
+    before { needs build }
+    test wayland "Resize and redraw through the Wayland compositor" {
+        env "JIHOOP_GUI_BACKEND" "wayland"
+        exec "./testing/vulkan" "${tmp}/wayland.log" "${bin}" "--smoke" timeout 35
+    }
+    test shm "Force Wayland shared-memory presentation" {
+        env "JIHOOP_GUI_BACKEND" "wayland"
+        env "JIHOOP_GUI_SHM" "1"
+        exec "./testing/vulkan" "${tmp}/shm.log" "${bin}" "--smoke" timeout 35
+    }
+    test x11 "Present and resize over the current X11 connection" {
+        env "JIHOOP_GUI_BACKEND" "x11"
+        exec "./testing/vulkan" "${tmp}/x11.log" "${bin}" "--smoke" timeout 35
+    }
+}
+
+group shaders "SPIRV-Tools validation" optional {
+    before {
+        exec "${jihoop}" "run" "-O3" "tests/shaders.jhp" "--" "${tmp}/vertex.spv" "${tmp}/fragment.spv"
+    }
+    test vertex "Validate the generated vertex module against Vulkan 1.0" {
+        exec "spirv-val" "--target-env" "vulkan1.0" "${tmp}/vertex.spv"
+    }
+    test fragment "Validate the generated fragment module against Vulkan 1.0" {
+        exec "spirv-val" "--target-env" "vulkan1.0" "${tmp}/fragment.spv"
+    }
+}
+
+group abi "C compiler and installed Vulkan headers" optional {
+    test layout "Compare all Vulkan sizes, alignments and member offsets with C" {
+        env "JIHOOP" "${jihoop}"
+        exec "./tests/abi"
+    }
+}
+
+group x11 "Private Xvfb sessions with xdotool, xwd and ImageMagick" optional {
+    before {
+        needs build
+        exec "./testing/vulkan" "${tmp}/snapshot.log" "${bin}" "--snapshot" timeout 35
+    }
+    test shared "Replay keyboard, mouse and resize input with MIT-SHM" {
+        exec "./tests/x11" timeout 40
+    }
+    test fallback "Compare the same frames with MIT-SHM disabled" {
+        exec "./tests/x11" "-extension" "MIT-SHM" timeout 40
+    }
+}

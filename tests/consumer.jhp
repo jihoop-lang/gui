@@ -1,4 +1,4 @@
-// Copied by ./dev test into a separate package with a path dependency.
+// Copied by jbuild test package into a separate package with a path dependency.
 import gui
 
 fn main() -> i64 {

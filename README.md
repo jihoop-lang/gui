@@ -17,8 +17,10 @@ Linux with glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 
+Use [jbuild](https://github.com/jihoop-lang/jbuild) for builds and tests.
+
 ```sh
-./dev
+jbuild build
 out/hello
 ```
 
@@ -27,9 +29,9 @@ Space and Enter activate the focused control. Esc closes the window. The
 [light theme](examples/light.png) and three landscape palettes are drawn
 from the same Jihoop primitives. The [counter](examples/counter.jhp)
 is a smaller starting point. Run it from the checkout with
-`jihoop run examples/counter.jhp`.
+`jbuild run examples/counter.jhp`.
 
-- `./dev` uses `../jihoop/out/jihoop` or the command on PATH. Set
+- jbuild uses `../jihoop/out/jihoop` or the command on PATH. Set
   `JIHOOP` to an absolute path to choose a compiler.
 - Automatic selection tries Wayland first. Set `JIHOOP_GUI_BACKEND=wayland`
   or `JIHOOP_GUI_BACKEND=x11` to select one. `JIHOOP_GUI_SHM=1` forces
@@ -104,14 +106,20 @@ copyright NHN Corporation, under the [SIL Open Font License](assets/OFL.txt).
 
 ## Verify
 
+Use `jbuild test --list` to see every case and its location in the [test plan](build.jbuild).
+Read the setup and expectations with `jbuild test --show unit/focus`.
+Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the group.
+
 | Command | What it checks |
 | --- | --- |
-| `./dev test` | Input packets, focus, parsing both fonts, shader reproducibility, package import and native cross-builds. No display or GPU needed. |
-| `./dev smoke` | Real GPU pixels, batching, 150% scale, readback, both examples and connections to available displays. |
-| `./dev shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |
-| `./dev abi` | Vulkan sizes, alignments and field offsets against the installed C headers. Requires `cc` and Vulkan headers for this test only. |
-| `./dev x11` | Input, resize and image comparisons in private Xvfb servers with and without MIT-SHM. Uses Xvfb, xdotool, xwd and ImageMagick. |
+| `jbuild test` | Input packets, focus, parsing both fonts, shader reproducibility, package import and native cross-builds. No display or GPU needed. |
+| `jbuild test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
+| `jbuild test snapshots` | Reproduce both themes at both optimization levels. |
+| `jbuild test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory or `display/x11` for X11. |
+| `jbuild test shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |
+| `jbuild test abi` | Vulkan sizes, alignments and field offsets against the installed C headers. Requires `cc` and Vulkan headers for this test only. |
+| `jbuild test x11` | Input, resize and image comparisons in private Xvfb servers with and without MIT-SHM. Uses Xvfb, xdotool, xwd and ImageMagick. |
 
 Set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` with the layer
-installed to check API usage during `./dev smoke`. Set `VK_DRIVER_FILES`
+installed to check API usage during `jbuild test smoke`. Set `VK_DRIVER_FILES`
 to a driver's ICD JSON file to test a specific implementation.

@@ -2,11 +2,12 @@
 # Optional header audit. Generate two tiny programs to compare layouts.
 # Vulkan headers and a C compiler are only used by this check.
 set -eu
-dir=$(mktemp -d out/layout.XXXXXXXX)
-awk -v c="$dir/layout.c" -v j="$dir/layout.jhp" '
+dir=$JBUILD_TMP
+api=$(realpath --relative-to="$dir" vulkan/api.jhp)
+awk -v c="$dir/layout.c" -v j="$dir/layout.jhp" -v api="$api" '
 BEGIN {
     print "#include <vulkan/vulkan.h>\n#include <stddef.h>\n#include <stdio.h>\nint main(void) {" > c
-    print "import \"../../vulkan/api.jhp\" as vk\nimport std.io *\nfn show(n: i64) { print_int(n); print(\"\\n\") }\nfn main() {" > j
+    print "import \"" api "\" as vk\nimport std.io *\nfn show(n: i64) { print_int(n); print(\"\\n\") }\nfn main() {" > j
 }
 /^pub struct Dispatch/ { exit }
 /^pub (struct|union) [A-Za-z0-9]+ \{$/ {

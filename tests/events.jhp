@@ -16,7 +16,7 @@ fn failed(event: e.Event) -> bool { match event { e.Failed => true, _ => false }
 fn quit(event: e.Event) -> bool { match event { e.Quit => true, _ => false } }
 fn key(event: e.Event, code: i64) -> bool { match event { e.Key(n) => n == code, _ => false } }
 
-fn wayland() -> i64 {
+pub fn wayland() -> i64 {
     var fds = zeroed([2]i32)
     if socket.pair(&fds) != 0 { return 1 }
     let fd = fds[1] as i64
@@ -77,7 +77,7 @@ fn wayland() -> i64 {
     0
 }
 
-fn xevents() -> i64 {
+pub fn xevents() -> i64 {
     var fds = zeroed([2]i32)
     if socket.pair(&fds) != 0 { return 21 }
     let fd = fds[1] as i64
@@ -124,10 +124,4 @@ fn xevents() -> i64 {
     if !failed(x11.wait(&s, 2)) { return 30 }
     x11.close(&s)
     0
-}
-
-fn main() -> i64 {
-    let result = wayland()
-    if result != 0 { return result }
-    xevents()
 }

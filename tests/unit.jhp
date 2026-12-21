@@ -2,7 +2,7 @@ import "../mod.jhp" as ui
 import "../src/coords.jhp" as coords
 import "../src/events.jhp" as events
 
-fn main() -> i64 {
+pub fn geometry() -> i64 {
     let first = ui.rect(-2, 4, 8, 10)
     if !ui.contains(first, -2, 4) || !ui.contains(first, 5, 13) ||
         ui.contains(first, 6, 5) || ui.contains(first, 0, 14) { return 1 }
@@ -14,12 +14,22 @@ fn main() -> i64 {
     if p.x != -5 || p.y != -2 || p.width != 7 || p.height != 5 { return 5 }
     let color = ui.rgba(0x0080ff, 0.5)
     if color[0] != 0.0f32 || color[2] != 1.0f32 || color[3] != 0.5f32 { return 6 }
+    0
+}
+
+pub fn buttons() -> i64 {
+    let first = ui.rect(-2, 4, 8, 10)
     var button = ui.Button { bounds: first, focused: false }
     if ui.activated(button, ui.Key(32)) || !ui.activated(button, ui.Click(0, 4)) ||
        ui.activated(button, ui.Click(6, 4)) { return 7 }
     button.focused = true
     if !ui.activated(button, ui.Key(32)) || !ui.activated(button, ui.Key(13)) ||
        ui.activated(button, ui.Key(27)) || ui.activated(button, ui.Redraw) { return 8 }
+    0
+}
+
+pub fn focus() -> i64 {
+    let first = ui.rect(-2, 4, 8, 10)
     var c = zeroed(ui.Controls)
     var list = [first, ui.rect(6, 4, 8, 10), ui.rect(14, 4, 8, 10)]
     let b = &list[0]
@@ -37,6 +47,11 @@ fn main() -> i64 {
     ui.input(&c, b, 3, ui.Focus(false))
     if ui.input(&c, b, 3, ui.Release(15, 5)) != -1 { return 15 }
     if ui.input(&c, null, 0, ui.Key(13)) != -1 { return 16 }
+    0
+}
+
+pub fn closed() -> i64 {
+    let first = ui.rect(-2, 4, 8, 10)
     var w = zeroed(ui.Window)
     if ui.offscreen(&w, -1, 20) || ui.open(&w, null, 10, 20, null) { return 17 }
     if ui.present(&w) || ui.clear(&w, 0) || ui.read_pixels(&w) != null || ui.clip(&w, first) { return 18 }
@@ -44,6 +59,10 @@ fn main() -> i64 {
     var label = zeroed(ui.Label)
     if ui.prepare(&w, &label, null, 12, "unopened") { return 19 }
     ui.release(&label)
+    0
+}
+
+pub fn queue() -> i64 {
     var q = zeroed(events.Queue)
     events.push(&q, ui.Motion(4, 1))
     events.push(&q, ui.Motion(5, 4))

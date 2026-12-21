@@ -1,0 +1,8 @@
+#!/bin/sh
+# Validation layers can diagnose an error while the program exits successfully.
+set -eu
+log=$1
+shift
+"$@" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
+cat "$log"
+if grep -E 'Validation Error|VUID-|SYNC-HAZARD' "$log" >/dev/null; then exit 1; fi

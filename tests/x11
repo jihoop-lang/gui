@@ -5,8 +5,8 @@ for tool in Xvfb xdotool xwd magick timeout; do
     command -v "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }
 done
 export JIHOOP_GUI_BACKEND=x11
-dir=$(mktemp -d out/x11.XXXXXXXX)
-export XAUTHORITY="$PWD/$dir/no-auth"
+dir=$JBUILD_TMP
+export XAUTHORITY="$dir/no-auth"
 Xvfb -displayfd 3 -nolisten tcp -noreset -screen 0 1200x840x24 "$@" 3>"$dir/display" >"$dir/server.log" 2>&1 &
 server=$!
 app=
