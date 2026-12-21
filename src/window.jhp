@@ -1,0 +1,104 @@
+import std.ffi
+import std.bytes
+import std.io
+import std.arena as mem
+import "native.jhp" *
+import "coords.jhp" *
+pub struct Window {
+    api: Native
+    handle: *u8
+    gpu: *u8
+    renderer: *u8
+    initialized: bool
+    events: *mem.Arena
+    data: *u8
+    width: i64
+    height: i64
+}
+
+pub fn close(w: *Window) {
+    let a = &w.api
+    if w.renderer != null { c_call(a.SDL_DestroyRenderer, w.renderer) }
+    if w.gpu != null { c_call(a.SDL_DestroyGPUDevice, w.gpu) }
+    if w.handle != null { c_call(a.SDL_DestroyWindow, w.handle) }
+    if w.initialized { c_call(a.SDL_Quit) }
+    if a.pango != null { ffi.close(a.pango) }
+    if a.sdl != null { ffi.close(a.sdl) }
+    if w.events != null { mem.release(w.events) }
+    *w = zeroed(Window)
+}
+
+fn measure(w: *Window) -> bool {
+    var x = 0 as u32
+    var y = 0 as u32
+    if !ok(c_call(w.api.SDL_GetRenderOutputSize, w.renderer, &x, &y)) { return false }
+    w.width = x as i64
+    w.height = y as i64
+    true
+}
+
+fn start(w: *Window, title: *u8, width: i64, height: i64, hidden: bool) -> bool {
+    let a = &w.api
+    if !ok(c_call(a.SDL_Init, 0x20)) { return false } // SDL_INIT_VIDEO
+    w.initialized = true
+    w.events = mem.arena()
+    w.data = mem.alloc(w.events, 128)
+    var flags = 0x10000020 // Vulkan, resizable
+    if hidden { flags = flags | 8 }
+    w.handle = c_call(a.SDL_CreateWindow, title, width, height, flags) as *u8
+    if w.handle == null { return false }
+    w.gpu = c_call(a.SDL_CreateGPUDevice, 2, false, "vulkan") as *u8 // SPIR-V
+    if w.gpu == null { return false }
+    let driver = c_call(a.SDL_GetGPUDeviceDriver, w.gpu) as *u8
+    if driver == null || !bytes.equal(driver, "vulkan") { return false }
+    w.renderer = c_call(a.SDL_CreateGPURenderer, w.gpu, w.handle) as *u8
+    w.renderer != null && measure(w)
+}
+
+pub fn open(w: *Window, title: *u8, width: i64, height: i64, hidden: bool) -> bool {
+    if w.initialized || width < 1 || height < 1 || width > 32768 || height > 32768 { return false }
+    if !bind_native(&w.api) {
+        let message = ffi.error()
+        if message != null { io.put(2, message) }
+    } else {
+        if start(w, title, width, height, hidden) { return true }
+        io.put(2, c_call(w.api.SDL_GetError) as *u8)
+    }
+    io.put(2, "\n")
+    close(w)
+    false
+}
+
+pub fn minimum(w: *Window, width: i64, height: i64) -> bool {
+    ok(c_call(w.api.SDL_SetWindowMinimumSize, w.handle, width, height))
+}
+
+pub type Event = Quit | Redraw | Key(i64) | Click(i64, i64) | Failed
+
+struct Button { kind: u32, reserved: u32, time: i64, window: u32, device: u32,
+                button: u8, down: u8, clicks: u8, pad: u8, x: u32, y: u32 }
+struct Keyboard { kind: u32, reserved: u32, time: i64, window: u32, device: u32,
+                  scan: u32, key: u32, mods: u16, raw: u16, down: u8, repeat: u8 }
+
+// SDL_Event is a 128-byte union, aligned to 8.
+pub fn wait(w: *Window) -> Event {
+    if !w.initialized { return Failed }
+    let data = w.data
+    while ok(c_call(w.api.SDL_WaitEvent, data)) {
+        let mouse = data as *Button
+        let kind = mouse.kind as i64
+        if kind == 0x100 || kind == 0x210 { return Quit }
+        if kind == 0x204 || kind == 0x206 || kind == 0x207 || kind == 0x20b {
+            if !measure(w) { return Failed }
+            return Redraw
+        }
+        if kind == 0x300 {
+            let key = data as *Keyboard
+            if key.repeat == 0 { return Key(key.key as i64) }
+        }
+        if kind == 0x401 && mouse.button == 1 {
+            return Click(pixel(mouse.x), pixel(mouse.y))
+        }
+    }
+    Failed
+}

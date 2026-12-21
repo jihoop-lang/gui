@@ -1,0 +1,28 @@
+import "../mod.jhp" as gui
+import "../src/coords.jhp" as coords
+
+fn main() -> i64 {
+    if coords.component(1) as i64 != 0x3f800000 || coords.component(-2) as i64 != 0xc0000000 { return 1 }
+    if coords.pixel(0x407fffff as u32) != 3 { return 2 }
+    var n = -32768
+    while n <= 32768 {
+        if coords.pixel(coords.component(n)) != n { return 3 }
+        n += 1
+    }
+    let r = gui.Rect { x: -2, y: 4, width: 8, height: 10 }
+    if !gui.contains(r, -2, 4) || !gui.contains(r, 5, 13) ||
+       gui.contains(r, 6, 5) || gui.contains(r, 0, 14) { return 4 }
+    var button = gui.Button { bounds: r, focused: false }
+    if gui.activated(button, gui.Key(32)) || !gui.activated(button, gui.Click(0, 4)) ||
+       gui.activated(button, gui.Click(6, 4)) { return 7 }
+    button.focused = true
+    if !gui.activated(button, gui.Key(32)) || !gui.activated(button, gui.Key(13)) ||
+       gui.activated(button, gui.Key(27)) || gui.activated(button, gui.Redraw) { return 8 }
+    var w = zeroed(gui.Window)
+    if gui.open(&w, "bad", -1, 20, true) { return 5 }
+    gui.close(&w)
+    var label = zeroed(gui.Label)
+    if gui.prepare(&w, &label, "Sans", "unopened") { return 6 }
+    gui.release(&label)
+    0
+}

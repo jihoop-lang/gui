@@ -1,0 +1,28 @@
+// SDL_FRect stores IEEE 754 binary32 components. Integer pixel coordinates
+// are exact throughout our window range. Clamp before negating INT64_MIN.
+pub fn component(value: i64) -> u32 {
+    var n = value
+    if n > 16777215 { n = 16777215 }
+    if n < -16777215 { n = -16777215 }
+    if n == 0 { return 0 as u32 }
+    var sign = 0
+    if n < 0 { n = -n; sign = 0x80000000 }
+    var exponent = 150
+    while n < 0x800000 { n = n << 1; exponent -= 1 }
+    (sign | (exponent << 23) | (n & 0x7fffff)) as u32
+}
+
+pub fn pixel(bits: u32) -> i64 {
+    let word = bits as i64
+    let exponent = (word >> 23) & 255
+    if exponent < 127 || exponent > 150 { return 0 }
+    let n = ((word & 0x7fffff) | 0x800000) >> (150 - exponent)
+    if word >= 0x80000000 { return -n }
+    n
+}
+
+pub struct FRect { x: u32, y: u32, width: u32, height: u32 }
+
+pub fn rect(x: i64, y: i64, width: i64, height: i64) -> FRect {
+    FRect { x: component(x), y: component(y), width: component(width), height: component(height) }
+}

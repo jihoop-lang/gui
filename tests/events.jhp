@@ -1,0 +1,61 @@
+import "../mod.jhp" as gui
+import std.ffi
+import std.arena as mem
+
+// Push native events through SDL's queue and the public blocking wait.
+struct Mouse {
+    kind: u32, reserved: u32, timestamp: i64, window: u32, device: u32,
+    button: u8, state: u8, clicks: u8, padding: u8, x: u32, y: u32
+}
+
+fn replay(w: *gui.Window, data: *u8) -> bool {
+    let push = ffi.symbol(w.api.sdl, "SDL_PushEvent")
+    let resize = ffi.symbol(w.api.sdl, "SDL_SetWindowSize")
+    let sync = ffi.symbol(w.api.sdl, "SDL_SyncWindow")
+    if push == null || resize == null || sync == null { return false }
+    if (c_call(resize, w.handle, 360, 260) & 255) == 0 ||
+       (c_call(sync, w.handle) & 255) == 0 { return false }
+    let m = data as *Mouse
+    m.kind = 0x206 as u32
+    if (c_call(push, data) & 255) == 0 { return false }
+    m.kind = 0x401 as u32
+    m.button = 1
+    m.x = 0x42280000 as u32
+    m.y = 0x41a00000 as u32
+    if (c_call(push, data) & 255) == 0 { return false }
+    m.kind = 0x300 as u32
+    m.x = 32 as u32 // SDL_KeyboardEvent.key
+    if (c_call(push, data) & 255) == 0 { return false }
+    m.kind = 0x100 as u32
+    if (c_call(push, data) & 255) == 0 { return false }
+    var clicked = false
+    var pressed = false
+    var sized = false
+    while true {
+        match gui.wait(w) {
+            gui.Redraw => { sized = w.width == 360 && w.height == 260 }
+            gui.Click(x, y) => { clicked = x == 42 && y == 20 }
+            gui.Key(key) => { pressed = clicked && key == 32 }
+            gui.Quit => { return sized && pressed }
+            gui.Failed => { return false }
+        }
+    }
+    false
+}
+
+fn main() -> i64 {
+    var w = zeroed(gui.Window)
+    if !gui.open(&w, "Events", 320, 200, true) { return 1 }
+    let arena = mem.arena()
+    var l = zeroed(gui.Label)
+    let ready = gui.prepare(&w, &l, "Sans 14px", "abc") &&
+                !gui.prepare(&w, &l, "Sans 14px", "") && l.width > 0 &&
+                gui.clear(&w, 0) && gui.clip(&w, gui.Rect { x: 0, y: 0, width: 3, height: 4 }) &&
+                gui.text(&w, &l, 0, 0, 0xffffff) && gui.unclip(&w) && gui.present(&w)
+    gui.release(&l)
+    let passed = ready && replay(&w, mem.alloc(arena, 128))
+    mem.release(arena)
+    gui.close(&w)
+    if passed { return 0 }
+    2
+}

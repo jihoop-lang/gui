@@ -1,0 +1,21 @@
+import "window.jhp" { Window, Event, Click, Key }
+import "canvas.jhp" { Rect, contains, rounded }
+import "text.jhp" { Label, text }
+
+// The application chooses which button has keyboard focus.
+pub struct Button { bounds: Rect, focused: bool }
+
+pub fn activated(button: Button, event: Event) -> bool {
+    match event {
+        Click(x, y) => contains(button.bounds, x, y)
+        Key(key) => button.focused && (key == 32 || key == 13)
+        _ => false
+    }
+}
+
+pub fn button(w: *Window, control: Button, label: *Label, background: i64, ink: i64) -> bool {
+    let r = control.bounds
+    if r.width < label.width || r.height < label.height { return false }
+    rounded(w, r, r.height / 2, background) &&
+    text(w, label, r.x + (r.width - label.width) / 2, r.y + (r.height - label.height) / 2, ink)
+}

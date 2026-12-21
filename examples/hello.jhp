@@ -1,0 +1,98 @@
+import "../mod.jhp" as gui
+import std.bytes
+
+struct Labels {
+    name: gui.Label
+    driver: gui.Label
+    hello: gui.Label
+    light: gui.Label
+    dark: gui.Label
+    hint: gui.Label
+}
+
+fn labels(w: *gui.Window, l: *Labels) -> bool {
+    gui.prepare(w, &l.name, "Sans Bold 17px", "Jihoop GUI") &&
+    gui.prepare(w, &l.driver, "Monospace 13px", "Vulkan") &&
+    gui.prepare(w, &l.hello, "Noto Sans CJK KR Bold 42px", "안녕하세요, Jihoop!") &&
+    gui.prepare(w, &l.light, "Noto Sans CJK KR Medium 16px", "라이트 모드") &&
+    gui.prepare(w, &l.dark, "Noto Sans CJK KR Medium 16px", "다크 모드") &&
+    gui.prepare(w, &l.hint, "Noto Sans CJK KR 13px", "Space   테마 전환       Esc   닫기")
+}
+
+fn box(x: i64, y: i64, width: i64, height: i64) -> gui.Rect {
+    gui.Rect { x: x, y: y, width: width, height: height }
+}
+
+fn toggle(w: *gui.Window) -> gui.Button {
+    gui.Button { bounds: box(w.width / 2 - 78, w.height / 2 + 80, 156, 46), focused: true }
+}
+
+fn draw(w: *gui.Window, l: *Labels, dark: bool) -> bool {
+    let paper = if dark { 0x161622 } else { 0xf8f7f3 }
+    let ink = if dark { 0xf9f7ff } else { 0x202032 }
+    let muted = if dark { 0xaaa9c0 } else { 0x626277 }
+    let accent = if dark { 0xb8a6ff } else { 0x6042d9 }
+    let mint = if dark { 0x61dcba } else { 0x008865 }
+    let cx = w.width / 2
+    let cy = w.height / 2
+    let action = if dark { &l.light } else { &l.dark }
+    if !gui.clear(w, paper) ||
+       !gui.text(w, &l.name, 28, 24, ink) ||
+       !gui.rounded(w, box(w.width - l.driver.width - 46, 31, 8, 8), 4, mint) ||
+       !gui.text(w, &l.driver, w.width - l.driver.width - 28, 26, muted) { return false }
+
+    // A small J built from a stem, a hook and a separate dot.
+    if !gui.rounded(w, box(cx - 42, cy - 113, 84, 84), 28, accent) ||
+       !gui.rounded(w, box(cx - 21, cy - 83, 40, 40), 20, paper) ||
+       !gui.fill(w, box(cx - 22, cy - 84, 41, 21), accent) ||
+       !gui.rounded(w, box(cx - 9, cy - 71, 16, 16), 8, accent) ||
+       !gui.fill(w, box(cx + 7, cy - 78, 12, 16), paper) ||
+       !gui.rounded(w, box(cx + 6, cy - 99, 14, 14), 7, paper) { return false }
+
+    gui.text(w, &l.hello, cx - l.hello.width / 2, cy - 12, ink) &&
+    gui.button(w, toggle(w), action, ink, paper) &&
+    gui.text(w, &l.hint, cx - l.hint.width / 2, w.height - 49, muted)
+}
+
+fn run(w: *gui.Window, l: *Labels, snapshot: bool) -> i64 {
+    if !labels(w, l) || !gui.minimum(w, 480, 420) { return 2 }
+    var dark = true
+    while true {
+        if !draw(w, l, dark) { return 3 }
+        if snapshot {
+            let path = if dark { "out/dark.bmp" } else { "out/light.bmp" }
+            if !gui.capture(w, path) { return 4 }
+        }
+        if !gui.present(w) { return 5 }
+        if snapshot {
+            if !dark { return 0 }
+            dark = false
+        } else {
+            let event = gui.wait(w)
+            if gui.activated(toggle(w), event) { dark = !dark }
+            match event {
+                gui.Quit => { return 0 }
+                gui.Failed => { return 6 }
+                gui.Key(key) => { if key == 27 { return 0 } }
+                _ => {}
+            }
+        }
+    }
+    0
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    let snapshot = argc == 2 && bytes.equal(argv[1], "--snapshot")
+    var w = zeroed(gui.Window)
+    if !gui.open(&w, "Jihoop GUI", 760, 500, snapshot) { return 1 }
+    var l = zeroed(Labels)
+    let status = run(&w, &l, snapshot)
+    gui.release(&l.hint)
+    gui.release(&l.dark)
+    gui.release(&l.light)
+    gui.release(&l.hello)
+    gui.release(&l.driver)
+    gui.release(&l.name)
+    gui.close(&w)
+    status
+}

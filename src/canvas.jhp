@@ -1,0 +1,80 @@
+import "window.jhp" { Window }
+import "coords.jhp" { rect }
+import "native.jhp" { ok }
+
+pub struct Rect { x: i64, y: i64, width: i64, height: i64 }
+
+pub fn contains(r: Rect, x: i64, y: i64) -> bool {
+    x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
+}
+
+fn color(w: *Window, rgb: i64) -> bool {
+    ok(c_call(w.api.SDL_SetRenderDrawColor, w.renderer, (rgb >> 16) & 255,
+              (rgb >> 8) & 255, rgb & 255, 255))
+}
+
+pub fn clear(w: *Window, rgb: i64) -> bool {
+    color(w, rgb) && ok(c_call(w.api.SDL_RenderClear, w.renderer))
+}
+
+pub fn fill(w: *Window, r: Rect, rgb: i64) -> bool {
+    if r.width <= 0 || r.height <= 0 { return true }
+    var box = rect(r.x, r.y, r.width, r.height)
+    color(w, rgb) && ok(c_call(w.api.SDL_RenderFillRect, w.renderer, &box))
+}
+
+struct Clip { x: u32, y: u32, width: u32, height: u32 }
+
+pub fn clip(w: *Window, r: Rect) -> bool {
+    if r.width < 0 || r.height < 0 { return false }
+    var box = Clip { x: r.x as u32, y: r.y as u32, width: r.width as u32, height: r.height as u32 }
+    ok(c_call(w.api.SDL_SetRenderClipRect, w.renderer, &box))
+}
+
+pub fn unclip(w: *Window) -> bool {
+    ok(c_call(w.api.SDL_SetRenderClipRect, w.renderer, null))
+}
+
+pub fn present(w: *Window) -> bool {
+    ok(c_call(w.api.SDL_RenderPresent, w.renderer))
+}
+
+// Save the current back buffer before presenting.
+pub fn capture(w: *Window, path: *u8) -> bool {
+    let surface = c_call(w.api.SDL_RenderReadPixels, w.renderer, null) as *u8
+    if surface == null { return false }
+    let saved = ok(c_call(w.api.SDL_SaveBMP, surface, path))
+    c_call(w.api.SDL_DestroySurface, surface)
+    saved
+}
+
+// Merge equal scanlines to keep the number of quads proportional to the
+// corner radius. Test pixel centers using twice the coordinate.
+pub fn rounded(w: *Window, r: Rect, radius: i64, rgb: i64) -> bool {
+    var rad = radius
+    if rad > r.width / 2 { rad = r.width / 2 }
+    if rad > r.height / 2 { rad = r.height / 2 }
+    if rad <= 0 { return fill(w, r, rgb) }
+    if rad > 32768 { return false }
+    var x = 0
+    var y = 0
+    var begin = 0
+    while y < rad {
+        let dy = 2 * (rad - y) - 1
+        var next = x
+        while next < rad && (2 * next + 1) * (2 * next + 1) + dy * dy <= 4 * rad * rad {
+            next += 1
+        }
+        if x != next {
+            let inset = rad - x
+            var line = Rect { x: r.x + inset, y: r.y + begin, width: r.width - 2 * inset, height: y - begin }
+            if !fill(w, line, rgb) { return false }
+            line.y = r.y + r.height - y
+            if !fill(w, line, rgb) { return false }
+            begin = y
+            x = next
+        }
+        y += 1
+    }
+    fill(w, Rect { x: r.x, y: r.y + begin, width: r.width, height: r.height - 2 * begin }, rgb)
+}

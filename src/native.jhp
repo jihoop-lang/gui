@@ -1,0 +1,149 @@
+import std.ffi
+// Resolve the entire required ABI before creating any resources.
+pub struct Native {
+    sdl: *u8
+    pango: *u8
+    SDL_Init: *u8
+    SDL_Quit: *u8
+    SDL_GetError: *u8
+    SDL_CreateWindow: *u8
+    SDL_SetWindowMinimumSize: *u8
+    SDL_DestroyWindow: *u8
+    SDL_CreateGPUDevice: *u8
+    SDL_DestroyGPUDevice: *u8
+    SDL_GetGPUDeviceDriver: *u8
+    SDL_CreateGPURenderer: *u8
+    SDL_DestroyRenderer: *u8
+    SDL_GetRenderOutputSize: *u8
+    SDL_SetRenderDrawColor: *u8
+    SDL_RenderClear: *u8
+    SDL_RenderFillRect: *u8
+    SDL_RenderPresent: *u8
+    SDL_WaitEvent: *u8
+    SDL_CreateTexture: *u8
+    SDL_UpdateTexture: *u8
+    SDL_SetTextureBlendMode: *u8
+    SDL_SetTextureColorMod: *u8
+    SDL_RenderTexture: *u8
+    SDL_DestroyTexture: *u8
+    SDL_RenderReadPixels: *u8
+    SDL_SaveBMP: *u8
+    SDL_DestroySurface: *u8
+    SDL_SetRenderClipRect: *u8
+    pango_cairo_create_layout: *u8
+    pango_cairo_show_layout: *u8
+    pango_layout_set_text: *u8
+    pango_layout_get_pixel_size: *u8
+    pango_font_description_from_string: *u8
+    pango_layout_set_font_description: *u8
+    pango_font_description_free: *u8
+    g_object_unref: *u8
+    cairo_image_surface_create: *u8
+    cairo_image_surface_get_stride: *u8
+    cairo_image_surface_get_data: *u8
+    cairo_surface_flush: *u8
+    cairo_surface_destroy: *u8
+    cairo_create: *u8
+    cairo_destroy: *u8
+    cairo_surface_status: *u8
+    cairo_status: *u8
+}
+
+pub fn bind_native(a: *Native) -> bool {
+    a.sdl = ffi.open("libSDL3.so.0")
+    if a.sdl == null { return false }
+    // libpangocairo also links Cairo, Pango and GObject.
+    a.pango = ffi.open("libpangocairo-1.0.so.0")
+    if a.pango == null { return false }
+    a.SDL_Init = ffi.symbol(a.sdl, "SDL_Init")
+    if a.SDL_Init == null { return false }
+    a.SDL_Quit = ffi.symbol(a.sdl, "SDL_Quit")
+    if a.SDL_Quit == null { return false }
+    a.SDL_GetError = ffi.symbol(a.sdl, "SDL_GetError")
+    if a.SDL_GetError == null { return false }
+    a.SDL_CreateWindow = ffi.symbol(a.sdl, "SDL_CreateWindow")
+    if a.SDL_CreateWindow == null { return false }
+    a.SDL_SetWindowMinimumSize = ffi.symbol(a.sdl, "SDL_SetWindowMinimumSize")
+    if a.SDL_SetWindowMinimumSize == null { return false }
+    a.SDL_DestroyWindow = ffi.symbol(a.sdl, "SDL_DestroyWindow")
+    if a.SDL_DestroyWindow == null { return false }
+    a.SDL_CreateGPUDevice = ffi.symbol(a.sdl, "SDL_CreateGPUDevice")
+    if a.SDL_CreateGPUDevice == null { return false }
+    a.SDL_DestroyGPUDevice = ffi.symbol(a.sdl, "SDL_DestroyGPUDevice")
+    if a.SDL_DestroyGPUDevice == null { return false }
+    a.SDL_GetGPUDeviceDriver = ffi.symbol(a.sdl, "SDL_GetGPUDeviceDriver")
+    if a.SDL_GetGPUDeviceDriver == null { return false }
+    a.SDL_CreateGPURenderer = ffi.symbol(a.sdl, "SDL_CreateGPURenderer")
+    if a.SDL_CreateGPURenderer == null { return false }
+    a.SDL_DestroyRenderer = ffi.symbol(a.sdl, "SDL_DestroyRenderer")
+    if a.SDL_DestroyRenderer == null { return false }
+    a.SDL_GetRenderOutputSize = ffi.symbol(a.sdl, "SDL_GetRenderOutputSize")
+    if a.SDL_GetRenderOutputSize == null { return false }
+    a.SDL_SetRenderDrawColor = ffi.symbol(a.sdl, "SDL_SetRenderDrawColor")
+    if a.SDL_SetRenderDrawColor == null { return false }
+    a.SDL_RenderClear = ffi.symbol(a.sdl, "SDL_RenderClear")
+    if a.SDL_RenderClear == null { return false }
+    a.SDL_RenderFillRect = ffi.symbol(a.sdl, "SDL_RenderFillRect")
+    if a.SDL_RenderFillRect == null { return false }
+    a.SDL_RenderPresent = ffi.symbol(a.sdl, "SDL_RenderPresent")
+    if a.SDL_RenderPresent == null { return false }
+    a.SDL_WaitEvent = ffi.symbol(a.sdl, "SDL_WaitEvent")
+    if a.SDL_WaitEvent == null { return false }
+    a.SDL_CreateTexture = ffi.symbol(a.sdl, "SDL_CreateTexture")
+    if a.SDL_CreateTexture == null { return false }
+    a.SDL_UpdateTexture = ffi.symbol(a.sdl, "SDL_UpdateTexture")
+    if a.SDL_UpdateTexture == null { return false }
+    a.SDL_SetTextureBlendMode = ffi.symbol(a.sdl, "SDL_SetTextureBlendMode")
+    if a.SDL_SetTextureBlendMode == null { return false }
+    a.SDL_SetTextureColorMod = ffi.symbol(a.sdl, "SDL_SetTextureColorMod")
+    if a.SDL_SetTextureColorMod == null { return false }
+    a.SDL_RenderTexture = ffi.symbol(a.sdl, "SDL_RenderTexture")
+    if a.SDL_RenderTexture == null { return false }
+    a.SDL_DestroyTexture = ffi.symbol(a.sdl, "SDL_DestroyTexture")
+    if a.SDL_DestroyTexture == null { return false }
+    a.SDL_RenderReadPixels = ffi.symbol(a.sdl, "SDL_RenderReadPixels")
+    if a.SDL_RenderReadPixels == null { return false }
+    a.SDL_SaveBMP = ffi.symbol(a.sdl, "SDL_SaveBMP")
+    if a.SDL_SaveBMP == null { return false }
+    a.SDL_DestroySurface = ffi.symbol(a.sdl, "SDL_DestroySurface")
+    if a.SDL_DestroySurface == null { return false }
+    a.SDL_SetRenderClipRect = ffi.symbol(a.sdl, "SDL_SetRenderClipRect")
+    if a.SDL_SetRenderClipRect == null { return false }
+    a.pango_cairo_create_layout = ffi.symbol(a.pango, "pango_cairo_create_layout")
+    if a.pango_cairo_create_layout == null { return false }
+    a.pango_cairo_show_layout = ffi.symbol(a.pango, "pango_cairo_show_layout")
+    if a.pango_cairo_show_layout == null { return false }
+    a.pango_layout_set_text = ffi.symbol(a.pango, "pango_layout_set_text")
+    if a.pango_layout_set_text == null { return false }
+    a.pango_layout_get_pixel_size = ffi.symbol(a.pango, "pango_layout_get_pixel_size")
+    if a.pango_layout_get_pixel_size == null { return false }
+    a.pango_font_description_from_string = ffi.symbol(a.pango, "pango_font_description_from_string")
+    if a.pango_font_description_from_string == null { return false }
+    a.pango_layout_set_font_description = ffi.symbol(a.pango, "pango_layout_set_font_description")
+    if a.pango_layout_set_font_description == null { return false }
+    a.pango_font_description_free = ffi.symbol(a.pango, "pango_font_description_free")
+    if a.pango_font_description_free == null { return false }
+    a.g_object_unref = ffi.symbol(a.pango, "g_object_unref")
+    if a.g_object_unref == null { return false }
+    a.cairo_image_surface_create = ffi.symbol(a.pango, "cairo_image_surface_create")
+    if a.cairo_image_surface_create == null { return false }
+    a.cairo_image_surface_get_stride = ffi.symbol(a.pango, "cairo_image_surface_get_stride")
+    if a.cairo_image_surface_get_stride == null { return false }
+    a.cairo_image_surface_get_data = ffi.symbol(a.pango, "cairo_image_surface_get_data")
+    if a.cairo_image_surface_get_data == null { return false }
+    a.cairo_surface_flush = ffi.symbol(a.pango, "cairo_surface_flush")
+    if a.cairo_surface_flush == null { return false }
+    a.cairo_surface_destroy = ffi.symbol(a.pango, "cairo_surface_destroy")
+    if a.cairo_surface_destroy == null { return false }
+    a.cairo_create = ffi.symbol(a.pango, "cairo_create")
+    if a.cairo_create == null { return false }
+    a.cairo_destroy = ffi.symbol(a.pango, "cairo_destroy")
+    if a.cairo_destroy == null { return false }
+    a.cairo_surface_status = ffi.symbol(a.pango, "cairo_surface_status")
+    if a.cairo_surface_status == null { return false }
+    a.cairo_status = ffi.symbol(a.pango, "cairo_status")
+    if a.cairo_status == null { return false }
+    true
+}
+
+pub fn ok(word: i64) -> bool { (word & 255) != 0 }

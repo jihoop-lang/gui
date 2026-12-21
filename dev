@@ -1,0 +1,30 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+compiler=${JIHOOP:-../jihoop/out/jihoop}
+if [ -z "${JIHOOP:-}" ] && [ ! -x "$compiler" ]; then compiler=jihoop; fi
+mkdir -p out
+case "$*" in
+    '') "$compiler" build -O3 examples/hello.jhp -o out/hello ;;
+    test)
+        for opt in -O0 -O3; do
+            "$compiler" run "$opt" tests/unit.jhp
+            "$compiler" build "$opt" examples/hello.jhp -o out/hello
+            "$compiler" build "$opt" tests/events.jhp -o out/events
+        done
+        "$compiler" build --target aarch64 examples/hello.jhp -o out/hello-arm
+        if SDL_VIDEO_DRIVER=jihoop-invalid out/hello --snapshot 2>out/invalid.log; then exit 1; else test "$?" = 1; fi
+        echo 'Coordinates, buttons, hit testing, invalid inputs and native builds passed' ;;
+    smoke)
+        for opt in -O0 -O3; do
+            "$compiler" build "$opt" examples/hello.jhp -o out/hello
+            "$compiler" build "$opt" tests/events.jhp -o out/events
+            timeout 20 out/events
+            timeout 20 out/hello --snapshot
+            test -s out/dark.bmp
+            test -s out/light.bmp
+            if cmp -s out/dark.bmp out/light.bmp; then exit 1; fi
+        done
+        echo 'Vulkan rendering, resizing, keyboard, click and quit passed' ;;
+    *) echo 'usage: ./dev [test | smoke]' >&2; exit 2 ;;
+esac
