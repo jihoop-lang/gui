@@ -38,6 +38,12 @@ const ONE = 50
 const TWO = 51
 const ZERO2 = 52
 const ONE2 = 53
+const FRAG_COORD = 54
+const CUT_BLOCK = 55
+const CUT_PTR = 56
+const CUT = 57
+const CUT_V4 = 58
+const CUT_F32 = 59
 
 const FADD = 129
 const FSUB = 131
@@ -91,8 +97,12 @@ fn module(a: *memory.Arena, vertex: bool) -> *Shader {
         var i = 0
         while i < 6 { op(m, 71, [ATTR + i, 30, i]); i += 1 }
     } else {
-        op(m, 15, [4, MAIN, 0x6e69616d, 0, COLOR, TEXCOORD, LOCAL, SHAPE, FEATHER, PIXEL])
+        op(m, 15, [4, MAIN, 0x6e69616d, 0, COLOR, TEXCOORD, LOCAL, SHAPE, FEATHER, PIXEL, FRAG_COORD])
         op(m, 16, [MAIN, 7]) // OriginUpperLeft
+        op(m, 71, [FRAG_COORD, 11, 15])
+        op(m, 71, [CUT_BLOCK, 2])
+        op(m, 72, [CUT_BLOCK, 0, 35, 0])  // Offset
+        op(m, 72, [CUT_BLOCK, 1, 35, 16])
         op(m, 71, [ATLAS, 34, 0]) // DescriptorSet
         op(m, 71, [ATLAS, 33, 0]) // Binding
         op(m, 71, [PIXEL, 30, 0])
@@ -123,6 +133,12 @@ fn module(a: *memory.Arena, vertex: bool) -> *Shader {
         op(m, 25, [IMAGE, F32, 1, 0, 0, 0, 1, 0])
         op(m, 27, [SAMPLED, IMAGE])
         op(m, 32, [UNIFORM, 0, SAMPLED])
+        op(m, 30, [CUT_BLOCK, V4, F32])
+        op(m, 32, [CUT_PTR, 9, CUT_BLOCK])
+        op(m, 32, [CUT_V4, 9, V4])
+        op(m, 32, [CUT_F32, 9, F32])
+        op(m, 59, [CUT_PTR, CUT, 9]) // PushConstant
+        op(m, 59, [INPUT_V4, FRAG_COORD, 1])
         op(m, 59, [UNIFORM, ATLAS, 0])
         op(m, 59, [OUTPUT_V4, PIXEL, 3])
     }

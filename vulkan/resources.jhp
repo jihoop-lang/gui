@@ -17,7 +17,11 @@ fn allocate(r: *Renderer, req: *vk.MemoryRequirements, needed: u32, preferred: u
     var dedicated = vk.MemoryDedicatedAllocateInfo { sType: 1000127001, pNext: null, image: null, buffer: dma }
     var export = vk.ExportMemoryAllocateInfo { sType: 1000072002, pNext: (&dedicated) as *u8, handleTypes: 0x200 }
     if dma != null { info.pNext = (&export) as *u8 }
-    check(r.d.allocateMemory(r.device, &info, null, out), "vkAllocateMemory")
+    let status = r.d.allocateMemory(r.device, &info, null, out)
+    // Some software drivers advertise external memory without a working
+    // host DMA heap. Let the caller fall back to a mapped output.
+    if dma != null && (status == -2 || status == -1000072003) { return false }
+    check(status, "vkAllocateMemory")
 }
 
 fn storage(r: *Renderer, s: *Storage, size: i64, usage: u32, dma: bool) -> bool {

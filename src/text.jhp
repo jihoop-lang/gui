@@ -1,94 +1,69 @@
-import std.arena as mem
+import "../font/mod.jhp" as font
 import "window.jhp" { Window }
-import "coords.jhp" { rect }
-import "native.jhp" { ok }
+import "coords.jhp" { rect, scaled }
+import "canvas.jhp" { mask, solid }
+import std.arena as mem
+import std.bytes { length }
 
-pub struct Label { texture: *u8, width: i64, height: i64, owner: *Window }
+pub struct Label {
+    owner: *Window, arena: *mem.Arena, face: *font.Face, source: *u8
+    size: i64, scale: i64, width: i64, height: i64, baseline: i64
+    run: font.Run
+}
+
+// Loaded faces and glyphs live until the window closes. Labels can be
+// replaced independently, without invalidating another label's glyphs.
+pub fn load_font(w: *Window, path: *u8) -> *font.Face {
+    if w.arena == null || path == null { return null }
+    font.load(w.arena, path, 0)
+}
 
 pub fn release(label: *Label) {
-    if label.texture != null {
-        c_call(label.owner.api.SDL_DestroyTexture, label.texture)
-    }
+    if label.arena != null { mem.release(label.arena) }
     *label = zeroed(Label)
 }
 
-// Alpha only. Color is selected at draw time, so a theme change can
-// reuse every glyph in the existing texture.
-fn upload(w: *Window, mask: *u8, width: i64, height: i64) -> *u8 {
-    let a = &w.api
-    c_call(a.cairo_surface_flush, mask)
-    let stride = c_call(a.cairo_image_surface_get_stride, mask) & 0xffffffff
-    let data = c_call(a.cairo_image_surface_get_data, mask) as *u8
-    if data == null || stride < width { return null }
-    let t = c_call(a.SDL_CreateTexture, w.renderer, 0x16362004, 0, width, height) as *u8
-    if t == null { return null }
-    let arena = mem.arena()
-    let pixels = mem.alloc_array(u32, arena, width * height)
-    var y = 0
-    while y < height {
-        var x = 0
-        while x < width {
-            let alpha = data[y * stride + x] as i64
-            pixels[y * width + x] = ((alpha << 24) | 0xffffff) as u32
-            x += 1
-        }
-        y += 1
+pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *u8) -> bool {
+    if w.arena == null || face == null || text == null || pixels < 1 || pixels > 512 { return false }
+    let n = length(text)
+    if n > 1048576 { return false }
+    var next = zeroed(Label)
+    next.owner = w
+    next.arena = mem.arena()
+    next.face = face
+    next.size = pixels
+    next.source = mem.substring(next.arena, text, n)
+    next.scale = w.scale
+    if !font.layout(next.arena, w.sheet, face, scaled(pixels, w.scale), text, n, &next.run) {
+        release(&next)
+        return false
     }
-    let ready = ok(c_call(a.SDL_UpdateTexture, t, null, pixels, width * 4)) &&
-                ok(c_call(a.SDL_SetTextureBlendMode, t, 1))
-    mem.release(arena)
-    if !ready { c_call(a.SDL_DestroyTexture, t); return null }
-    t
-}
-
-fn raster(w: *Window, layout: *u8, width: i64, height: i64) -> *u8 {
-    let a = &w.api
-    let mask = c_call(a.cairo_image_surface_create, 2, width, height) as *u8 // CAIRO_FORMAT_A8
-    let cr = c_call(a.cairo_create, mask) as *u8
-    c_call(a.pango_cairo_show_layout, cr, layout)
-    var t: *u8 = null
-    if (c_call(a.cairo_status, cr) & 0xffffffff) == 0 &&
-       (c_call(a.cairo_surface_status, mask) & 0xffffffff) == 0 {
-        t = upload(w, mask, width, height)
-    }
-    c_call(a.cairo_destroy, cr)
-    c_call(a.cairo_surface_destroy, mask)
-    t
-}
-
-// Shape UTF-8 once. Replace an existing label only after upload succeeds.
-pub fn prepare(w: *Window, label: *Label, font: *u8, text: *u8) -> bool {
-    if w.renderer == null || font == null || text == null || text[0] == 0 { return false }
-    let a = &w.api
-    let sample = c_call(a.cairo_image_surface_create, 2, 1, 1) as *u8
-    let cr = c_call(a.cairo_create, sample) as *u8
-    let layout = c_call(a.pango_cairo_create_layout, cr) as *u8
-    let desc = c_call(a.pango_font_description_from_string, font) as *u8
-    c_call(a.pango_layout_set_font_description, layout, desc)
-    c_call(a.pango_font_description_free, desc)
-    c_call(a.pango_layout_set_text, layout, text, -1)
-    var x = 0 as u32
-    var y = 0 as u32
-    c_call(a.pango_layout_get_pixel_size, layout, &x, &y)
-    let width = x as i64
-    let height = y as i64
-    var t: *u8 = null
-    if width > 0 && height > 0 && width <= 16384 && height <= 16384 && width * height <= 16777216 {
-        t = raster(w, layout, width, height)
-    }
-    c_call(a.g_object_unref, layout)
-    c_call(a.cairo_destroy, cr)
-    c_call(a.cairo_surface_destroy, sample)
-    if t == null { return false }
+    next.width = (next.run.width * 120 + w.scale - 1) / w.scale
+    next.height = (next.run.height * 120 + w.scale - 1) / w.scale
+    next.baseline = (next.run.baseline * 120 + w.scale / 2) / w.scale
     release(label)
-    *label = Label { texture: t, width: width, height: height, owner: w }
+    *label = next
     true
 }
 
+// Re-layout on a monitor scale change before reading the new logical size.
+pub fn measure(w: *Window, label: *Label) -> bool {
+    if label.owner != w || w.arena == null { return false }
+    label.scale == w.scale || prepare(w, label, label.face, label.size, label.source)
+}
+
 pub fn text(w: *Window, label: *Label, x: i64, y: i64, rgb: i64) -> bool {
-    if label.owner != w || label.texture == null { return false }
-    var dest = rect(x, y, label.width, label.height)
-    return ok(c_call(w.api.SDL_SetTextureColorMod, label.texture,
-                     (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255)) &&
-           ok(c_call(w.api.SDL_RenderTexture, w.renderer, label.texture, null, &dest))
+    if !w.drawing || x < -1048576 || x > 1048576 || y < -1048576 || y > 1048576 || !measure(w, label) { return false }
+    let left = scaled(x, w.scale)
+    let top = scaled(y, w.scale)
+    let brush = solid(rgb)
+    var i = 0
+    while i < label.run.count {
+        let item = label.run.items + i
+        let glyph = item.glyph
+        let bounds = rect(left + item.x, top + item.y, glyph.width, glyph.height)
+        if !mask(w, bounds, glyph.x, glyph.y, brush) { return false }
+        i += 1
+    }
+    true
 }

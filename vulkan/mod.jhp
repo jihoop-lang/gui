@@ -15,7 +15,11 @@ pub struct Quad {
     shape: f32x4   // half width, half height, radius, stroke
 }
 
-pub struct Batch { x: i64, y: i64, width: i64, height: i64, first: i64, count: i64 }
+pub struct Cut { bounds: f32x4, radius: f32 }
+pub struct Batch {
+    x: i64, y: i64, width: i64, height: i64, first: i64, count: i64
+    cut: Cut, clip_id: i64
+}
 pub struct Frame {
     clear: f32x4
     quads: *Quad, count: i64

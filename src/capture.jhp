@@ -1,0 +1,37 @@
+import "window.jhp" { Window, read_pixels }
+import libjihoop.linux { os_create_private, os_close, os_id, os_unlink, os_rename }
+import std.arena as mem
+import std.io { write_all }
+
+// The two-byte signature precedes the naturally aligned 52-byte payload.
+// A negative height describes Vulkan's top-down, tightly packed BGRA rows.
+struct Bitmap {
+    bytes: u32, reserved: u32, offset: u32, header: u32
+    width: i32, height: i32, planes: u16, depth: u16
+    compression: u32, size: u32, xppm: i32, yppm: i32, colors: u32, important: u32
+}
+
+pub fn capture(w: *Window, path: *u8) -> bool {
+    if path == null || path[0] == 0 { return false }
+    let data = read_pixels(w)
+    if data == null { return false }
+    let a = mem.arena()
+    let tmp = mem.join(a, path, mem.join(a, ".tmp-", mem.int_string(a, os_id())))
+    let fd = os_create_private(tmp)
+    if fd < 0 { mem.release(a); return false }
+    let size = w.pixels_w * w.pixels_h * 4
+    var h = zeroed(Bitmap)
+    h.bytes = (54 + size) as u32
+    h.offset = 54
+    h.header = 40
+    h.width = w.pixels_w as i32
+    h.height = (-w.pixels_h) as i32
+    h.planes = 1
+    h.depth = 32
+    h.size = size as u32
+    let ok = write_all(fd, "BM", 2) && write_all(fd, (&h) as *u8, size_of(Bitmap)) && write_all(fd, data, size)
+    let saved = os_close(fd) == 0 && ok && os_rename(tmp, path) == 0
+    if !saved { os_unlink(tmp) }
+    mem.release(a)
+    saved
+}

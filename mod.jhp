@@ -1,4 +1,9 @@
 pub import "src/window.jhp" *
-pub import "src/canvas.jhp" *
+pub import "src/coords.jhp" { Rect, rect, contains, intersect }
+pub import "src/events.jhp" { Event, Quit, Redraw, Click, Release, Motion, Leave, Key, Scan, Scroll,
+                              Focus, Timeout, Failed, LEFT, RIGHT, UP, DOWN, HOME, END, DELETE, BACK_TAB }
+pub import "src/canvas.jhp" { Paint, solid, rgba, gradient, clear, clip, round_clip, unclip, paint, fill, rounded, stroke, line }
 pub import "src/text.jhp" *
 pub import "src/button.jhp" *
+pub import "src/capture.jhp" { capture }
+pub import "font/mod.jhp" { Face }

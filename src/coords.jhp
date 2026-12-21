@@ -1,28 +1,37 @@
-// SDL_FRect stores IEEE 754 binary32 components. Integer pixel coordinates
-// are exact throughout our window range. Clamp before negating INT64_MIN.
-pub fn component(value: i64) -> u32 {
-    var n = value
-    if n > 16777215 { n = 16777215 }
-    if n < -16777215 { n = -16777215 }
-    if n == 0 { return 0 as u32 }
-    var sign = 0
-    if n < 0 { n = -n; sign = 0x80000000 }
-    var exponent = 150
-    while n < 0x800000 { n = n << 1; exponent -= 1 }
-    (sign | (exponent << 23) | (n & 0x7fffff)) as u32
+// Layout and hit testing are logical, with half-open bounds. Restrict
+// coordinates before adding extents or converting them to device pixels.
+pub struct Rect { x: i64, y: i64, width: i64, height: i64 }
+
+pub fn rect(x: i64, y: i64, width: i64, height: i64) -> Rect {
+    Rect { x: x, y: y, width: width, height: height }
 }
 
-pub fn pixel(bits: u32) -> i64 {
-    let word = bits as i64
-    let exponent = (word >> 23) & 255
-    if exponent < 127 || exponent > 150 { return 0 }
-    let n = ((word & 0x7fffff) | 0x800000) >> (150 - exponent)
-    if word >= 0x80000000 { return -n }
-    n
+pub fn bounded(r: Rect) -> bool {
+    r.x >= -1048576 && r.x <= 1048576 && r.y >= -1048576 && r.y <= 1048576 &&
+    r.width >= 0 && r.width <= 1048576 && r.height >= 0 && r.height <= 1048576
 }
 
-pub struct FRect { x: u32, y: u32, width: u32, height: u32 }
+pub fn contains(r: Rect, x: i64, y: i64) -> bool {
+    bounded(r) && x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height
+}
 
-pub fn rect(x: i64, y: i64, width: i64, height: i64) -> FRect {
-    FRect { x: component(x), y: component(y), width: component(width), height: component(height) }
+pub fn intersect(a: Rect, b: Rect) -> Rect {
+    if !bounded(a) || !bounded(b) { return zeroed(Rect) }
+    let x = if a.x > b.x { a.x } else { b.x }
+    let y = if a.y > b.y { a.y } else { b.y }
+    let right = if a.x + a.width < b.x + b.width { a.x + a.width } else { b.x + b.width }
+    let bottom = if a.y + a.height < b.y + b.height { a.y + a.height } else { b.y + b.height }
+    if x >= right || y >= bottom { return zeroed(Rect) }
+    rect(x, y, right - x, bottom - y)
+}
+
+pub fn scaled(value: i64, scale: i64) -> i64 {
+    if value < 0 { return (value * scale - 60) / 120 }
+    (value * scale + 60) / 120
+}
+
+pub fn physical(r: Rect, scale: i64) -> Rect {
+    let x = scaled(r.x, scale)
+    let y = scaled(r.y, scale)
+    rect(x, y, scaled(r.x + r.width, scale) - x, scaled(r.y + r.height, scale) - y)
 }

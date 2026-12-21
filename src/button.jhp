@@ -1,8 +1,9 @@
-import "window.jhp" { Window, Event, Click, Key }
-import "canvas.jhp" { Rect, contains, rounded }
-import "text.jhp" { Label, text }
+import "window.jhp" { Window }
+import "events.jhp" { Event, Click, Key, Motion, Release, Leave, Focus, BACK_TAB, LEFT, RIGHT, UP, DOWN, HOME, END }
+import "coords.jhp" { Rect, contains }
+import "canvas.jhp" { rounded, stroke }
+import "text.jhp" { Label, text, measure }
 
-// The application chooses which button has keyboard focus.
 pub struct Button { bounds: Rect, focused: bool }
 
 pub fn activated(button: Button, event: Event) -> bool {
@@ -15,7 +16,71 @@ pub fn activated(button: Button, event: Event) -> bool {
 
 pub fn button(w: *Window, control: Button, label: *Label, background: i64, ink: i64) -> bool {
     let r = control.bounds
-    if r.width < label.width || r.height < label.height { return false }
+    if !measure(w, label) || r.width < label.width || r.height < label.height { return false }
+    if control.focused && !stroke(w, Rect { x: r.x - 4, y: r.y - 4,
+                                            width: r.width + 8, height: r.height + 8 },
+                                    r.height / 2 + 4, 2.0, background) { return false }
     rounded(w, r, r.height / 2, background) &&
     text(w, label, r.x + (r.width - label.width) / 2, r.y + (r.height - label.height) / 2, ink)
+}
+
+// The app supplies rectangles in focus order. Release must land inside
+// the same control as the press. A zeroed state focuses the first button.
+pub struct Controls {
+    focus: i64, keyboard: bool, hover: i64, pressed: i64
+}
+
+fn hit(bounds: *Rect, count: i64, x: i64, y: i64) -> i64 {
+    var i = count
+    while i > 0 {
+        i -= 1
+        if contains(bounds[i], x, y) { return i }
+    }
+    -1
+}
+
+pub fn hovered(c: *Controls, i: i64) -> bool { i >= 0 && c.hover == i + 1 }
+pub fn pressed(c: *Controls, i: i64) -> bool { hovered(c, i) && c.pressed == i + 1 }
+
+// Return the activated index, or -1. Hover and pressed store index + 1
+// internally, reserving zero for no pointer target.
+pub fn input(c: *Controls, bounds: *Rect, count: i64, event: Event) -> i64 {
+    if count < 1 || bounds == null {
+        *c = zeroed(Controls)
+        return -1
+    }
+    if c.focus >= count || c.focus < 0 { c.focus = 0 }
+    match event {
+        Key(key) => {
+            if key == 32 || key == 13 { c.keyboard = true; return c.focus }
+            if key == 9 || key == RIGHT || key == DOWN {
+                c.focus = (c.focus + 1) % count
+                c.keyboard = true
+            } else if key == BACK_TAB || key == LEFT || key == UP {
+                c.focus = (c.focus + count - 1) % count
+                c.keyboard = true
+            } else if key == HOME || key == END {
+                c.focus = if key == HOME { 0 } else { count - 1 }
+                c.keyboard = true
+            }
+        }
+        Motion(x, y) => { c.hover = hit(bounds, count, x, y) + 1 }
+        Click(x, y) => {
+            let i = hit(bounds, count, x, y)
+            c.keyboard = false
+            c.hover = i + 1
+            c.pressed = i + 1
+            if i >= 0 { c.focus = i }
+        }
+        Release(x, y) => {
+            let active = c.pressed
+            c.pressed = 0
+            c.hover = hit(bounds, count, x, y) + 1
+            if c.hover == active && active > 0 { return active - 1 }
+        }
+        Leave => { c.hover = 0 }
+        Focus(gained) => { if !gained { c.pressed = 0; c.hover = 0 } }
+        _ => {}
+    }
+    -1
 }

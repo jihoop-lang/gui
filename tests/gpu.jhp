@@ -23,13 +23,14 @@ fn check(r: *gpu.Renderer, out: *gpu.Output) -> i64 {
         bottom: f32x4(1.0, 0.0, 0.0, 1.0)
         shape: f32x4(16.0, 16.0, 4.0, 64.0)
     }
-    var batch = gpu.Batch { x: 0, y: 0, width: 24, height: 64, first: 0, count: 1 }
+    var batch = gpu.Batch { x: 0, y: 0, width: 24, height: 64, first: 0, count: 1,
+                            cut: gpu.Cut { bounds: f32x4(16.0, 16.0, 16.0, 16.0), radius: 12.0 }, clip_id: 1 }
     frame.quads = &quad
     frame.count = 1
     frame.batches = &batch
     frame.groups = 1
     if !gpu.render(r, out, &frame) { return 6 }
-    if data[0] != 0xff0000ffu32 || data[1040] != 0xffff0000u32 || data[1048] != data[0] { return 7 }
+    if data[0] != 0xff0000ffu32 || data[1040] != 0xffff0000u32 || data[1048] != data[0] || data[130] != data[0] { return 7 }
     // Mutate the atlas and verify that unchanged serials reuse the uploaded pixels.
     tile[0] = 0
     if !gpu.render(r, out, &frame) || data[1040] != 0xffff0000u32 { return 8 }
@@ -41,9 +42,17 @@ fn check(r: *gpu.Renderer, out: *gpu.Output) -> i64 {
     batch.x = 0
     if gpu.prepare(r, out, 10000, 10000, false) || out.width != 127 { return 12 }
     if r.dma {
-        if !gpu.prepare(r, out, 128, 128, true) { return 13 }
+        if !gpu.prepare(r, out, 128, 128, true) {
+            if out.width != 127 || out.dma || !gpu.render(r, out, &frame) { return 13 }
+            println("DMA-BUF unavailable, previous mapped output retained")
+            return 0
+        }
         let fd = gpu.export_fd(r, out)
-        if fd < 0 { return 14 }
+        if fd < 0 {
+            if !gpu.prepare(r, out, 128, 128, false) || !gpu.render(r, out, &frame) { return 14 }
+            println("DMA-BUF export unavailable, mapped fallback passed")
+            return 0
+        }
         os_close(fd)
         if !gpu.render(r, out, &frame) || !gpu.render(r, out, &frame) { return 15 }
         println("DMA-BUF export and queue ownership passed")

@@ -1,0 +1,60 @@
+import "../mod.jhp" as ui
+
+fn pixel(w: *ui.Window, x: i64, y: i64) -> u32 {
+    let data = ui.read_pixels(w)
+    if data == null { return 0 }
+    (data as *u32)[y * w.pixels_w + x]
+}
+
+fn exercise(w: *ui.Window, label: *ui.Label) -> i64 {
+    if ui.open(w, "twice", 32, 32, null) || ui.read_pixels(w) != null { return 2 }
+    if ui.load_font(w, "out/absent.ttf") != null { return 3 }
+    let f = ui.load_font(w, "assets/NanumGothic-Regular.ttf")
+    if f == null || !ui.prepare(w, label, f, 18, "안녕하세요") { return 4 }
+    let width = label.width
+    if ui.prepare(w, label, f, 999, "bad") || width != label.width { return 5 }
+    if !ui.clear(w, 0x123456) || pixel(w, 0, 0) != 0xff123456u32 { return 6 }
+    if !ui.round_clip(w, ui.rect(10, 10, 80, 80), 22) || ui.round_clip(w, ui.rect(8, 8, 40, 40), 8) { return 7 }
+    if !ui.fill(w, ui.rect(0, 0, 100, 100), 0xff0000) || !ui.clip(w, ui.rect(20, 0, 92, 200)) ||
+       !ui.fill(w, ui.rect(32, 12, 76, 80), 0x00ff00) { return 8 }
+    if ui.present(w) || !ui.unclip(w) || !ui.unclip(w) || ui.unclip(w) { return 9 }
+    if pixel(w, 10, 10) != 0xff123456u32 || pixel(w, 18, 40) != 0xffff0000u32 ||
+       pixel(w, 50, 50) != 0xff00ff00u32 || pixel(w, 91, 40) != 0xff123456u32 { return 10 }
+    if !ui.stroke(w, ui.rect(20, 20, 40, 40), 8, 2.0, 0xffffff) ||
+       !ui.line(w, 64, 64, 100, 100, 4.0, 0xffffff) { return 11 }
+    if pixel(w, 20, 36) != 0xffffffffu32 || pixel(w, 32, 36) != 0xff00ff00u32 ||
+       pixel(w, 80, 80) != 0xffffffffu32 || w.frame.groups != 3 { return 12 }
+    if !ui.present(w) || ui.present(w) || ui.fill(w, ui.rect(0, 0, 2, 2), 0) { return 13 }
+    if !ui.resize_offscreen(w, 200, 100, 180) || ui.read_pixels(w) != null || !ui.clear(w, 0) { return 14 }
+    if !ui.text(w, label, 3, 3, 0xffffff) || label.scale != 180 ||
+       label.width < width - 2 || label.width > width + 2 || w.frame.count != 5 { return 15 }
+    if w.pixels_w != 300 || w.pixels_h != 150 || !ui.present(w) { return 16 }
+    let data = ui.read_pixels(w) as *u32
+    var i = 0
+    var count = 0
+    while i < w.pixels_w * w.pixels_h {
+        if data[i] != 0xff000000u32 { count += 1 }
+        i += 1
+    }
+    if count < 256 || ui.capture(w, "out/absent-folder/shot.bmp") { return 17 }
+    if !ui.clear(w, 0x101010) { return 18 }
+    i = 0
+    while i < 31 {
+        if !ui.clip(w, ui.rect(5, 5, 1, 1)) { return 19 }
+        i += 1
+    }
+    if ui.clip(w, ui.rect(5, 5, 1, 1)) || ui.resize_offscreen(w, 100, 100, 120) { return 20 }
+    if !ui.clear(w, 0x222222) || !ui.present(w) || pixel(w, 299, 149) != 0xff222222u32 { return 21 }
+    0
+}
+
+fn main() -> i64 {
+    var w = zeroed(ui.Window)
+    var label = zeroed(ui.Label)
+    if !ui.offscreen(&w, 128, 128) { return 1 }
+    let result = exercise(&w, &label)
+    ui.release(&label)
+    ui.close(&w)
+    ui.close(&w)
+    result
+}

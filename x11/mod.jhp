@@ -50,7 +50,7 @@ fn create(s: *Display, title: *u8) -> bool {
     window.height = s.height as u16
     window.class = 1
     window.visual = s.visual
-    window.mask = 1 << 11 as u32
+    window.mask = 1u32 << 11
     window.events = 0x22806fu32
     var gc = Context { header: header(55, 0, size_of(Context)), id: s.gc, drawable: s.window, mask: 65536, exposures: 0 }
     return packet(s, &window) && packet(s, &gc) &&

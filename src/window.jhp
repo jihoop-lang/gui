@@ -1,104 +1,179 @@
-import std.ffi
-import std.bytes
-import std.io
+import "../vulkan/mod.jhp" as gpu
+import "../wayland/mod.jhp" as wl
+import "../x11/mod.jhp" as x11
+import "../font/mod.jhp" as font
+import "events.jhp" as events
+import "coords.jhp" { Rect, scaled }
+import libjihoop.linux { os_close }
+import std.env
 import std.arena as mem
-import "native.jhp" *
-import "coords.jhp" *
+import std.bytes { equal }
+
+const HEADLESS = 0
+const WAYLAND = 1
+const X11 = 2
+
 pub struct Window {
-    api: Native
-    handle: *u8
-    gpu: *u8
-    renderer: *u8
-    initialized: bool
-    events: *mem.Arena
-    data: *u8
-    width: i64
-    height: i64
+    width: i64, height: i64, scale: i64, pixels_w: i64, pixels_h: i64
+    arena: *mem.Arena, backend: i64, wayland: wl.Display, x: x11.Display
+    renderer: gpu.Renderer, outputs: [2]gpu.Output, readback: gpu.Output
+    sheet: *font.Atlas, frame: gpu.Frame, capacity: i64, reserved: i64
+    clips: [32]Rect, cuts: [32]gpu.Cut, depth: i64, clip_id: i64
+    drawing: bool, cached: bool, ready: bool, dma: bool
 }
 
 pub fn close(w: *Window) {
-    let a = &w.api
-    if w.renderer != null { c_call(a.SDL_DestroyRenderer, w.renderer) }
-    if w.gpu != null { c_call(a.SDL_DestroyGPUDevice, w.gpu) }
-    if w.handle != null { c_call(a.SDL_DestroyWindow, w.handle) }
-    if w.initialized { c_call(a.SDL_Quit) }
-    if a.pango != null { ffi.close(a.pango) }
-    if a.sdl != null { ffi.close(a.sdl) }
-    if w.events != null { mem.release(w.events) }
+    if w == null || w.arena == null { return }
+    wl.close(&w.wayland)
+    x11.close(&w.x)
+    if w.renderer.device != null {
+        gpu.release(&w.renderer, &w.outputs[0])
+        gpu.release(&w.renderer, &w.outputs[1])
+        gpu.release(&w.renderer, &w.readback)
+    }
+    gpu.close(&w.renderer)
+    mem.release(w.arena)
     *w = zeroed(Window)
 }
 
-fn measure(w: *Window) -> bool {
-    var x = 0 as u32
-    var y = 0 as u32
-    if !ok(c_call(w.api.SDL_GetRenderOutputSize, w.renderer, &x, &y)) { return false }
-    w.width = x as i64
-    w.height = y as i64
+fn size(w: *Window, width: i64, height: i64, scale: i64) -> bool {
+    if width < 1 || height < 1 || width > 8192 || height > 8192 || scale < 60 || scale > 960 { return false }
+    let pw = scaled(width, scale)
+    let ph = scaled(height, scale)
+    if pw > 8192 || ph > 8192 { return false }
+    if w.pixels_w != pw || w.pixels_h != ph || w.scale != scale {
+        w.cached = false
+        w.ready = false
+    }
+    w.width = width
+    w.height = height
+    w.pixels_w = pw
+    w.pixels_h = ph
+    w.scale = scale
     true
 }
 
-fn start(w: *Window, title: *u8, width: i64, height: i64, hidden: bool) -> bool {
-    let a = &w.api
-    if !ok(c_call(a.SDL_Init, 0x20)) { return false } // SDL_INIT_VIDEO
-    w.initialized = true
-    w.events = mem.arena()
-    w.data = mem.alloc(w.events, 128)
-    var flags = 0x10000020 // Vulkan, resizable
-    if hidden { flags = flags | 8 }
-    w.handle = c_call(a.SDL_CreateWindow, title, width, height, flags) as *u8
-    if w.handle == null { return false }
-    w.gpu = c_call(a.SDL_CreateGPUDevice, 2, false, "vulkan") as *u8 // SPIR-V
-    if w.gpu == null { return false }
-    let driver = c_call(a.SDL_GetGPUDeviceDriver, w.gpu) as *u8
-    if driver == null || !bytes.equal(driver, "vulkan") { return false }
-    w.renderer = c_call(a.SDL_CreateGPURenderer, w.gpu, w.handle) as *u8
-    w.renderer != null && measure(w)
+fn dimensions(w: *Window) -> bool {
+    if w.backend == WAYLAND { return size(w, w.wayland.width, w.wayland.height, w.wayland.scale) }
+    if w.backend == X11 { return size(w, w.x.width, w.x.height, 120) }
+    true
 }
 
-pub fn open(w: *Window, title: *u8, width: i64, height: i64, hidden: bool) -> bool {
-    if w.initialized || width < 1 || height < 1 || width > 32768 || height > 32768 { return false }
-    if !bind_native(&w.api) {
-        let message = ffi.error()
-        if message != null { io.put(2, message) }
-    } else {
-        if start(w, title, width, height, hidden) { return true }
-        io.put(2, c_call(w.api.SDL_GetError) as *u8)
+fn start(w: *Window, title: *u8, entries: **u8) -> bool {
+    if title != null {
+        let name = env.get(entries, "JIHOOP_GUI_BACKEND")
+        let automatic = name == null || name[0] == 0
+        if (automatic || equal(name, "wayland")) && wl.open(&w.wayland, entries, title, w.width, w.height) {
+            w.backend = WAYLAND
+            let shm = env.get(entries, "JIHOOP_GUI_SHM")
+            w.dma = w.wayland.linear && (shm == null || !equal(shm, "1"))
+        } else if (automatic || equal(name, "x11")) && x11.open(&w.x, entries, title, w.width, w.height) {
+            w.backend = X11
+        } else { return false }
     }
-    io.put(2, "\n")
+    if !dimensions(w) || !gpu.open(&w.renderer, 2048, w.dma) { return false }
+    w.dma = w.dma && w.renderer.dma
+    w.sheet = font.atlas(w.arena, w.renderer.side)
+    w.sheet != null
+}
+
+fn initialize(w: *Window, title: *u8, width: i64, height: i64, entries: **u8) -> bool {
+    if w == null || w.arena != null || !size(w, width, height, 120) { return false }
+    w.arena = mem.arena()
+    if start(w, title, entries) { return true }
     close(w)
     false
 }
 
-pub fn minimum(w: *Window, width: i64, height: i64) -> bool {
-    ok(c_call(w.api.SDL_SetWindowMinimumSize, w.handle, width, height))
+// On Linux, pass argv + argc + 1 to use the process's display settings.
+pub fn open(w: *Window, title: *u8, width: i64, height: i64, entries: **u8) -> bool {
+    title != null && initialize(w, title, width, height, entries)
 }
 
-pub type Event = Quit | Redraw | Key(i64) | Click(i64, i64) | Failed
+pub fn offscreen(w: *Window, width: i64, height: i64) -> bool {
+    initialize(w, null, width, height, null)
+}
 
-struct Button { kind: u32, reserved: u32, time: i64, window: u32, device: u32,
-                button: u8, down: u8, clicks: u8, pad: u8, x: u32, y: u32 }
-struct Keyboard { kind: u32, reserved: u32, time: i64, window: u32, device: u32,
-                  scan: u32, key: u32, mods: u16, raw: u16, down: u8, repeat: u8 }
+pub fn resize_offscreen(w: *Window, width: i64, height: i64, scale: i64) -> bool {
+    w.arena != null && w.backend == HEADLESS && !w.drawing && size(w, width, height, scale)
+}
 
-// SDL_Event is a 128-byte union, aligned to 8.
-pub fn wait(w: *Window) -> Event {
-    if !w.initialized { return Failed }
-    let data = w.data
-    while ok(c_call(w.api.SDL_WaitEvent, data)) {
-        let mouse = data as *Button
-        let kind = mouse.kind as i64
-        if kind == 0x100 || kind == 0x210 { return Quit }
-        if kind == 0x204 || kind == 0x206 || kind == 0x207 || kind == 0x20b {
-            if !measure(w) { return Failed }
-            return Redraw
-        }
-        if kind == 0x300 {
-            let key = data as *Keyboard
-            if key.repeat == 0 { return Key(key.key as i64) }
-        }
-        if kind == 0x401 && mouse.button == 1 {
-            return Click(pixel(mouse.x), pixel(mouse.y))
-        }
+pub fn minimum(w: *Window, width: i64, height: i64) -> bool {
+    if w.arena == null || width <= 0 || height <= 0 || width > 8192 || height > 8192 { return false }
+    if w.backend == WAYLAND { return wl.minimum(&w.wayland, width, height) }
+    if w.backend == X11 { return x11.minimum(&w.x, width, height) }
+    true
+}
+
+pub fn device(w: *Window) -> *u8 { gpu.name(&w.renderer) }
+pub fn backend(w: *Window) -> *u8 {
+    if w.backend == WAYLAND { return "wayland" }
+    if w.backend == X11 { return "x11" }
+    "offscreen"
+}
+
+pub fn poll(w: *Window, timeout_ms: i64) -> events.Event {
+    if w.arena == null || w.drawing { return events.Failed }
+    if w.backend == HEADLESS { return events.Timeout }
+    let next = if w.backend == WAYLAND { wl.wait(&w.wayland, timeout_ms) } else { x11.wait(&w.x, timeout_ms) }
+    if !dimensions(w) { return events.Failed }
+    next
+}
+
+pub fn wait(w: *Window) -> events.Event { poll(w, -1) }
+
+// On a compositor without server decorations the application may designate
+// a drag area and call this in response to a pointer press.
+pub fn begin_move(w: *Window) -> bool {
+    w.backend == WAYLAND && wl.move(&w.wayland)
+}
+
+fn upload(w: *Window, out: *gpu.Output) -> bool {
+    w.frame.atlas = w.sheet.pixels
+    w.frame.rows = w.sheet.rows
+    w.frame.serial = w.sheet.serial
+    gpu.render(&w.renderer, out, &w.frame)
+}
+
+fn install_dma(w: *Window, index: i64, out: *gpu.Output) -> bool {
+    if !gpu.prepare(&w.renderer, out, w.pixels_w, w.pixels_h, true) { return false }
+    if wl.matches(&w.wayland, index, w.pixels_w, w.pixels_h, true) { return true }
+    let fd = gpu.export_fd(&w.renderer, out)
+    if fd < 0 { return false }
+    let ok = wl.external(&w.wayland, index, w.pixels_w, w.pixels_h, fd)
+    os_close(fd)
+    ok
+}
+
+fn show_wayland(w: *Window) -> bool {
+    let index = wl.acquire(&w.wayland)
+    if index < 0 { return false }
+    let out = &w.outputs[index]
+    if w.dma && !install_dma(w, index, out) { w.dma = false }
+    if !w.dma && (!wl.shared(&w.wayland, index, w.pixels_w, w.pixels_h) ||
+        !gpu.prepare(&w.renderer, out, w.pixels_w, w.pixels_h, false)) { return false }
+    upload(w, out) && wl.present(&w.wayland, index, gpu.pixels(out), w.width, w.height)
+}
+
+pub fn read_pixels(w: *Window) -> *u8 {
+    if w.arena == null || w.depth != 0 || (!w.drawing && !w.ready) { return null }
+    if !w.cached {
+        if !gpu.prepare(&w.renderer, &w.readback, w.pixels_w, w.pixels_h, false) ||
+           !upload(w, &w.readback) { return null }
+        w.cached = true
     }
-    Failed
+    gpu.pixels(&w.readback)
+}
+
+pub fn present(w: *Window) -> bool {
+    if !w.drawing || w.depth != 0 { return false }
+    var ok = false
+    if w.backend == WAYLAND { ok = show_wayland(w) }
+    else {
+        let data = read_pixels(w)
+        ok = data != null && (w.backend != X11 || x11.present(&w.x, data, w.pixels_w, w.pixels_h))
+    }
+    w.drawing = false
+    w.ready = ok
+    ok
 }

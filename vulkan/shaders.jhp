@@ -40,6 +40,21 @@ pub fn vertex(a: *memory.Arena) -> *Shader {
     finish(m)
 }
 
+fn distance(m: *Shader, p: i64, half: i64, radius: i64) -> i64 {
+    let inset = binary(m, FSUB, V2, half, pair(m, radius, radius))
+    let q = binary(m, FSUB, V2, ext(m, ABS, V2, p), inset)
+    let outside = ext(m, LENGTH, F32, ext2(m, MAX, V2, q, ZERO2))
+    let edge = ext2(m, MAX, F32, component(m, q, 0), component(m, q, 1))
+    let inside = ext2(m, MIN, F32, edge, ZERO)
+    binary(m, FSUB, F32, binary(m, FADD, F32, outside, inside), radius)
+}
+
+fn saturate(m: *Shader, value: i64) -> i64 {
+    let result = fresh(m)
+    op(m, 12, [F32, result, GLSL, CLAMP, value, ZERO, ONE])
+    result
+}
+
 // Signed distance to a rounded rectangle in pixel units. The inner
 // distance provides a stroke. Solid fills use a stroke wider than the box.
 // Text uses the same blend path with a sampled R8 glyph instead of white.
@@ -51,17 +66,20 @@ pub fn fragment(a: *memory.Arena) -> *Shader {
     let half = swizzle(m, shape, 0)
     let radius = component(m, shape, 2)
     let stroke = component(m, shape, 3)
-    let inset = binary(m, FSUB, V2, half, pair(m, radius, radius))
-    let q = binary(m, FSUB, V2, ext(m, ABS, V2, p), inset)
-    let outside = ext(m, LENGTH, F32, ext2(m, MAX, V2, q, ZERO2))
-    let edge = ext2(m, MAX, F32, component(m, q, 0), component(m, q, 1))
-    let inside = ext2(m, MIN, F32, edge, ZERO)
-    let d = binary(m, FSUB, F32, binary(m, FADD, F32, outside, inside), radius)
+    let d = distance(m, p, half, radius)
     let inner = binary(m, FSUB, F32, unary(m, 127, F32, d), stroke)
-    let distance = ext2(m, MAX, F32, d, inner)
-    let alpha = binary(m, FSUB, F32, HALF, binary(m, FDIV, F32, distance, load(m, F32, FEATHER)))
-    let coverage = fresh(m)
-    op(m, 12, [F32, coverage, GLSL, CLAMP, alpha, ZERO, ONE])
+    let edge = ext2(m, MAX, F32, d, inner)
+    let alpha = binary(m, FSUB, F32, HALF, binary(m, FDIV, F32, edge, load(m, F32, FEATHER)))
+
+    // The scissor handles rectangular intersections. Per-batch push
+    // constants supply the rounded ancestor shared by all its children.
+    let cut = load(m, V4, binary(m, 65, CUT_V4, CUT, I_ZERO))
+    let rounding = load(m, F32, binary(m, 65, CUT_F32, CUT, I_ONE))
+    let xy = swizzle(m, load(m, V4, FRAG_COORD), 0)
+    let local = binary(m, FSUB, V2, xy, swizzle(m, cut, 0))
+    let limit = distance(m, local, swizzle(m, cut, 2), rounding)
+    let clipped = saturate(m, binary(m, FSUB, F32, HALF, limit))
+    let coverage = binary(m, FMUL, F32, saturate(m, alpha), clipped)
 
     let texel = binary(m, 87, V4, load(m, SAMPLED, ATLAS), load(m, V2, TEXCOORD))
     let opacity = binary(m, FMUL, F32, component(m, color, 3), component(m, texel, 0))

@@ -104,6 +104,7 @@ fn draw(r: *Renderer, frame: *Frame) {
             let b = frame.batches + i
             var clip = rectangle(b.x, b.y, b.width, b.height)
             d.cmdSetScissor(cmd, 0, 1, &clip)
+            d.cmdPushConstants(cmd, r.layout, 16, 0, 20, (&b.cut) as *u8)
             d.cmdDraw(cmd, 4, b.count as u32, 0, b.first as u32)
             i += 1
         }

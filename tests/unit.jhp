@@ -1,28 +1,55 @@
-import "../mod.jhp" as gui
+import "../mod.jhp" as ui
 import "../src/coords.jhp" as coords
+import "../src/events.jhp" as events
 
 fn main() -> i64 {
-    if coords.component(1) as i64 != 0x3f800000 || coords.component(-2) as i64 != 0xc0000000 { return 1 }
-    if coords.pixel(0x407fffff as u32) != 3 { return 2 }
-    var n = -32768
-    while n <= 32768 {
-        if coords.pixel(coords.component(n)) != n { return 3 }
-        n += 1
-    }
-    let r = gui.Rect { x: -2, y: 4, width: 8, height: 10 }
-    if !gui.contains(r, -2, 4) || !gui.contains(r, 5, 13) ||
-       gui.contains(r, 6, 5) || gui.contains(r, 0, 14) { return 4 }
-    var button = gui.Button { bounds: r, focused: false }
-    if gui.activated(button, gui.Key(32)) || !gui.activated(button, gui.Click(0, 4)) ||
-       gui.activated(button, gui.Click(6, 4)) { return 7 }
+    let first = ui.rect(-2, 4, 8, 10)
+    if !ui.contains(first, -2, 4) || !ui.contains(first, 5, 13) ||
+        ui.contains(first, 6, 5) || ui.contains(first, 0, 14) { return 1 }
+    if ui.contains(ui.rect(9223372036854775807, 0, 1, 1), -1, 0) { return 2 }
+    let clipped = ui.intersect(first, ui.rect(2, 3, 6, 6))
+    if clipped.x != 2 || clipped.y != 4 || clipped.width != 4 || clipped.height != 5 { return 3 }
+    if ui.intersect(first, ui.rect(6, 0, 100, 100)).width != 0 { return 4 }
+    let p = coords.physical(ui.rect(-3, -1, 4, 3), 180)
+    if p.x != -5 || p.y != -2 || p.width != 7 || p.height != 5 { return 5 }
+    let color = ui.rgba(0x0080ff, 0.5)
+    if color[0] != 0.0f32 || color[2] != 1.0f32 || color[3] != 0.5f32 { return 6 }
+    var button = ui.Button { bounds: first, focused: false }
+    if ui.activated(button, ui.Key(32)) || !ui.activated(button, ui.Click(0, 4)) ||
+       ui.activated(button, ui.Click(6, 4)) { return 7 }
     button.focused = true
-    if !gui.activated(button, gui.Key(32)) || !gui.activated(button, gui.Key(13)) ||
-       gui.activated(button, gui.Key(27)) || gui.activated(button, gui.Redraw) { return 8 }
-    var w = zeroed(gui.Window)
-    if gui.open(&w, "bad", -1, 20, true) { return 5 }
-    gui.close(&w)
-    var label = zeroed(gui.Label)
-    if gui.prepare(&w, &label, "Sans", "unopened") { return 6 }
-    gui.release(&label)
+    if !ui.activated(button, ui.Key(32)) || !ui.activated(button, ui.Key(13)) ||
+       ui.activated(button, ui.Key(27)) || ui.activated(button, ui.Redraw) { return 8 }
+    var c = zeroed(ui.Controls)
+    var list = [first, ui.rect(6, 4, 8, 10), ui.rect(14, 4, 8, 10)]
+    let b = &list[0]
+    if ui.input(&c, b, 3, ui.Key(9)) != -1 || c.focus != 1 || !c.keyboard { return 9 }
+    if ui.input(&c, b, 3, ui.Key(13)) != 1 { return 10 }
+    ui.input(&c, b, 3, ui.Key(ui.BACK_TAB))
+    ui.input(&c, b, 3, ui.Key(ui.LEFT))
+    if c.focus != 2 || ui.input(&c, b, 3, ui.Key(32)) != 2 { return 11 }
+    ui.input(&c, b, 3, ui.Click(6, 4))
+    if c.keyboard || c.focus != 1 || !ui.pressed(&c, 1) { return 12 }
+    if ui.input(&c, b, 3, ui.Release(14, 4)) != -1 || !ui.hovered(&c, 2) { return 13 }
+    ui.input(&c, b, 3, ui.Click(14, 4))
+    if ui.input(&c, b, 3, ui.Release(15, 5)) != 2 { return 14 }
+    ui.input(&c, b, 3, ui.Click(14, 4))
+    ui.input(&c, b, 3, ui.Focus(false))
+    if ui.input(&c, b, 3, ui.Release(15, 5)) != -1 { return 15 }
+    if ui.input(&c, null, 0, ui.Key(13)) != -1 { return 16 }
+    var w = zeroed(ui.Window)
+    if ui.offscreen(&w, -1, 20) || ui.open(&w, null, 10, 20, null) { return 17 }
+    if ui.present(&w) || ui.clear(&w, 0) || ui.read_pixels(&w) != null || ui.clip(&w, first) { return 18 }
+    ui.close(&w)
+    var label = zeroed(ui.Label)
+    if ui.prepare(&w, &label, null, 12, "unopened") { return 19 }
+    ui.release(&label)
+    var q = zeroed(events.Queue)
+    events.push(&q, ui.Motion(4, 1))
+    events.push(&q, ui.Motion(5, 4))
+    events.push(&q, ui.Redraw)
+    events.push(&q, ui.Redraw)
+    if q.count != 2 { return 20 }
+    match events.pop(&q) { ui.Motion(x, y) => { if x != 5 || y != 4 { return 21 } }, _ => { return 22 } }
     0
 }

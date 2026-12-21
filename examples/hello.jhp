@@ -1,98 +1,245 @@
-import "../mod.jhp" as gui
-import std.bytes
+import "../mod.jhp" as ui
+import "landscape.jhp" as landscape
+import std.arena as memory
+import std.bytes { equal, length }
+import std.env
+import std.io { put, print, println }
+import libjihoop.linux { os_readlink, os_file_info }
 
-struct Labels {
-    name: gui.Label
-    driver: gui.Label
-    hello: gui.Label
-    light: gui.Label
-    dark: gui.Label
-    hint: gui.Label
+const WIDTH = 864
+const HEIGHT = 604
+
+struct App {
+    w: ui.Window
+    dark: bool, variant: i64
+    controls: ui.Controls, targets: [2]ui.Rect
+    brand: ui.Label, driver: ui.Label, greeting: ui.Label, compact: ui.Label
+    light: ui.Label, night: ui.Label, change: ui.Label
+    tab: ui.Label, move: ui.Label, space: ui.Label, enter: ui.Label, esc: ui.Label, exit: ui.Label
 }
 
-fn labels(w: *gui.Window, l: *Labels) -> bool {
-    gui.prepare(w, &l.name, "Sans Bold 17px", "Jihoop GUI") &&
-    gui.prepare(w, &l.driver, "Monospace 13px", "Vulkan") &&
-    gui.prepare(w, &l.hello, "Noto Sans CJK KR Bold 42px", "안녕하세요, Jihoop!") &&
-    gui.prepare(w, &l.light, "Noto Sans CJK KR Medium 16px", "라이트 모드") &&
-    gui.prepare(w, &l.dark, "Noto Sans CJK KR Medium 16px", "다크 모드") &&
-    gui.prepare(w, &l.hint, "Noto Sans CJK KR 13px", "Space   테마 전환       Esc   닫기")
+fn assets(a: *memory.Arena, entries: **u8) -> *u8 {
+    let custom = env.get(entries, "JIHOOP_GUI_ASSETS")
+    if custom != null && custom[0] != 0 { return custom }
+    let exe = memory.alloc(a, 4097)
+    var n = os_readlink("/proc/self/exe", exe, 4096)
+    while n > 0 && exe[n - 1] != '/' { n -= 1 }
+    if n > 0 {
+        let path = memory.join(a, memory.substring(a, exe, n), "../assets")
+        if os_file_info(memory.join(a, path, "/NanumGothic-Regular.ttf"), true).status == 0 { return path }
+    }
+    "assets"
 }
 
-fn box(x: i64, y: i64, width: i64, height: i64) -> gui.Rect {
-    gui.Rect { x: x, y: y, width: width, height: height }
+fn labels(app: *App, entries: **u8) -> bool {
+    let w = &app.w
+    let dir = assets(w.arena, entries)
+    let regular = ui.load_font(w, memory.join(w.arena, dir, "/NanumGothic-Regular.ttf"))
+    let bold = ui.load_font(w, memory.join(w.arena, dir, "/NanumGothic-Bold.ttf"))
+    ui.prepare(w, &app.brand, bold, 20, "Jihoop GUI") &&
+    ui.prepare(w, &app.driver, bold, 14, "Vulkan") &&
+    ui.prepare(w, &app.greeting, bold, 44, "안녕하세요, Jihoop!") &&
+    ui.prepare(w, &app.compact, bold, 30, "안녕하세요, Jihoop!") &&
+    ui.prepare(w, &app.light, bold, 16, "라이트 모드") &&
+    ui.prepare(w, &app.night, bold, 16, "다크 모드") &&
+    ui.prepare(w, &app.change, bold, 16, "풍경 바꾸기") &&
+    ui.prepare(w, &app.tab, bold, 12, "Tab") &&
+    ui.prepare(w, &app.move, regular, 13, "이동") &&
+    ui.prepare(w, &app.space, bold, 12, "Space") &&
+    ui.prepare(w, &app.enter, regular, 13, "선택") &&
+    ui.prepare(w, &app.esc, bold, 12, "Esc") &&
+    ui.prepare(w, &app.exit, regular, 13, "닫기")
 }
 
-fn toggle(w: *gui.Window) -> gui.Button {
-    gui.Button { bounds: box(w.width / 2 - 78, w.height / 2 + 80, 156, 46), focused: true }
+fn release(app: *App) {
+    ui.release(&app.brand)
+    ui.release(&app.driver)
+    ui.release(&app.greeting)
+    ui.release(&app.compact)
+    ui.release(&app.light)
+    ui.release(&app.night)
+    ui.release(&app.change)
+    ui.release(&app.tab)
+    ui.release(&app.move)
+    ui.release(&app.space)
+    ui.release(&app.enter)
+    ui.release(&app.esc)
+    ui.release(&app.exit)
+    ui.close(&app.w)
 }
 
-fn draw(w: *gui.Window, l: *Labels, dark: bool) -> bool {
-    let paper = if dark { 0x161622 } else { 0xf8f7f3 }
-    let ink = if dark { 0xf9f7ff } else { 0x202032 }
-    let muted = if dark { 0xaaa9c0 } else { 0x626277 }
-    let accent = if dark { 0xb8a6ff } else { 0x6042d9 }
-    let mint = if dark { 0x61dcba } else { 0x008865 }
+fn centered(w: *ui.Window, label: *ui.Label, x: i64, y: i64, ink: i64) -> bool {
+    ui.measure(w, label) && ui.text(w, label, x - label.width / 2, y - label.height / 2, ink)
+}
+
+fn header(app: *App, ink: i64, muted: i64) -> bool {
+    let w = &app.w
+    let accent = if app.dark { 0xc1b4ff } else { 0x6755d8 }
+    let mark = if app.dark { 0x221f3a } else { 0xffffff }
+    let green = if app.dark { 0x64debc } else { 0x0c996e }
+    if !ui.rounded(w, ui.rect(32, 23, 32, 32), 10, accent) ||
+       !ui.rounded(w, ui.rect(40, 34, 15, 15), 7, mark) ||
+       !ui.fill(w, ui.rect(39, 33, 17, 9), accent) ||
+       !ui.rounded(w, ui.rect(44, 38, 7, 7), 3, accent) ||
+       !ui.fill(w, ui.rect(51, 36, 4, 6), mark) ||
+       !ui.rounded(w, ui.rect(50, 29, 6, 6), 3, mark) ||
+       !ui.text(w, &app.brand, 76, 29, ink) ||
+       !ui.measure(w, &app.driver) { return false }
+    let right = w.width - 32 - app.driver.width
+    ui.rounded(w, ui.rect(right - 17, 35, 8, 8), 4, green) && ui.text(w, &app.driver, right, 32, muted)
+}
+
+fn sun(w: *ui.Window, x: i64, y: i64, color: i64) -> bool {
+    if !ui.stroke(w, ui.rect(x - 5, y - 5, 10, 10), 5, 1.75, color) { return false }
+    let offsets = [[0,-9], [6,-6], [9,0], [6,6], [0,9], [-6,6], [-9,0], [-6,-6]]
+    var i = 0
+    while i < 8 {
+        let dx = offsets[i][0]
+        let dy = offsets[i][1]
+        if !ui.line(w, x + dx, y + dy, x + dx * 4 / 5, y + dy * 4 / 5, 1.6, color) { return false }
+        i += 1
+    }
+    true
+}
+
+fn icon(w: *ui.Window, x: i64, y: i64, action: i64, dark: bool, paper: i64, ink: i64) -> bool {
+    if action == 1 {
+        return ui.line(w, x - 10, y + 6, x - 2, y - 6, 1.8, ink) &&
+               ui.line(w, x - 2, y - 6, x + 6, y + 6, 1.8, ink) &&
+               ui.line(w, x + 2, y, x + 5, y - 4, 1.8, ink) &&
+               ui.line(w, x + 5, y - 4, x + 11, y + 6, 1.8, ink) &&
+               ui.line(w, x - 10, y + 6, x + 11, y + 6, 1.8, ink)
+    }
+    if dark { return sun(w, x, y, ink) }
+    ui.rounded(w, ui.rect(x - 8, y - 8, 17, 17), 9, ink) &&
+    ui.rounded(w, ui.rect(x - 3, y - 10, 14, 14), 7, paper)
+}
+
+fn action(app: *App, i: i64) -> bool {
+    let w = &app.w
+    let c = &app.controls
+    var bounds = app.targets[i]
+    let hover = ui.hovered(c, i)
+    if ui.pressed(c, i) { bounds.y += 2 }
+    let dark = app.dark
+    let primary = if dark { 0xc1b4ff } else { 0x6450cd }
+    let secondary = if dark { 0x252938 } else { 0xe8eaf4 }
+    var paper = if i == 0 { primary } else { secondary }
+    let ink = if (i == 0) == dark { 0x201c37 } else { 0xfafaff }
+    if hover && i == 0 { paper = if dark { 0xd3caff } else { 0x5140b6 } }
+    if hover && i == 1 { paper = if dark { 0x35394c } else { 0xe0e0f0 } }
+    var label = if dark { &app.light } else { &app.night }
+    if i == 1 { label = &app.change }
+    if !ui.measure(w, label) { return false }
+    let x = bounds.x + bounds.width / 2
+    let y = bounds.y + bounds.height / 2
+    if c.keyboard && c.focus == i && !ui.stroke(w, ui.rect(bounds.x - 4, bounds.y - 4, bounds.width + 8, bounds.height + 8),
+                                              18, 2.0, primary) { return false }
+    ui.rounded(w, bounds, 14, paper) &&
+    icon(w, x - label.width / 2 - 5, y, i, dark, paper, ink) &&
+    centered(w, label, x + 15, y, ink)
+}
+
+fn hint(w: *ui.Window, key: *ui.Label, name: *ui.Label, x: i64, y: i64, width: i64, color: i64, border: i64) -> bool {
+    ui.stroke(w, ui.rect(x, y - 11, width, 22), 6, 1.0, border) &&
+    centered(w, key, x + width / 2, y, color) &&
+    ui.text(w, name, x + width + 8, y - 6, color)
+}
+
+fn draw(app: *App) -> bool {
+    let w = &app.w
+    let ink = if app.dark { 0xf6f5ff } else { 0x191b30 }
+    let paper = if app.dark { 0x11131f } else { 0xf8f9fd }
+    let muted = if app.dark { 0xb4b7ce } else { 0x53596d }
+    let border = if app.dark { 0x41455b } else { 0xcbd0e0 }
     let cx = w.width / 2
-    let cy = w.height / 2
-    let action = if dark { &l.light } else { &l.dark }
-    if !gui.clear(w, paper) ||
-       !gui.text(w, &l.name, 28, 24, ink) ||
-       !gui.rounded(w, box(w.width - l.driver.width - 46, 31, 8, 8), 4, mint) ||
-       !gui.text(w, &l.driver, w.width - l.driver.width - 28, 26, muted) { return false }
-
-    // A small J built from a stem, a hook and a separate dot.
-    if !gui.rounded(w, box(cx - 42, cy - 113, 84, 84), 28, accent) ||
-       !gui.rounded(w, box(cx - 21, cy - 83, 40, 40), 20, paper) ||
-       !gui.fill(w, box(cx - 22, cy - 84, 41, 21), accent) ||
-       !gui.rounded(w, box(cx - 9, cy - 71, 16, 16), 8, accent) ||
-       !gui.fill(w, box(cx + 7, cy - 78, 12, 16), paper) ||
-       !gui.rounded(w, box(cx + 6, cy - 99, 14, 14), 7, paper) { return false }
-
-    gui.text(w, &l.hello, cx - l.hello.width / 2, cy - 12, ink) &&
-    gui.button(w, toggle(w), action, ink, paper) &&
-    gui.text(w, &l.hint, cx - l.hint.width / 2, w.height - 49, muted)
+    let short = w.height < 480
+    let narrow = w.width < 480
+    let title = if narrow || short { &app.compact } else { &app.greeting }
+    let actions = if short { w.height - 72 } else { w.height - 164 }
+    let gap = if narrow { 5 } else { 7 }
+    let width = if w.width < 380 { 136 } else { 162 }
+    let button_height = if short { 44 } else { 50 }
+    app.targets[0] = ui.rect(cx - width - gap, actions, width, button_height)
+    app.targets[1] = ui.rect(cx + gap, actions, width, button_height)
+    if !ui.clear(w, paper) { return false }
+    let brand = w.height >= 211 && w.width >= 260
+    if brand && !header(app, ink, muted) { return false }
+    let text_y = if short { actions - 42 } else { actions - 58 }
+    let image_height = if short { text_y - 114 } else { text_y - 142 }
+    if image_height >= 112 && w.width >= 304 &&
+       !landscape.draw(w, ui.rect(32, 78, w.width - 64, image_height), app.dark, app.variant) { return false }
+    if w.height >= 155 && !centered(w, title, cx, text_y, ink) { return false }
+    if !action(app, 0) || !action(app, 1) { return false }
+    if short || w.width < 300 { return true }
+    let y = w.height - 43
+    hint(w, &app.tab, &app.move, cx - 130, y, 36, muted, border) &&
+    hint(w, &app.space, &app.enter, cx - 43, y, 52, muted, border) &&
+    hint(w, &app.esc, &app.exit, cx + 61, y, 36, muted, border)
 }
 
-fn run(w: *gui.Window, l: *Labels, snapshot: bool) -> i64 {
-    if !labels(w, l) || !gui.minimum(w, 480, 420) { return 2 }
-    var dark = true
+fn handle(app: *App, e: ui.Event) -> bool {
+    let c = &app.controls
+    let before = *c
+    let selected = ui.input(c, &app.targets[0], 2, e)
+    if selected == 0 { app.dark = !app.dark }
+    if selected == 1 { app.variant = (app.variant + 1) % 3 }
+    match e {
+        ui.Redraw => { return true }
+        ui.Click(_, y) => { if y < 70 { ui.begin_move(&app.w); } }
+        _ => {}
+    }
+    selected >= 0 || c.hover != before.hover || c.focus != before.focus ||
+    c.pressed != before.pressed || c.keyboard != before.keyboard
+}
+
+fn run(app: *App, snapshot: bool, smoke: bool) -> i64 {
+    let w = &app.w
+    var frames = 0
+    var redraw = true
     while true {
-        if !draw(w, l, dark) { return 3 }
-        if snapshot {
-            let path = if dark { "out/dark.bmp" } else { "out/light.bmp" }
-            if !gui.capture(w, path) { return 4 }
-        }
-        if !gui.present(w) { return 5 }
-        if snapshot {
-            if !dark { return 0 }
-            dark = false
-        } else {
-            let event = gui.wait(w)
-            if gui.activated(toggle(w), event) { dark = !dark }
-            match event {
-                gui.Quit => { return 0 }
-                gui.Failed => { return 6 }
-                gui.Key(key) => { if key == 27 { return 0 } }
-                _ => {}
+        if redraw {
+            if !draw(app) || !ui.present(w) { return 3 }
+            frames += 1
+            if snapshot {
+                let path = if app.dark { "out/dark.bmp" } else { "out/light.bmp" }
+                if !ui.capture(w, path) { return 4 }
+                if !app.dark { return 0 }
+                handle(app, ui.Key(32))
+                continue
+            }
+            if smoke && frames >= 5 {
+                print(ui.backend(w))
+                print(if w.dma { " DMA-BUF / " } else { " / " })
+                println(ui.device(w))
+                return 0
             }
         }
+        let event = ui.poll(w, if smoke { 40 } else { -1 })
+        match event {
+            ui.Quit => { return 0 }
+            ui.Failed => { return 5 }
+            ui.Key(code) => { if code == 27 { return 0 } }
+            _ => {}
+        }
+        redraw = handle(app, event)
+        if smoke { redraw = handle(app, ui.Key(32)) }
     }
     0
 }
 
 fn main(argc: i64, argv: **u8) -> i64 {
-    let snapshot = argc == 2 && bytes.equal(argv[1], "--snapshot")
-    var w = zeroed(gui.Window)
-    if !gui.open(&w, "Jihoop GUI", 760, 500, snapshot) { return 1 }
-    var l = zeroed(Labels)
-    let status = run(&w, &l, snapshot)
-    gui.release(&l.hint)
-    gui.release(&l.dark)
-    gui.release(&l.light)
-    gui.release(&l.hello)
-    gui.release(&l.driver)
-    gui.release(&l.name)
-    gui.close(&w)
+    let snapshot = argc == 2 && equal(argv[1], "--snapshot")
+    let smoke = argc == 2 && equal(argv[1], "--smoke")
+    let entries = argv + argc + 1
+    var app = zeroed(App)
+    app.dark = true
+    let opened = if snapshot { ui.offscreen(&app.w, WIDTH, HEIGHT) }
+                 else { ui.open(&app.w, "Jihoop GUI", WIDTH, HEIGHT, entries) }
+    if !opened { put(2, "could not initialize the display or Vulkan\n"); return 1 }
+    var status = 2
+    if labels(&app, entries) && ui.minimum(&app.w, 340, 240) { status = run(&app, snapshot, smoke) }
+    else { put(2, "could not prepare the example fonts or window\n") }
+    release(&app)
     status
 }

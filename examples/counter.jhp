@@ -1,0 +1,63 @@
+import "../mod.jhp" as ui
+import std.bytes { IntBuffer, format_int, equal }
+
+// Run from the checkout. In another package use 'import gui as ui' and
+// supply a path to a TrueType face that contains the labels you need.
+fn count(w: *ui.Window, labels: *[3]ui.Label, snapshot: bool) -> i64 {
+    let face = ui.load_font(w, "assets/NanumGothic-Bold.ttf")
+    if face == null || !ui.prepare(w, &(*labels)[0], face, 17, "빼기") ||
+       !ui.prepare(w, &(*labels)[1], face, 17, "더하기") { return 2 }
+    var state = zeroed(ui.Controls)
+    state.focus = 1
+    var n = 0
+    var buf = zeroed(IntBuffer)
+    var current = -1
+    var bounds = zeroed([2]ui.Rect)
+    while true {
+        if current != n {
+            if !ui.prepare(w, &(*labels)[2], face, 56, format_int(&buf, n)) { return 3 }
+            current = n
+        }
+        let middle = w.width / 2
+        let y = w.height / 2
+        bounds[0] = ui.rect(middle - 130, y + 22, 120, 46)
+        bounds[1] = ui.rect(middle + 10, y + 22, 120, 46)
+        if !ui.clear(w, 0x141521) || !ui.measure(w, &(*labels)[2]) ||
+           !ui.text(w, &(*labels)[2], middle - (*labels)[2].width / 2, y - 78, 0xf5f2ff) { return 4 }
+        var i = 0
+        while i < 2 {
+            let b = ui.Button { bounds: bounds[i], focused: state.keyboard && state.focus == i }
+            let fill = if ui.hovered(&state, i) { 0xe0d9ff } else { 0xb9abff }
+            if !ui.button(w, b, &(*labels)[i], fill, 0x24213b) { return 5 }
+            i += 1
+        }
+        if !ui.present(w) { return 6 }
+        if snapshot { return 0 }
+        let event = ui.wait(w)
+        match event {
+            ui.Quit => { return 0 }
+            ui.Failed => { return 7 }
+            ui.Key(k) => { if k == 27 { return 0 } }
+            _ => {}
+        }
+        let choice = ui.input(&state, &bounds[0], 2, event)
+        if choice == 0 { n -= 1 }
+        if choice == 1 { n += 1 }
+    }
+    0
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    var w = zeroed(ui.Window)
+    var labels = zeroed([3]ui.Label)
+    let snapshot = argc == 2 && equal(argv[1], "--offscreen")
+    let ok = if snapshot { ui.offscreen(&w, 420, 280) }
+             else { ui.open(&w, "Counter", 420, 280, argv + argc + 1) }
+    if !ok { return 1 }
+    let result = count(&w, &labels, snapshot)
+    ui.release(&labels[0])
+    ui.release(&labels[1])
+    ui.release(&labels[2])
+    ui.close(&w)
+    result
+}

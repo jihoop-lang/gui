@@ -1,0 +1,10 @@
+// Copied by ./dev test into a separate package with a path dependency.
+import gui
+
+fn main() -> i64 {
+    let button = gui.Button { bounds: gui.rect(7, 8, 9, 10), focused: true }
+    if !gui.activated(button, gui.Key(13)) || gui.activated(button, gui.Click(0, 0)) { return 1 }
+    var w = zeroed(gui.Window)
+    gui.close(&w)
+    0
+}

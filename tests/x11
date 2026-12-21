@@ -1,0 +1,64 @@
+#!/bin/sh
+# Replay input on a private X server. Never direct test input to the desktop.
+set -eu
+for tool in Xvfb xdotool xwd magick timeout; do
+    command -v "$tool" >/dev/null || { echo "missing $tool" >&2; exit 1; }
+done
+export JIHOOP_GUI_BACKEND=x11
+dir=$(mktemp -d out/x11.XXXXXXXX)
+export XAUTHORITY="$PWD/$dir/no-auth"
+Xvfb -displayfd 3 -nolisten tcp -noreset -screen 0 1200x840x24 "$@" 3>"$dir/display" >"$dir/server.log" 2>&1 &
+server=$!
+app=
+cleanup() {
+    if [ -n "$app" ]; then kill "$app" 2>/dev/null || true; wait "$app" || true; fi
+    kill "$server" 2>/dev/null || true
+    wait "$server" || true
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+i=0
+while [ ! -s "$dir/display" ]; do
+    i=$((i+1))
+    if [ "$i" -gt 100 ]; then cat "$dir/server.log" >&2; exit 1; fi
+    sleep 0.05
+done
+DISPLAY=:$(cat "$dir/display")
+export DISPLAY
+out/hello >"$dir/app.log" 2>&1 &
+app=$!
+id=$(timeout 10 xdotool search --sync --name '^Jihoop GUI$')
+xdotool windowfocus "$id"
+
+frame() {
+    name=$1
+    expected=$2
+    sleep 0.18
+    kill -0 "$app" || { cat "$dir/app.log" >&2; exit 1; }
+    xwd -id "$id" -silent -out "$dir/$name.xwd"
+    magick "$dir/$name.xwd" "$dir/$name.png"
+    test "$(magick identify -format '%wx%h' "$dir/$name.png")" = "$expected"
+}
+frame night 864x604
+magick compare -metric AE out/dark.bmp "$dir/night.png" null: 2>"$dir/difference"
+xdotool key space
+frame day 864x604
+magick compare -metric AE out/light.bmp "$dir/day.png" null: 2>"$dir/difference"
+xdotool mousemove --window "$id" 522 466 click 1
+frame sea 864x604
+test "$(magick "$dir/day.png" -format '%[pixel:p{140,102}]' info:)" != "$(magick "$dir/sea.png" -format '%[pixel:p{140,102}]' info:)"
+xdotool key shift+Tab Return
+frame dusk 864x604
+test "$(magick "$dir/night.png" -format '%[pixel:p{10,10}]' info:)" = "$(magick "$dir/dusk.png" -format '%[pixel:p{10,10}]' info:)"
+xdotool windowmove --sync "$id" 96 120
+frame moved 864x604
+magick compare -metric AE "$dir/dusk.png" "$dir/moved.png" null: 2>"$dir/difference"
+for size in 848x409 340x240 980x675; do
+    xdotool windowsize --sync "$id" "${size%x*}" "${size#*x}"
+    frame "$size" "$size"
+done
+xdotool key Escape
+wait "$app"
+app=
+if grep -E 'Validation Error|VUID-' "$dir/app.log"; then exit 1; fi
+echo "X11 input, capture, move, resize and exit passed $*"

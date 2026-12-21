@@ -222,7 +222,9 @@ pub struct PipelineLayoutCreateInfo {
     sType: i32, pNext: *u8, flags: u32, setLayoutCount: u32, pSetLayouts: **DescriptorSetLayout
     pushConstantRangeCount: u32, pPushConstantRanges: *PushConstantRange
 }
-pub struct PushConstantRange {}
+pub struct PushConstantRange {
+    stageFlags: u32, offset: u32, size: u32
+}
 pub struct RenderPassCreateInfo {
     sType: i32, pNext: *u8, flags: u32, attachmentCount: u32
     pAttachments: *AttachmentDescription, subpassCount: u32, pSubpasses: *SubpassDescription
@@ -443,6 +445,7 @@ pub struct Dispatch {
     cmdSetViewport: cfn(*CommandBuffer, u32, u32, *Viewport)
     cmdSetScissor: cfn(*CommandBuffer, u32, u32, *Rect2D)
     cmdBindDescriptorSets: cfn(*CommandBuffer, i32, *PipelineLayout, u32, u32, **DescriptorSet, u32, *u32)
+    cmdPushConstants: cfn(*CommandBuffer, *PipelineLayout, u32, u32, u32, *u8)
     cmdDraw: cfn(*CommandBuffer, u32, u32, u32, u32)
     getMemoryFdKHR: cfn(*Device, *MemoryGetFdInfoKHR, *i32) -> i32
 }
@@ -523,6 +526,7 @@ pub fn resolve(library: *u8, d: *Dispatch) -> bool {
     if !require(library, "vkCmdSetViewport", &d.cmdSetViewport) { return false }
     if !require(library, "vkCmdSetScissor", &d.cmdSetScissor) { return false }
     if !require(library, "vkCmdBindDescriptorSets", &d.cmdBindDescriptorSets) { return false }
+    if !require(library, "vkCmdPushConstants", &d.cmdPushConstants) { return false }
     if !require(library, "vkCmdDraw", &d.cmdDraw) { return false }
     true
 }
