@@ -1,0 +1,137 @@
+// One graphics queue and one reusable command buffer. Completion is fenced
+// before the host or a display server takes ownership of the output.
+import "api.jhp" as vk
+import "shaders.jhp" as shaders
+import std.arena as mem
+import std.bytes { equal, copy_bytes }
+import std.io { put, put_int }
+import std.ffi
+
+pub struct Quad {
+    frame: f32x4   // NDC origin and x basis
+    effect: f32x4  // y basis, edge softness and padding
+    uv: f32x4      // atlas origin and extent
+    top: f32x4, bottom: f32x4
+    shape: f32x4   // half width, half height, radius, stroke
+}
+
+pub struct Batch { x: i64, y: i64, width: i64, height: i64, first: i64, count: i64 }
+pub struct Frame {
+    clear: f32x4
+    quads: *Quad, count: i64
+    batches: *Batch, groups: i64
+    atlas: *u8, rows: i64, serial: i64
+}
+
+struct Storage { handle: *vk.Buffer, memory: *vk.DeviceMemory, mapped: *u8, size: i64 }
+struct Texture { image: *vk.Image, memory: *vk.DeviceMemory, view: *vk.ImageView }
+struct Target { color: Texture, framebuffer: *vk.Framebuffer, width: i64, height: i64 }
+
+pub struct Output {
+    storage: Storage, width: i64, height: i64, dma: bool, external: bool
+}
+
+pub struct Renderer {
+    library: *u8, d: vk.Dispatch, instance: *vk.Instance
+    gpu: *vk.PhysicalDevice, properties: vk.PhysicalDeviceProperties
+    memory: vk.PhysicalDeviceMemoryProperties, device: *vk.Device, dma: bool
+    family: u32, queue: *vk.Queue, pool: *vk.CommandPool, commands: *vk.CommandBuffer
+    fence: *vk.Fence, pass: *vk.RenderPass, pipeline: *vk.Pipeline, layout: *vk.PipelineLayout
+    bindings: *vk.DescriptorSetLayout, descriptors: *vk.DescriptorPool, set: *vk.DescriptorSet
+    sampler: *vk.Sampler, atlas: Texture, upload: Storage, vertices: Storage
+    side: i64, serial: i64, target: Target
+}
+
+const BGRA: i32 = 44
+const R8: i32 = 9
+const COLOR_ATTACHMENT: i32 = 2
+const SHADER_READ: i32 = 5
+const TRANSFER_SOURCE: i32 = 6
+const TRANSFER_TARGET: i32 = 7
+const NO_FAMILY: u32 = 0xffffffff
+const FOREIGN: u32 = 0xfffffffd
+
+include "device.jhp"
+include "resources.jhp"
+include "pipeline.jhp"
+include "commands.jhp"
+
+pub fn name(r: *Renderer) -> *u8 { &r.properties.deviceName[0] }
+
+pub fn close(r: *Renderer) {
+    if r == null || r.library == null { return }
+    let d = &r.d
+    let device = r.device
+    if device != null {
+        d.deviceWaitIdle(device)
+        d.destroyCommandPool(device, r.pool, null)
+        d.destroyFence(device, r.fence, null)
+        release_target(r, &r.target)
+        d.destroyPipeline(device, r.pipeline, null)
+        d.destroyPipelineLayout(device, r.layout, null)
+        d.destroyRenderPass(device, r.pass, null)
+        d.destroyDescriptorPool(device, r.descriptors, null)
+        d.destroyDescriptorSetLayout(device, r.bindings, null)
+        d.destroySampler(device, r.sampler, null)
+        release_storage(r, &r.vertices)
+        release_storage(r, &r.upload)
+        release_texture(r, &r.atlas)
+        d.destroyDevice(device, null)
+    }
+    if r.instance != null { d.destroyInstance(r.instance, null) }
+    ffi.close(r.library)
+    *r = zeroed(Renderer)
+}
+
+pub fn open(r: *Renderer, side: i64, allow_dma: bool) -> bool {
+    if r == null || r.library != null || side < 16 || side > 8192 { return false }
+    r.library = ffi.open("libvulkan.so.1")
+    if r.library == null { put(2, "cannot load libvulkan.so.1\n"); return false }
+    let a = mem.arena()
+    r.side = side
+    let ok = vk.resolve(r.library, &r.d) && start(a, r, allow_dma) &&
+             texture(r, &r.atlas, side, side, R8, 6) &&
+             storage(r, &r.upload, side * side, 1, false) &&
+             descriptors(r) && render_pass(r) && pipeline(a, r)
+    mem.release(a)
+    if !ok { close(r) }
+    ok
+}
+
+pub fn release(r: *Renderer, out: *Output) {
+    release_storage(r, &out.storage)
+    *out = zeroed(Output)
+}
+
+// Keep the previous output usable if a resize allocation fails.
+pub fn prepare(r: *Renderer, out: *Output, width: i64, height: i64, dma: bool) -> bool {
+    if r.device == null || (dma && !r.dma) || !dimensions(r, width, height) { return false }
+    if out.width == width && out.height == height && out.dma == dma { return true }
+    var next = zeroed(Output)
+    if !storage(r, &next.storage, width * height * 4, 2, dma) {
+        release(r, &next)
+        return false
+    }
+    release(r, out)
+    next.width = width
+    next.height = height
+    next.dma = dma
+    *out = next
+    true
+}
+
+pub fn pixels(out: *Output) -> *u8 { out.storage.mapped }
+
+// The descriptor belongs to the caller. The allocation remains with out.
+pub fn export_fd(r: *Renderer, out: *Output) -> i64 {
+    if !out.dma || r.d.getMemoryFdKHR == null { return -1 }
+    var info = vk.MemoryGetFdInfoKHR { sType: 1000074002, pNext: null, memory: out.storage.memory, handleType: 0x200 }
+    var fd = -1i32
+    if r.d.getMemoryFdKHR(r.device, &info, &fd) != 0 { return -1 }
+    fd as i64
+}
+
+pub fn render(r: *Renderer, out: *Output, frame: *Frame) -> bool {
+    if r.device == null || out.storage.handle == null || !valid(r, out, frame) { return false }
+    ensure_target(r, out.width, out.height) && record(r, out, frame) && submit(r, out, frame)
+}

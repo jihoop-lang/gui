@@ -1,0 +1,64 @@
+import "../vulkan/mod.jhp" as gpu
+import libjihoop.linux { os_close }
+import std.io *
+
+fn check(r: *gpu.Renderer, out: *gpu.Output) -> i64 {
+    if size_of(gpu.Quad) != 96 || gpu.prepare(r, out, 0, 64, false) { return 2 }
+    if !gpu.prepare(r, out, 64, 64, false) { return 3 }
+    var tile = zeroed([256]u8)
+    tile[0] = 255
+    var frame = zeroed(gpu.Frame)
+    frame.atlas = &tile[0]
+    frame.serial = 1
+    frame.rows = 16
+    frame.clear = f32x4(0.0, 0.0, 1.0, 1.0)
+    if !gpu.render(r, out, &frame) { return 4 }
+    let data = gpu.pixels(out) as *u32
+    if data[0] != 0xff0000ffu32 || data[4095] != data[0] { return 5 }
+    var quad = gpu.Quad {
+        frame: f32x4(-1.0, -1.0, 1.0, 0.0)
+        effect: f32x4(0.0, 1.0, 1.0, 0.0)
+        uv: f32x4(0.03125, 0.03125, 0.0, 0.0)
+        top: f32x4(1.0, 0.0, 0.0, 1.0)
+        bottom: f32x4(1.0, 0.0, 0.0, 1.0)
+        shape: f32x4(16.0, 16.0, 4.0, 64.0)
+    }
+    var batch = gpu.Batch { x: 0, y: 0, width: 24, height: 64, first: 0, count: 1 }
+    frame.quads = &quad
+    frame.count = 1
+    frame.batches = &batch
+    frame.groups = 1
+    if !gpu.render(r, out, &frame) { return 6 }
+    if data[0] != 0xff0000ffu32 || data[1040] != 0xffff0000u32 || data[1048] != data[0] { return 7 }
+    // Mutate the atlas and verify that unchanged serials reuse the uploaded pixels.
+    tile[0] = 0
+    if !gpu.render(r, out, &frame) || data[1040] != 0xffff0000u32 { return 8 }
+    frame.serial += 1
+    if !gpu.render(r, out, &frame) || data[1040] != 0xff0000ffu32 { return 9 }
+    if !gpu.prepare(r, out, 127, 89, false) || !gpu.render(r, out, &frame) { return 10 }
+    batch.x = -1
+    if gpu.render(r, out, &frame) { return 11 }
+    batch.x = 0
+    if gpu.prepare(r, out, 10000, 10000, false) || out.width != 127 { return 12 }
+    if r.dma {
+        if !gpu.prepare(r, out, 128, 128, true) { return 13 }
+        let fd = gpu.export_fd(r, out)
+        if fd < 0 { return 14 }
+        os_close(fd)
+        if !gpu.render(r, out, &frame) || !gpu.render(r, out, &frame) { return 15 }
+        println("DMA-BUF export and queue ownership passed")
+    }
+    0
+}
+
+fn main() -> i64 {
+    var r = zeroed(gpu.Renderer)
+    if !gpu.open(&r, 16, true) { return 1 }
+    println(gpu.name(&r))
+    var out = zeroed(gpu.Output)
+    let result = check(&r, &out)
+    gpu.release(&r, &out)
+    gpu.close(&r)
+    gpu.close(&r)
+    result
+}
