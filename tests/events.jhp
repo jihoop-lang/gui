@@ -1,5 +1,5 @@
 import "../src/events.jhp" as e
-import "../src/stream.jhp" as stream
+import std.socket_stream as stream
 import "../wayland/mod.jhp" as wl
 import "../x11/mod.jhp" as x11
 import libjihoop.socket

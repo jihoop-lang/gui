@@ -6,7 +6,7 @@ import "events.jhp" as events
 import "coords.jhp" { Rect, scaled, bounded }
 import libjihoop.linux { os_close, os_millis, PollFd, poll_fd, poll_events, os_poll_fds, POLLIN }
 import "keyboard.jhp" as keys
-import "stream.jhp" { deadline }
+import std.socket_stream { deadline }
 import std.env
 import std.arena as mem
 import std.bytes { equal }

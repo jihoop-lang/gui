@@ -1,6 +1,6 @@
 import "../wayland/mod.jhp" as wl
 import "../mod.jhp" as ui
-import "../src/stream.jhp" as stream
+import std.socket_stream as stream
 import "../src/keyboard.jhp" as keys
 import std.arena as mem
 import std.bytes { length, equal_bytes, copy_bytes }

@@ -7,7 +7,7 @@ import std.bytes { length, equal, copy_bytes }
 import libjihoop.socket
 import libjihoop.linux { os_memfd, os_close, os_resize_file, os_map_shared, os_unmap, os_millis,
                         os_pipe, Pipe, os_read, os_write_pipe, os_nonblocking, poll_fd, PollFd, POLLIN, POLLOUT }
-import "../src/stream.jhp" as stream
+import std.socket_stream as stream
 import "../src/events.jhp" as events
 import "../src/keyboard.jhp" as keys
 import "../src/coords.jhp" { Rect }
