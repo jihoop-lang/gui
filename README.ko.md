@@ -12,7 +12,7 @@ SDL, Pango, Cairo, FreeType, libwayland, Xlib 바인딩은 쓰지 않습니다.
 
 ## 실행
 
-`socket.receive_fds`와 `os_write_pipe`를 포함하는 작업 공간의 Jihoop
+`std.socket_stream`, `socket.receive_fds`와 `os_write_pipe`를 포함하는 작업 공간의 Jihoop
 컴파일러와 라이브러리를 사용하세요. 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.

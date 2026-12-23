@@ -12,8 +12,8 @@ libwayland or Xlib bindings are used by the framework.
 
 ## Run
 
-Use the workspace Jihoop compiler and libraries with `socket.receive_fds`
-and `os_write_pipe`. The runtime requires x86-64 or AArch64 Linux with
+Use the workspace Jihoop compiler and libraries with `std.socket_stream`,
+`socket.receive_fds` and `os_write_pipe`. The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
