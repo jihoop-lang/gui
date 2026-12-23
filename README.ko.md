@@ -1,4 +1,4 @@
-# gui 0.1.0
+# gui 0.2.0
 
 [English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp)
 
@@ -7,6 +7,11 @@ Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 배포본에 포함된 한글 TrueType 글꼴도 직접 읽어 배치하고 래스터화합니다.
 프레임워크는 `std.ffi`로 `libvulkan.so.1`을 엽니다.
 SDL, Pango, Cairo, FreeType, libwayland 바인딩은 쓰지 않습니다.
+
+**0.2.0으로 업데이트할 때** · 창을 열려면 Wayland가 필요합니다. 오프스크린
+렌더링은 디스플레이 없이도 사용할 수 있습니다. `ui.enable_text_input`을
+호출할 때는 `entries` 인자를 빼세요. 클립보드는 UTF-8 텍스트를 한 번에
+256 KiB까지 처리합니다.
 
 ![Jihoop의 Vulkan 파이프라인으로 그린 어두운 테마](examples/hello.png)
 
@@ -103,8 +108,7 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
 - 키보드를 활성화한 뒤 `ui.enable_text_input(&w, ui.PlainText)`를 호출하면
   컴포지터의 `text-input-v3`로 데스크톱 입력기를 사용합니다. 터미널은
   `ui.TerminalText`를 씁니다. 같은 창에서 텍스트와 터미널 사이에 포커스를
-  옮길 때는 이 함수를 다시 호출해 입력 용도를 바꾸세요. 이전 버전에서
-  옮겨 올 때는 이 호출에서 환경 변수 인자 `entries`를 빼세요.
+  옮길 때는 이 함수를 다시 호출해 입력 용도를 바꾸세요.
   `ui.text_cursor(&w, ui.rect(x, y, width, height))`로 커서 위치를 논리 픽셀
   단위로 알립니다. 언어 전환은 데스크톱이 담당합니다. 입력기가 사용하지 않은
   키는 `Stroke`로 처리합니다. 입력기 연결에 실패한 경우도 마찬가지입니다.

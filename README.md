@@ -1,4 +1,4 @@
-# gui 0.1.0
+# gui 0.2.0
 
 [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp)
 
@@ -7,6 +7,10 @@ open a native Wayland window, draw with Vulkan, and lay out and
 rasterize a bundled Korean TrueType font. The framework loads
 `libvulkan.so.1` through `std.ffi`. No SDL, Pango, Cairo, FreeType or
 libwayland bindings are used by the framework.
+
+**Upgrading to 0.2.0** · Windows now require Wayland. Offscreen rendering
+still works without a display. Remove the `entries` argument from
+`ui.enable_text_input`. The clipboard now accepts up to 256 KiB of UTF-8 text.
 
 ![The dark theme rendered by the Jihoop Vulkan pipeline](examples/hello.png)
 
@@ -102,8 +106,7 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
 - After enabling the keyboard, call `ui.enable_text_input(&w, ui.PlainText)`
   to use the compositor's `text-input-v3` input method. Terminals use
   `ui.TerminalText`. Call the same function again to change the purpose
-  when focus moves between text and a terminal in one window. When
-  upgrading, remove the `entries` argument from this call.
+  when focus moves between text and a terminal in one window.
   Report the insertion point with
   `ui.text_cursor(&w, ui.rect(x, y, width, height))` in logical pixels.
   Language shortcuts belong to the desktop. Keep handling `Stroke` for
