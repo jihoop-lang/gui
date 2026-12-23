@@ -1,4 +1,4 @@
-# gui 0.2.0
+# gui 0.1.0
 
 [English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp)
 
@@ -53,9 +53,10 @@ jihoop add gui git https://github.com/jihoop-lang/gui.git branch main
 ```
 
 `jihoop.jihoop`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
-[모듈](mod.jhp)을 가져옵니다. jpm으로 프로그램을 설치하면 빌드에 사용한
-gui 커밋에서 글꼴도 함께 가져옵니다. 직접 빌드한 프로그램에서
-`ui.bundled_font`를 쓸 때는 프로젝트 디렉터리에서
+[모듈](mod.jhp)을 가져옵니다. `ui.bundled_font`를 쓰면 프로그램의
+`release.jbuild`에 `tree "@gui/assets" "assets"`를 추가하세요.
+jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글꼴을 포함합니다.
+개발용 빌드에서는 프로젝트 디렉터리에서
 `export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"`를 실행하세요.
 
 `zeroed(ui.Window)`로 만든 창을 한 스레드에서 같은 주소에 보관하세요.

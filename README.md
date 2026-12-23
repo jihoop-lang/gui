@@ -1,4 +1,4 @@
-# gui 0.2.0
+# gui 0.1.0
 
 [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp)
 
@@ -55,9 +55,10 @@ jihoop add gui git https://github.com/jihoop-lang/gui.git branch main
 ```
 
 Commit `jihoop.jihoop` and `jihoop.lock` together. Import the
-[module](mod.jhp) with `import gui as ui`. jpm installs the fonts from
-the same Git revision when it builds your application. For a local build
-that uses `ui.bundled_font`, run
+[module](mod.jhp) with `import gui as ui`. If your application uses
+`ui.bundled_font`, add `tree "@gui/assets" "assets"` to its
+`release.jbuild`. jbuild then includes the fonts from the locked gui commit
+in GitHub releases and jpm source installations. For a local build, run
 `export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"` in the project.
 
 Keep a zeroed `ui.Window` at a stable address on one

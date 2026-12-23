@@ -2,12 +2,12 @@ program "out/hello"
 
 build {
     exec "mkdir" "-p" "out"
-    exec "${jihoop}" "build" "-O3" "--offline" "examples/hello.jhp" "-o" "out/hello"
+    exec "${jihoop}" "build" "-O0" "--offline" "examples/hello.jhp" "-o" "out/hello"
 }
 
 target counter "Build the counter example" {
     exec "mkdir" "-p" "out"
-    exec "${jihoop}" "build" "-O3" "--offline" "examples/counter.jhp" "-o" "out/counter"
+    exec "${jihoop}" "build" "-O0" "--offline" "examples/counter.jhp" "-o" "out/counter"
 }
 
 target compositor "Build the private Wayland test server" {
