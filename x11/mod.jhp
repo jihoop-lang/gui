@@ -242,7 +242,21 @@ pub fn request_paste(s: *Display) -> bool {
 }
 
 pub fn enable_text_input(s: *Display, entries: **u8, purpose: events.TextPurpose) -> bool {
-    if !s.keys.active || s.client != null { return false }
+    if !s.keys.active { return false }
+    let terminal = match purpose { events.TerminalText => true, _ => false }
+    // A window can move focus between a text field and a terminal.
+    // Reuse its connection and retain the new purpose across reconnects.
+    if s.client != null {
+        let c = s.client
+        if c.terminal == terminal { return true }
+        c.terminal = terminal
+        clear_preview(s)
+        if ready_client(c) {
+            if c.bus == null { fcitx_capabilities(c) }
+            else { c.content_type(c.ctx, if terminal { 10 } else { 0 }, 0) }
+        }
+        return true
+    }
     var name = env.get(entries, "XMODIFIERS")
     if name != null && has_prefix(name, "@im=") { name = name + 4 }
     if name == null || name[0] == 0 { name = env.get(entries, "GTK_IM_MODULE") }
@@ -259,7 +273,7 @@ pub fn enable_text_input(s: *Display, entries: **u8, purpose: events.TextPurpose
     s.client = mem.alloc_one(Client, s.arena)
     s.client.scratch = mem.buffer(s.arena)
     s.client.moved = true
-    s.client.terminal = match purpose { events.TerminalText => true, _ => false }
+    s.client.terminal = terminal
     if !open_client(s, lib, fcitx) { close_client(s); return false }
     dispatch(s)
     true

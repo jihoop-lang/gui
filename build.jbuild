@@ -37,6 +37,7 @@ group input "Display protocol packets over local sockets" {
     case x11 "Decode X11 key, redraw, resize and close packets" "xevents"
     case wake "Wake on an external descriptor without consuming bytes or losing display events" "wake"
     case strokes "Use server keysyms, modifiers and navigation keys for X11 text input" "strokes"
+    case purpose "Change an existing X11 input context between an editor and a terminal" "purpose"
 }
 
 group wayland "Wayland input and buffer transfers" {

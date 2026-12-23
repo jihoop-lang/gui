@@ -22,13 +22,16 @@ fn fcitx_forward(ctx: *u8, sym: u32, state: i32, release: i32, s: *Display) {
     if release == 0 { forward(s, sym, state as u32) }
 }
 
-fn fcitx_connected(ctx: *u8, s: *Display) {
-    let c = s.client
-    clear_preview(s)
+fn fcitx_capabilities(c: *Client) {
     // Preedit, FormattedPreedit and KeyEventOrderFix.
     var flags = (1u64 << 1) | (1u64 << 4) | (1u64 << 37)
     if c.terminal { flags = flags | (1u64 << 32) }
-    c.capability(ctx, flags)
+    c.capability(c.ctx, flags)
+}
+
+fn fcitx_connected(ctx: *u8, s: *Display) {
+    clear_preview(s)
+    fcitx_capabilities(s.client)
     if s.focused { focus_client(s, true) }
 }
 

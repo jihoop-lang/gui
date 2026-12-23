@@ -9,6 +9,36 @@ import "../mod.jhp" as ui
 import "../src/keyboard.jhp" as keys
 import libjihoop.linux { os_write, poll_fd, POLLIN, POLLHUP }
 
+fn connected(ctx: *u8) -> i32 { 1 }
+fn capability(ctx: *u8, flags: u64) { *(ctx as *u64) = flags }
+fn content(ctx: *u8, purpose: u32, hint: u32) { *(ctx as *u64) = purpose as u64 }
+
+// Exercise the actual C callback signatures without a desktop daemon.
+pub fn purpose() -> i64 {
+    var s = zeroed(x11.Display)
+    let a = mem.arena()
+    s.arena = a
+    s.keys.active = true
+    s.client = mem.alloc_one(a)
+    let c = s.client
+    c.scratch = mem.buffer(a)
+    var value = 0u64
+    c.ctx = (&value) as *u8
+    c.valid = c_callback(connected)
+    c.capability = c_callback(capability)
+    c.content_type = c_callback(content)
+    if !x11.enable_text_input(&s, null, ui.TerminalText) || s.client != c || (value & (1u64 << 32)) == 0 { return 1 }
+    let plain = value - (1u64 << 32)
+    if !x11.enable_text_input(&s, null, ui.PlainText) || value != plain || plain == 0 { return 2 }
+    c.bus = c.ctx
+    if !x11.enable_text_input(&s, null, ui.TerminalText) || value != 10 { return 3 }
+    if !x11.enable_text_input(&s, null, ui.PlainText) || value != 0 { return 4 }
+    c.ctx = null
+    if !x11.enable_text_input(&s, null, ui.TerminalText) || !c.terminal { return 5 }
+    mem.release(a)
+    0
+}
+
 fn sent(comptime T: type, fd: i64, packet: *T) -> bool {
     socket.send_all(fd, packet as *u8, size_of(T), -1) == size_of(T)
 }

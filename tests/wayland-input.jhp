@@ -176,6 +176,9 @@ pub fn text_input() -> i64 {
         _ => { return 14 }
     }
     if !read_exact(fd, bytes, 32) || data[2] != 47 || data[7] != 0x00080007 { return 15 }
+    // Switching back to an editor updates the same input surface.
+    if !ui.enable_text_input(&w, null, ui.PlainText) || !read_exact(fd, bytes, 56) ||
+       data[0] != 21 || data[3] != 0x00100005 || data[5] != 0 || data[8] != 47 { return 17 }
     // Discard a partially received edit on leave and ignore unfocused commits.
     enter[1] = 0x000c0001
     if !send(fd, &commit, -1) || !send(fd, &enter, -1) || !send(fd, &done, -1) ||

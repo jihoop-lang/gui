@@ -102,7 +102,9 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
   `mods`의 `SHIFT`, `CTRL`, `ALT`, `SUPER` 비트로 보조 키를 검사합니다.
 - 데스크톱 입력기를 쓰려면 키보드를 활성화한 뒤 `ui.open`에 넘긴 환경으로
   `ui.enable_text_input(&w, entries, ui.PlainText)`를 호출합니다. 터미널은
-  `ui.TerminalText`를 씁니다. `ui.text_cursor(&w, ui.rect(x, y, width, height))`로
+  `ui.TerminalText`를 씁니다. 같은 창에서 텍스트와 터미널 사이에 포커스를
+  옮길 때는 이 함수를 다시 호출해 입력 용도를 바꿀 수 있습니다.
+  `ui.text_cursor(&w, ui.rect(x, y, width, height))`로
   커서 위치를 논리 픽셀 단위로 알립니다. Wayland는 `text-input-v3`를 씁니다.
   X11은 `XMODIFIERS`, GTK와 Qt 입력기 설정, X 서버에 등록된 입력기 순으로
   확인하고 Fcitx 5의 `libFcitx5GClient.so.2` 또는 IBus의 `libibus-1.0.so.5`를
@@ -176,7 +178,7 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
 | --- | --- |
 | `jbuild test` | 입력 패킷, 포커스, 두 글꼴 읽기, 셰이더 재현성, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
 | `jbuild test input/strokes input/wake wayland/keyboard wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
-| `jbuild test unit/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스 및 커서 갱신 검사. |
+| `jbuild test unit/text wayland/text input/purpose` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
 | `jbuild test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |
 | `jbuild test headless/shm` | 전용 jway 화면에서 실제 창을 두 스냅샷과 비교하고 포인터, 키보드, 이동과 크기 변경을 검사합니다. Vulkan, Jihoop Script와 이웃한 jway 저장소가 필요합니다. |
 | `jbuild test headless/dma` | jway의 선택적 EGL 빌드로 같은 동작을 확인하고 크기를 바꾼 뒤에도 DMA-BUF를 쓰는지 검사합니다. |

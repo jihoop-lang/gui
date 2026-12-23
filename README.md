@@ -101,7 +101,9 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
   Test the `SHIFT`, `CTRL`, `ALT` and `SUPER` bits of `mods`.
 - For desktop text input, call `ui.enable_text_input(&w, entries, ui.PlainText)`
   after enabling the keyboard. Pass the same environment as `ui.open`.
-  Terminals use `ui.TerminalText`. Report the insertion point with
+  Terminals use `ui.TerminalText`. Call the same function again to change
+  the purpose when focus moves between text and a terminal in one window.
+  Report the insertion point with
   `ui.text_cursor(&w, ui.rect(x, y, width, height))` in logical pixels.
   Wayland uses `text-input-v3`. X11 checks `XMODIFIERS`, then GTK and Qt
   input module settings and the X server's input method owners. It loads
@@ -177,7 +179,7 @@ Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the gr
 | --- | --- |
 | `jbuild test` | Input packets, focus, parsing both fonts, shader reproducibility, package import and native cross-builds. No display or GPU needed. |
 | `jbuild test input/strokes input/wake wayland/keyboard wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
-| `jbuild test unit/text wayland/text` | UTF-8 lifetimes, composition, focus and cursor updates. |
+| `jbuild test unit/text wayland/text input/purpose` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
 | `jbuild test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |
 | `jbuild test headless/shm` | Run the window on a private jway output. Compare actual frames with both snapshots and replay pointer, keyboard, move and resize operations. Requires Vulkan, Jihoop Script and the sibling jway repository. |
 | `jbuild test headless/dma` | Repeat the interaction through the optional EGL build of jway and require DMA-BUF presentation after every resize. |
