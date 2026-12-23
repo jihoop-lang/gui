@@ -94,23 +94,26 @@ group abi "C compiler and installed Vulkan headers" optional {
     }
 }
 
-group selection "X11 clipboard on a private Xvfb server" optional {
+group selection "X11 clipboard on a private Xwayland server" optional {
     matrix "-O0" "-O3"
     test utf8 "Transfer text between two clients, including no owner and the largest supported selection" {
+        use private
+        needs compositor
         exec "${jihoop}" "build" "${variant}" "tests/selection.jhp" "-o" "${tmp}/selection"
-        exec "xvfb-run" "-a" "${tmp}/selection" timeout 15
+        exec "${script}" "run" "--offline" "testing/selection.jhps" "--" "${tmp}/selection" timeout 15
     }
 }
 
-group x11 "Private Xvfb sessions with xdotool, xwd and ImageMagick" optional {
+group x11 "Private Xwayland windows on a jway output" optional {
     before {
-        needs build
+        use private
+        needs compositor
         exec "./testing/vulkan" "${tmp}/snapshot.log" "${bin}" "--snapshot" timeout 35
     }
     test shared "Replay keyboard, mouse and resize input with MIT-SHM" {
-        exec "./tests/x11" timeout 40
+        exec "./testing/vulkan" "${tmp}/shared.log" "${script}" "run" "--offline" "testing/x11.jhps" "--" "${bin}" "shared" timeout 40
     }
     test fallback "Compare the same frames with MIT-SHM disabled" {
-        exec "./tests/x11" "-extension" "MIT-SHM" timeout 40
+        exec "./testing/vulkan" "${tmp}/fallback.log" "${script}" "run" "--offline" "testing/x11.jhps" "--" "${bin}" "fallback" timeout 40
     }
 }

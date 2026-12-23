@@ -2,3 +2,4 @@ package "gui-tests" {
     entry "dmabuf.jhps"
 }
 dep jway path "../../jway"
+dep core path "../../jihoop"

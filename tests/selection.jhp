@@ -32,7 +32,7 @@ fn main(argc: i64, argv: **u8) -> i64 {
     var a = zeroed(x11.Display)
     var b = zeroed(x11.Display)
     if !x11.open(&a, entries, "owner", 160, 80) || !x11.open(&b, entries, "peer", 160, 80) { return 1 }
-    // A private Xvfb has no selection owner yet.
+    // A fresh X server has no selection owner yet.
     if !paste(&a, &a, null, 0) { return 2 }
     if !x11.copy_text(&a, "한글", 6) || !paste(&a, &a, "한글", 6) || !paste(&a, &b, "한글", 6) { return 3 }
     let n = e.CLIPBOARD_LIMIT

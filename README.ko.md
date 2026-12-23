@@ -168,13 +168,13 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 | `jbuild test headless/shm` | 전용 jway 화면에서 실제 창을 두 스냅샷과 비교하고 포인터, 키보드, 이동과 크기 변경을 검사합니다. Vulkan, Jihoop Script와 이웃한 jway 저장소가 필요합니다. |
 | `jbuild test headless/dma` | jway의 선택적 EGL 빌드로 같은 동작을 확인하고 크기를 바꾼 뒤에도 DMA-BUF를 쓰는지 검사합니다. |
 | `jbuild test dmabuf/stride` | 창 크기를 바꿔 가며 이웃한 jway 저장소의 EGL 코드로 가져온 모든 픽셀 비교. 작업 공간의 Jihoop Script, EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |
-| `jbuild test selection/utf8` | 별도의 X 서버에서 두 X11 클라이언트와 클립보드 크기 제한 검사. xvfb-run과 xauth가 필요합니다. |
+| `jbuild test selection/utf8` | jway 안에서 전용 Xwayland 서버를 띄워 두 X11 클라이언트와 클립보드 크기 제한을 검사합니다. |
 | `jbuild test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
 | `jbuild test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |
 | `jbuild test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`, X11은 `display/x11`로 검사합니다. |
 | `jbuild test shaders` | SPIRV-Tools의 `spirv-val`로 두 모듈 검사. |
 | `jbuild test abi` | 설치된 C 헤더와 Vulkan 크기, 정렬, 필드 오프셋 비교. 이 검사에만 `cc`와 Vulkan 헤더가 필요합니다. |
-| `jbuild test x11` | MIT-SHM을 켜고 끈 별도 Xvfb 서버에서 입력, 크기 변경과 화면 비교. Xvfb, xdotool, xwd, ImageMagick을 씁니다. |
+| `jbuild test x11` | Xwayland에서 MIT-SHM을 켜고 끈 상태로 동일한 입력과 화면을 확인합니다. Script가 소켓 상대의 PID를 자식 프로세스와 대조하고 임시 Xauthority 파일을 씁니다. |
 
 Khronos 검증 레이어를 설치하고 `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`을
 설정하면 `jbuild test smoke`에서 Vulkan 호출을 검사할 수 있습니다.

@@ -1,0 +1,6 @@
+import "xwayland.jhps" as x11
+import "@std/testing.jhps" { run_checked }
+
+x11.session(fn(x) {
+    run_checked([args[0]], {"env":x.env, "timeout_ms":8000})
+})

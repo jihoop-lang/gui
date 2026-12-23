@@ -168,13 +168,13 @@ Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the gr
 | `jbuild test headless/shm` | Run the window on a private jway output. Compare actual frames with both snapshots and replay pointer, keyboard, move and resize operations. Requires Vulkan, Jihoop Script and the sibling jway repository. |
 | `jbuild test headless/dma` | Repeat the interaction through the optional EGL build of jway and require DMA-BUF presentation after every resize. |
 | `jbuild test dmabuf/stride` | Compare every exported pixel across resizes using the EGL importer in the sibling jway checkout. Requires the workspace Jihoop Script, EGL, GLES 2 and a GPU with linear DMA-BUF support. |
-| `jbuild test selection/utf8` | Two X11 clients and the clipboard size limit on an isolated server. Requires xvfb-run and xauth. |
+| `jbuild test selection/utf8` | Two X11 clients and the clipboard size limit on a private Xwayland server running on jway. |
 | `jbuild test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
 | `jbuild test snapshots` | Reproduce both themes at both optimization levels. |
 | `jbuild test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory or `display/x11` for X11. |
 | `jbuild test shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |
 | `jbuild test abi` | Vulkan sizes, alignments and field offsets against the installed C headers. Requires `cc` and Vulkan headers for this test only. |
-| `jbuild test x11` | Input, resize and image comparisons in private Xvfb servers with and without MIT-SHM. Uses Xvfb, xdotool, xwd and ImageMagick. |
+| `jbuild test x11` | Run the same input and pixel checks on Xwayland with MIT-SHM enabled and disabled. The Script fixture checks the child socket's PID and uses a temporary Xauthority file. |
 
 Set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` with the layer
 installed to check API usage during `jbuild test smoke`. Set `VK_DRIVER_FILES`

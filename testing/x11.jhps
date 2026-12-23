@@ -1,0 +1,22 @@
+import "@jway/automation.jhps" as way
+import "xwayland.jhps" as x11
+import "themes.jhps" { exercise }
+
+x11.session(fn(x) {
+    let app = x11.launch(x, [args[0]])
+    let w = x11.window(x, "Jihoop GUI")
+    let seat = x.surface
+    assert(x11.geometry(w) == [0, 0, 864, 604])
+    let dusk = exercise(seat, fn(check) { x11.wait_pixels(w, check) })
+
+    let frame = way.info(seat).frame
+    x11.configure(w, 96, 120, 864, 604)
+    x11.wait_pixels(w, fn(img) { img == dusk }, after=frame)
+    for width, height in [[848, 409], [340, 240], [980, 675]] {
+        let before = way.info(seat).frame
+        x11.configure(w, 96, 120, width, height)
+        x11.wait_pixels(w, fn(img) { img[-4:] == dusk[-4:] }, after=before)
+    }
+    way.key(seat, "Escape")
+    assert(way.wait(app) == 0)
+}, shared=args[1] == "shared")
