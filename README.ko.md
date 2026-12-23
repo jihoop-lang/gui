@@ -19,7 +19,8 @@ Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
 예제 실행에는 C 컴파일러, 셰이더 컴파일러, Vulkan SDK, 시스템 글꼴이 필요 없습니다.
 키보드 배열을 반영하는 입력 기능과 해당 검사에는 `libxkbcommon.so.0`도 필요합니다.
 
-빌드와 테스트에 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
+`jpm install gui`로 풍경 예제와 글꼴을 설치하고 `gui`로 실행할 수 있습니다.
+저장소에서 빌드와 테스트를 할 때는 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
 
 ```sh
 jbuild build
@@ -39,13 +40,24 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
   `JIHOOP_GUI_SHM=1`은 Wayland에서 공유 메모리를 사용합니다.
 - `out/hello --snapshot`은 디스플레이 없이 같은 Vulkan 파이프라인으로
   현재 디렉터리의 `out/dark.bmp`와 `out/light.bmp`를 만듭니다.
+  설치한 명령을 쓸 때는 `mkdir -p out`을 실행한 뒤 `gui --snapshot`을 실행하세요.
   예제는 저장소의 `out/` 옆에 있는 `assets/`나 현재 디렉터리의 `./assets`에서
   글꼴을 찾습니다. 글꼴을 옮기면 `JIHOOP_GUI_ASSETS`로 위치를 알려 주세요.
 
 ## 다른 패키지에서 사용하기
 
-이웃 패키지에서 `jihoop add gui path ../gui`를 실행하고 `import gui as ui`로
-가져오세요. 예제는 같은 [진입점](mod.jhp)을 상대 경로로 가져옵니다.
+프로젝트에서 `jpm deps add gui`를 실행하거나 Jihoop으로 직접 추가하세요.
+
+```sh
+jihoop add gui git https://github.com/jihoop-lang/gui.git branch main
+```
+
+`jihoop.jihoop`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
+[모듈](mod.jhp)을 가져옵니다. jpm으로 프로그램을 설치하면 빌드에 사용한
+gui 커밋에서 글꼴도 함께 가져옵니다. 직접 빌드한 프로그램에서
+`ui.bundled_font`를 쓸 때는 프로젝트 디렉터리에서
+`export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"`를 실행하세요.
+
 `zeroed(ui.Window)`로 만든 창을 한 스레드에서 같은 주소에 보관하세요.
 창을 열 때는 `ui.open(&w, title, width, height, argv + argc + 1)`을,
 화면 없이 그릴 때는 `ui.offscreen(&w, width, height)`를 호출합니다.

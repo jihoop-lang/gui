@@ -19,7 +19,9 @@ device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
-Use [jbuild](https://github.com/jihoop-lang/jbuild) for builds and tests.
+Use `jpm install gui` to install the landscape example with its fonts.
+Run it with `gui`. For builds and tests in this checkout, use
+[jbuild](https://github.com/jihoop-lang/jbuild).
 
 ```sh
 jbuild build
@@ -40,14 +42,25 @@ is a smaller starting point. Run it from the checkout with
   the Wayland shared-memory path.
 - `out/hello --snapshot` uses the same Vulkan pipeline without a display
   and writes `out/dark.bmp` and `out/light.bmp` in the current directory.
+  With the installed command, run `mkdir -p out` before `gui --snapshot`.
   The example finds its fonts next to the checkout's `out/` directory or
   in `./assets`. Set `JIHOOP_GUI_ASSETS` to move the assets.
 
-## Use from a sibling package
+## Use in another project
 
-Run `jihoop add gui path ../gui` in the consumer and write
-`import gui as ui`. The example uses the same [entry point](mod.jhp)
-by relative path. Keep a zeroed `ui.Window` at a stable address on one
+Run `jpm deps add gui` in the project or use Jihoop directly.
+
+```sh
+jihoop add gui git https://github.com/jihoop-lang/gui.git branch main
+```
+
+Commit `jihoop.jihoop` and `jihoop.lock` together. Import the
+[module](mod.jhp) with `import gui as ui`. jpm installs the fonts from
+the same Git revision when it builds your application. For a local build
+that uses `ui.bundled_font`, run
+`export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"` in the project.
+
+Keep a zeroed `ui.Window` at a stable address on one
 thread. Call `ui.open(&w, title, width, height, argv + argc + 1)` for a
 window or `ui.offscreen(&w, width, height)` for a display-free target.
 
