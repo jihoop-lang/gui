@@ -21,7 +21,7 @@ group smoke "Offscreen Vulkan rendering and readback" optional {
 group dmabuf "Vulkan to EGL linear DMA-BUF import on a hardware GPU" optional {
     test stride "Read every pixel of narrow and fullscreen exports through an independent EGL importer" {
         exec "${jihoop}" "build" "-O3" "tests/dmabuf.jhp" "-o" "${tmp}/producer"
-        exec "python3" "testing/dmabuf.py" "${tmp}/producer" timeout 25
+        exec "${script}" "run" "--offline" "testing/dmabuf.jhps" "--" "${tmp}/producer" timeout 25
     }
 }
 

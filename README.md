@@ -165,7 +165,7 @@ Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the gr
 | `jbuild test input/strokes input/wake wayland/keyboard wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
 | `jbuild test unit/text wayland/text` | UTF-8 lifetimes, composition, focus and cursor updates. |
 | `jbuild test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |
-| `jbuild test dmabuf/stride` | Compare every exported pixel through an EGL importer across resizes. Requires Python 3, EGL, GLES 2 and a GPU with linear DMA-BUF support. |
+| `jbuild test dmabuf/stride` | Compare every exported pixel through an EGL importer across resizes. Requires the workspace Jihoop Script, EGL, GLES 2 and a GPU with linear DMA-BUF support. |
 | `jbuild test selection/utf8` | Two X11 clients and the clipboard size limit on an isolated server. Requires xvfb-run and xauth. |
 | `jbuild test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
 | `jbuild test snapshots` | Reproduce both themes at both optimization levels. |
