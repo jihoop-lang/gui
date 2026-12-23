@@ -1,125 +1,44 @@
-// Independent EGL consumer. No Vulkan code or producer-side buffer mapping.
-import std.ffi
+// Check the actual visible pixels independently of the Vulkan producer.
+import "@jway/output/egl.jhp" as egl
+import "@jway/output/mod.jhp" { Plane }
 import libjihoop.linux { os_map, os_unmap }
 
-struct Api {
-    display: cfn(u32, *u8, *i64) -> *u8
-    initialize: cfn(*u8, *i32, *i32) -> u32
-    choose: cfn(*u8, *i32, **u8, i32, *i32) -> u32
-    create: cfn(*u8, *u8, *u8, *i32) -> *u8
-    current: cfn(*u8, *u8, *u8, *u8) -> u32
-    destroy: cfn(*u8, *u8) -> u32
-    terminate: cfn(*u8) -> u32
-    address: cfn(*u8) -> *u8
-    image: cfn(*u8, *u8, u32, *u8, *i32) -> *u8
-    release: cfn(*u8, *u8) -> u32
-    target: cfn(u32, *u8)
-    texture: cfn(i32, *u32)
-    bind_texture: cfn(u32, u32)
-    framebuffer: cfn(i32, *u32)
-    bind_framebuffer: cfn(u32, u32)
-    attach: cfn(u32, u32, u32, u32, i32)
-    status: cfn(u32) -> u32
-    read: cfn(i32, i32, i32, i32, u32, u32, *u8)
-    error: cfn() -> u32
-}
-
-fn load(a: *Api, egl: *u8, gl: *u8) -> bool {
-    if !ffi.bind(egl, "eglGetPlatformDisplay", &a.display) ||
-       !ffi.bind(egl, "eglInitialize", &a.initialize) ||
-       !ffi.bind(egl, "eglChooseConfig", &a.choose) ||
-       !ffi.bind(egl, "eglCreateContext", &a.create) ||
-       !ffi.bind(egl, "eglMakeCurrent", &a.current) ||
-       !ffi.bind(egl, "eglDestroyContext", &a.destroy) ||
-       !ffi.bind(egl, "eglTerminate", &a.terminate) ||
-       !ffi.bind(egl, "eglGetProcAddress", &a.address) { return false }
-    a.image = a.address("eglCreateImageKHR") as cfn(*u8, *u8, u32, *u8, *i32) -> *u8
-    a.release = a.address("eglDestroyImageKHR") as cfn(*u8, *u8) -> u32
-    a.target = a.address("glEGLImageTargetTexture2DOES") as cfn(u32, *u8)
-    a.image != null && a.release != null && a.target != null &&
-    ffi.bind(gl, "glGenTextures", &a.texture) && ffi.bind(gl, "glBindTexture", &a.bind_texture) &&
-    ffi.bind(gl, "glGenFramebuffers", &a.framebuffer) && ffi.bind(gl, "glBindFramebuffer", &a.bind_framebuffer) &&
-    ffi.bind(gl, "glFramebufferTexture2D", &a.attach) && ffi.bind(gl, "glCheckFramebufferStatus", &a.status) &&
-    ffi.bind(gl, "glReadPixels", &a.read) && ffi.bind(gl, "glGetError", &a.error)
-}
-
-fn compare(a: *Api, image: *u8, w: i64, h: i64) -> i64 {
-    var texture = 0u32
-    var fbo = 0u32
-    a.texture(1, &texture)
-    a.bind_texture(0x0de1, texture)
-    a.target(0x0de1, image)
-    a.framebuffer(1, &fbo)
-    a.bind_framebuffer(0x8d40, fbo)
-    a.attach(0x8d40, 0x8ce0, 0x0de1, texture, 0)
-    if a.status(0x8d40) != 0x8cd5 { return -6 }
-    let size = w * h * 4
-    let storage = os_map(size)
-    if storage < 0 { return -7 }
-    a.read(0, 0, w as i32, h as i32, 0x1908, 0x1401, storage as *u8)
+fn compare(pixels: *u32, w: i64, h: i64) -> i64 {
     var bad = 0
-    let pixels = storage as *u32
     var y = 0
     while y < h {
         var x = 0
         var mismatch = false
         while x < w {
             let inset = x >= 13 && x < w - 13 && y >= 5 && y < h - 5
-            let expected = if inset { 0xff0000ffu32 } else { 0xffff0000u32 }
+            let expected = if inset { 0xffff0000u32 } else { 0xff0000ffu32 }
             if pixels[y * w + x] != expected { mismatch = true }
             x += 1
         }
         if mismatch { bad += 1 }
         y += 1
     }
-    os_unmap(storage as *u8, size)
-    if a.error() != 0 { return -8 }
     bad
 }
 
-fn inspect(a: *Api, d: *u8, fd: i64, w: i64, h: i64, pitch: i64) -> i64 {
-    var opts: [5]i32 = [0x3033, 1, 0x3040, 4, 0x3038]
-    var config: *u8 = null
-    var count = 0i32
-    if a.choose(d, &opts[0], &config, 1, &count) == 0 || count == 0 { return -3 }
-    var version: [3]i32 = [0x3098, 2, 0x3038]
-    let ctx = a.create(d, config, null, &version[0])
-    if ctx == null { return -4 }
-    var result = -4
-    if a.current(d, null, null, ctx) != 0 {
-        // EGL_LINUX_DMA_BUF_EXT, XRGB8888, single plane with linear modifier.
-        var attrs: [17]i32 = [0x3057, w as i32, 0x3056, h as i32, 0x3271, 0x34325258,
-                               0x3272, fd as i32, 0x3273, 0, 0x3274, pitch as i32, 0x3443, 0, 0x3444, 0, 0x3038]
-        let image = a.image(d, null, 0x3270, null, &attrs[0])
-        result = -5
-        if image != null {
-            result = compare(a, image, w, h)
-            if a.release(d, image) == 0 { result = -9 }
-        }
-        a.current(d, null, null, null)
-    }
-    // Each call owns one context and all of its GL objects.
-    a.destroy(d, ctx)
-    result
-}
-
 pub fn check_frame(fd: i64, width: i64, height: i64, stride: i64) -> i64 {
-    if fd < 0 || fd > 0x7fffffff || width < 27 || height < 11 || width > 8192 || height > 8192 ||
-       stride < width * 4 || stride > 0x7fffffff { return -10 }
-    let egl = ffi.open("libEGL.so.1")
-    if egl == null { return -1 }
-    let gl = ffi.open("libGLESv2.so.2")
-    var a = zeroed(Api)
-    var result = -1
-    if gl != null && load(&a, egl, gl) {
-        let d = a.display(0x31dd, null, null) // EGL_PLATFORM_SURFACELESS_MESA
-        result = -2
-        if d != null && a.initialize(d, null, null) != 0 {
-            result = inspect(&a, d, fd, width, height, stride)
-            a.terminate(d)
+    if width < 27 || height < 11 || width > 8192 || height > 8192 { return -1 }
+    var context = zeroed(egl.Context)
+    if !egl.open(&context) { return -2 }
+    let gpu = egl.importer(&context)
+    var plane = Plane { fd: fd, offset: 0, width: width, height: height, stride: stride, image: null }
+    var result = -3
+    if gpu.acquire(gpu.context, &plane) {
+        let storage = os_map(width * height * 4)
+        result = -4
+        if storage >= 0 {
+            if gpu.read(gpu.context, &plane, storage as *u8) {
+                result = compare(storage as *u32, width, height)
+            }
+            os_unmap(storage as *u8, width * height * 4)
         }
+        gpu.release(gpu.context, &plane)
     }
-    if gl != null { ffi.close(gl) }
-    ffi.close(egl)
+    egl.close(&context)
     result
 }

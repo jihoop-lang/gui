@@ -165,7 +165,7 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 | `jbuild test input/strokes input/wake wayland/keyboard wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
 | `jbuild test unit/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스 및 커서 갱신 검사. |
 | `jbuild test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |
-| `jbuild test dmabuf/stride` | 창 크기를 바꾸면서 EGL로 가져온 모든 픽셀 비교. 작업 공간의 Jihoop Script, EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |
+| `jbuild test dmabuf/stride` | 창 크기를 바꿔 가며 이웃한 jway 저장소의 EGL 코드로 가져온 모든 픽셀 비교. 작업 공간의 Jihoop Script, EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |
 | `jbuild test selection/utf8` | 별도의 X 서버에서 두 X11 클라이언트와 클립보드 크기 제한 검사. xvfb-run과 xauth가 필요합니다. |
 | `jbuild test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
 | `jbuild test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |
