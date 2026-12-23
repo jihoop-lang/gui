@@ -32,7 +32,7 @@ struct Texture { image: *vk.Image, memory: *vk.DeviceMemory, view: *vk.ImageView
 struct Target { color: Texture, framebuffer: *vk.Framebuffer, width: i64, height: i64 }
 
 pub struct Output {
-    storage: Storage, width: i64, height: i64, dma: bool, external: bool
+    storage: Storage, width: i64, height: i64, stride: i64, dma: bool, external: bool
 }
 
 pub struct Renderer {
@@ -112,7 +112,15 @@ pub fn prepare(r: *Renderer, out: *Output, width: i64, height: i64, dma: bool) -
     if r.device == null || (dma && !r.dma) || !dimensions(r, width, height) { return false }
     if out.width == width && out.height == height && out.dma == dma { return true }
     var next = zeroed(Output)
-    if !storage(r, &next.storage, width * height * 4, 2, dma) {
+    next.stride = width * 4
+    if dma {
+        // XR24 is imported as a linear texture by the compositor. Its GPU
+        // can require a 256-byte pitch even if our transfer engine accepts
+        // tightly packed rows. Only pad the export, never the visible image.
+        let alignment = 256
+        next.stride = (next.stride + alignment - 1) & -alignment
+    }
+    if !storage(r, &next.storage, next.stride * height, 2, dma) {
         release(r, &next)
         return false
     }

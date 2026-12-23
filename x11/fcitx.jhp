@@ -1,0 +1,57 @@
+// Public FcitxGClient signals. The formatted chunks share a UTF-8 byte
+// cursor, so join them before copying the preedit into the event queue.
+struct FcitxItem { text: *u8, format: i32 }
+struct FcitxItems { data: **FcitxItem, len: u32 }
+
+fn fcitx_preview(ctx: *u8, items: *FcitxItems, cursor: i32, s: *Display) {
+    let b = s.client.scratch
+    b.len = 0
+    var i = 0
+    while items != null && i < items.len as i64 {
+        let text = items.data[i].text
+        let n = length(text)
+        if n > events.TEXT_LIMIT - b.len { b.len = 0; break }
+        mem.append(b, text, n)
+        i += 1
+    }
+    s.client.caret = cursor as i64
+    preview(s, true)
+}
+
+fn fcitx_forward(ctx: *u8, sym: u32, state: i32, release: i32, s: *Display) {
+    if release == 0 { forward(s, sym, state as u32) }
+}
+
+fn fcitx_connected(ctx: *u8, s: *Display) {
+    let c = s.client
+    clear_preview(s)
+    // Preedit, FormattedPreedit and KeyEventOrderFix.
+    var flags = (1u64 << 1) | (1u64 << 4) | (1u64 << 37)
+    if c.terminal { flags = flags | (1u64 << 32) }
+    c.capability(ctx, flags)
+    if s.focused { focus_client(s, true) }
+}
+
+fn open_fcitx(s: *Display, lib: *u8) -> bool {
+    let c = s.client
+    var create: cfn() -> *u8 = null
+    var display: cfn(*u8, *u8) = null
+    var batch: cfn(*u8, i32) = null
+    if !ffi.bind(lib, "fcitx_g_client_new", &create) ||
+       !ffi.bind(lib, "fcitx_g_client_set_display", &display) ||
+       !ffi.bind(lib, "fcitx_g_client_is_valid", &c.valid) ||
+       !ffi.bind(lib, "fcitx_g_client_set_capability", &c.capability) ||
+       !ffi.bind(lib, "fcitx_g_client_set_cursor_rect", &c.position) ||
+       !ffi.bind(lib, "fcitx_g_client_focus_in", &c.focus_in) ||
+       !ffi.bind(lib, "fcitx_g_client_focus_out", &c.focus_out) ||
+       !ffi.bind(lib, "fcitx_g_client_process_key_sync", &c.fcitx_key) { return false }
+    c.ctx = create()
+    if c.ctx == null { return false }
+    display(c.ctx, "x11:")
+    if ffi.bind(lib, "fcitx_g_client_set_use_batch_process_key_event", &batch) { batch(c.ctx, 1) }
+    listen(s, c.ctx, "connected", c_callback(fcitx_connected) as *u8)
+    listen(s, c.ctx, "commit-string", c_callback(commit_string) as *u8)
+    listen(s, c.ctx, "update-formatted-preedit", c_callback(fcitx_preview) as *u8)
+    listen(s, c.ctx, "forward-key", c_callback(fcitx_forward) as *u8)
+    true
+}

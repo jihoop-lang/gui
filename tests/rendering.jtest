@@ -12,6 +12,17 @@ group smoke "Offscreen Vulkan rendering and readback" optional {
         exec "${jihoop}" "build" "${variant}" "tests/render.jhp" "-o" "${tmp}/render"
         exec "./testing/vulkan" "${tmp}/render.log" "${tmp}/render" timeout 35
     }
+    test cells "Clip and batch fixed-width glyphs and rebuild a full atlas with live labels" {
+        exec "${jihoop}" "build" "${variant}" "tests/cells.jhp" "-o" "${tmp}/cells"
+        exec "./testing/vulkan" "${tmp}/cells.log" "${tmp}/cells" timeout 35
+    }
+}
+
+group dmabuf "Vulkan to EGL linear DMA-BUF import on a hardware GPU" optional {
+    test stride "Read every pixel of narrow and fullscreen exports through an independent EGL importer" {
+        exec "${jihoop}" "build" "-O3" "tests/dmabuf.jhp" "-o" "${tmp}/producer"
+        exec "python3" "testing/dmabuf.py" "${tmp}/producer" timeout 25
+    }
 }
 
 group snapshots "Offscreen Vulkan snapshots" optional {
@@ -63,6 +74,14 @@ group abi "C compiler and installed Vulkan headers" optional {
     test layout "Compare all Vulkan sizes, alignments and member offsets with C" {
         env "JIHOOP" "${jihoop}"
         exec "./tests/abi"
+    }
+}
+
+group selection "X11 clipboard on a private Xvfb server" optional {
+    matrix "-O0" "-O3"
+    test utf8 "Transfer text between two clients, including no owner and the largest supported selection" {
+        exec "${jihoop}" "build" "${variant}" "tests/selection.jhp" "-o" "${tmp}/selection"
+        exec "xvfb-run" "-a" "${tmp}/selection" timeout 15
     }
 }
 

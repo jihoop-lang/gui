@@ -87,7 +87,9 @@ fn global(s: *Display, words: *u32, size: i64) -> bool {
         bind(s, key, name, s.version, &s.compositor)
     } else if equal(name, "wl_shm") { bind(s, key, name, 1, &s.shm) }
     else if equal(name, "xdg_wm_base") { bind(s, key, name, 1, &s.wm) }
-    else if equal(name, "wl_seat") && version >= 3 { bind(s, key, name, 3, &s.seat) }
+    else if equal(name, "wl_seat") && version >= 3 { bind(s, key, name, if version >= 4 { 4 } else { 3 }, &s.seat) }
+    else if equal(name, "wl_data_device_manager") { bind(s, key, name, 1, &s.clip.manager) }
+    else if equal(name, "zwp_text_input_manager_v3") { bind(s, key, name, 1, &s.text.manager) }
     else if equal(name, "zxdg_decoration_manager_v1") { bind(s, key, name, 1, &s.decorator) }
     else if equal(name, "wp_cursor_shape_manager_v1") { bind(s, key, name, 1, &s.cursor_manager) }
     else if equal(name, "wp_viewporter") { bind(s, key, name, 1, &s.viewporter) }

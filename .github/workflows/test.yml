@@ -19,8 +19,21 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          path: gui
           persist-credentials: false
-      - uses: jihoop-lang/jbuild@9f74d3947df935daa1f1a73385956bdacb201a7f
+      # Bootstrap against the revision with receive_fds and os_write_pipe.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          script: 'false'
-      - run: jbuild test
+          repository: jihoop-lang/jihoop
+          ref: 09c61d332ab5b78a43df3ed28b5f7ac306721b9f
+          path: jihoop
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: jihoop-lang/jbuild
+          ref: f8b66222207d03b593244188f2f2ffb6c85239f8
+          path: jbuild
+          persist-credentials: false
+      - run: ./jbuild/bootstrap
+      - run: ./jbuild/out/jbuild -C gui test

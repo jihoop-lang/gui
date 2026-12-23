@@ -1,21 +1,46 @@
 import "../font/mod.jhp" as font
 import "window.jhp" { Window }
-import "coords.jhp" { rect, scaled }
-import "canvas.jhp" { mask, solid }
+import "coords.jhp" { Rect, rect, scaled, bounded, physical, intersect }
+import "canvas.jhp" { mask, solid, stroke }
 import std.arena as mem
 import std.bytes { length }
+import std.env
+import libjihoop.linux { os_readlink }
 
 pub struct Label {
     owner: *Window, arena: *mem.Arena, face: *font.Face, source: *u8
-    size: i64, scale: i64, width: i64, height: i64, baseline: i64
+    size: i64, scale: i64, generation: i64, width: i64, height: i64, baseline: i64
     run: font.Run
 }
 
-// Loaded faces and glyphs live until the window closes. Labels can be
-// replaced independently, without invalidating another label's glyphs.
+// Source bytes let a label refresh its placements after a scale or atlas
+// change without sharing the lifetime of other labels.
 pub fn load_font(w: *Window, path: *u8) -> *font.Face {
     if w.arena == null || path == null { return null }
     font.load(w.arena, path, 0)
+}
+
+// Look beside a package's out/ directory, including the sibling gui checkout
+// used by path dependencies. An explicit asset directory takes precedence.
+pub fn bundled_font(w: *Window, entries: **u8, bold: bool) -> *font.Face {
+    if w.arena == null { return null }
+    let a = w.arena
+    let name = if bold { "/NanumGothic-Bold.ttf" } else { "/NanumGothic-Regular.ttf" }
+    let custom = env.get(entries, "JIHOOP_GUI_ASSETS")
+    if custom != null && custom[0] != 0 { return load_font(w, mem.join(a, custom, name)) }
+    let exe = mem.alloc(a, 4097)
+    var n = os_readlink("/proc/self/exe", exe, 4096)
+    while n > 0 && exe[n - 1] != '/' { n -= 1 }
+    if n > 0 { exe[n] = 0 }
+    else { exe[0] = 0 }
+    let dirs = [mem.join(a, exe, "../assets"), mem.join(a, exe, "../../gui/assets"), "assets", "../gui/assets"]
+    var i = 0
+    while i < 4 {
+        let face = load_font(w, mem.join(a, dirs[i], name))
+        if face != null { return face }
+        i += 1
+    }
+    null
 }
 
 pub fn release(label: *Label) {
@@ -34,6 +59,7 @@ pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *
     next.size = pixels
     next.source = mem.substring(next.arena, text, n)
     next.scale = w.scale
+    next.generation = w.generation
     if !font.layout(next.arena, w.sheet, face, scaled(pixels, w.scale), text, n, &next.run) {
         release(&next)
         return false
@@ -49,7 +75,8 @@ pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *
 // Re-layout on a monitor scale change before reading the new logical size.
 pub fn measure(w: *Window, label: *Label) -> bool {
     if label.owner != w || w.arena == null { return false }
-    label.scale == w.scale || prepare(w, label, label.face, label.size, label.source)
+    (label.scale == w.scale && label.generation == w.generation) ||
+        prepare(w, label, label.face, label.size, label.source)
 }
 
 pub fn text(w: *Window, label: *Label, x: i64, y: i64, rgb: i64) -> bool {
@@ -64,6 +91,55 @@ pub fn text(w: *Window, label: *Label, x: i64, y: i64, rgb: i64) -> bool {
         let bounds = rect(left + item.x, top + item.y, glyph.width, glyph.height)
         if !mask(w, bounds, glyph.x, glyph.y, brush) { return false }
         i += 1
+    }
+    true
+}
+// One UTF-8 cluster in a fixed cell, as used by code editors and grids.
+// The caller chooses the cell span. Blit cropped masks directly from the
+// shared atlas without allocating a Label or changing the scissor per cell.
+pub struct CellFont { face: *font.Face, fallback: [2]*font.Face, pixels: i64 }
+
+pub fn cell_text(w: *Window, style: CellFont, cell: Rect, data: *u8, bytes: i64, ink: i64) -> bool {
+    if !w.drawing || style.face == null || data == null || !bounded(cell) ||
+       style.pixels < 1 || style.pixels > 512 || bytes < 0 || bytes > 1048576 { return false }
+    let px = scaled(style.pixels, w.scale)
+    if px < 1 || px > 512 { return false }
+    let area = physical(cell, w.scale)
+    var i = 0
+    while i < bytes {
+        var consumed = 0
+        let cp = font.next(data + i, bytes - i, &consumed)
+        if consumed <= 0 { return false }
+        i += consumed
+        if cp == 0x200d { break }
+        if cp == 0xfe0e || cp == 0xfe0f { continue }
+        var f = style.face
+        var id = font.lookup(f, cp)
+        var j = 0
+        while id == 0 && j < 2 {
+            let next = style.fallback[j]
+            if next != null {
+                id = font.lookup(next, cp)
+                if id != 0 { f = next }
+            }
+            j += 1
+        }
+        let glyph = font.glyph(w.sheet, f, id, px)
+        if glyph == null {
+            // Keep a bounded placeholder when an outline cannot fit. A
+            // full atlas schedules a fresh layout on the next frame.
+            return stroke(w, cell, 0, 1.0, ink)
+        }
+        let advance = (glyph.advance + 0.5f32) as i64
+        let line = ((f.ascent - f.descent) * px + f.em / 2) / f.em
+        let baseline = (area.height - line) / 2 + (f.ascent * px + f.em / 2) / f.em
+        var x = (area.width - advance) / 2 + glyph.left
+        if advance == 0 || x < 0 || x + glyph.width > area.width { x = (area.width - glyph.width) / 2 }
+        let box = rect(area.x + x, area.y + baseline + glyph.top, glyph.width, glyph.height)
+        let visible = intersect(area, box)
+        if visible.width > 0 && !mask(w, visible, glyph.x + visible.x - box.x, glyph.y + visible.y - box.y, solid(ink)) {
+            return false
+        }
     }
     true
 }

@@ -1,7 +1,8 @@
 import "window.jhp" { Window }
 import "coords.jhp" { Rect, rect, physical, intersect, bounded }
 import "../vulkan/mod.jhp" as gpu
-import std.arena { reserve_array }
+import std.arena { reserve_array, reset_arena }
+import "../font/mod.jhp" as font
 
 pub struct Paint { top: f32x4, bottom: f32x4, stroke: f32, softness: f32 }
 
@@ -20,6 +21,15 @@ pub fn solid(rgb: i64) -> Paint { gradient(rgb, rgb) }
 // Begin a frame. Capacity is retained across frames, including resizes.
 pub fn clear(w: *Window, rgb: i64) -> bool {
     if w.arena == null { return false }
+    w.refresh = false
+    w.rebuilt = w.sheet.full
+    if w.rebuilt {
+        let serial = w.sheet.serial
+        reset_arena(w.glyphs)
+        w.sheet = font.atlas(w.glyphs, w.renderer.side)
+        w.sheet.serial = serial + 1
+        w.generation += 1
+    }
     w.frame.clear = rgba(rgb, 1.0)
     w.frame.count = 0
     w.frame.groups = 0

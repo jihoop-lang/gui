@@ -5,6 +5,9 @@ import "../x11/mod.jhp" as x11
 import libjihoop.socket
 import libjihoop.linux { os_read, os_close }
 import std.arena as mem
+import "../mod.jhp" as ui
+import "../src/keyboard.jhp" as keys
+import libjihoop.linux { os_write, poll_fd, POLLIN, POLLHUP }
 
 fn sent(comptime T: type, fd: i64, packet: *T) -> bool {
     socket.send_all(fd, packet as *u8, size_of(T), -1) == size_of(T)
@@ -60,6 +63,15 @@ pub fn wayland() -> i64 {
         e.Click(x, y) => { if x != 1 || y != -1 { return 13 } }
         _ => { return 14 }
     }
+    click[4] = 0x112
+    click[5] = 0
+    if !sent(fd, &click) { return 19 }
+    match wl.wait(&s, 20) {
+        e.MouseButton(button, down, x, y) => {
+            if button != 2 || down || x != 1 || y != -1 { return 20 }
+        }
+        _ => { return 21 }
+    }
     var keys: [6]u32 = [8, 0x00180003, 8, 21, 57, 1]
     if !sent(fd, &keys) || !key(wl.wait(&s, 5), 32) { return 15 }
     s.slots[0].id = 20
@@ -114,6 +126,15 @@ pub fn xevents() -> i64 {
         e.Click(x, y) => { if x != 8 || y != -1 { return 27 } }
         _ => { return 28 }
     }
+    data[1] = 3
+    halves[14] = 4
+    if !sent(fd, &data) { return 31 }
+    match x11.wait(&s, 2) {
+        e.MouseButton(button, down, x, y) => {
+            if button != 3 || !down || x != 8 || y != -1 || s.keys.modifiers != ui.CTRL { return 32 }
+        }
+        _ => { return 33 }
+    }
     data[0] = 161
     data[1] = 32
     words[1] = 20
@@ -123,5 +144,88 @@ pub fn xevents() -> i64 {
     os_close(fd)
     if !failed(x11.wait(&s, 2)) { return 30 }
     x11.close(&s)
+    0
+}
+
+pub fn wake() -> i64 {
+    var w = zeroed(ui.Window)
+    var fds = zeroed([2]i32)
+    var extra = zeroed([2]i32)
+    if socket.pair(&fds) != 0 || socket.pair(&extra) != 0 { return 1 }
+    w.arena = mem.arena()
+    w.backend = 2
+    w.x.arena = mem.arena()
+    w.x.width = 300
+    w.x.height = 150
+    if !stream.attach(w.x.arena, &w.x.link, fds[0] as i64, 64) { return 2 }
+    var packet = zeroed([32]u8)
+    packet[0] = 12
+    let fd = extra[0] as i64
+    var watches = [poll_fd(extra[1] as i64, POLLIN), poll_fd(fd, POLLIN)]
+    if !failed(ui.poll_with_fds(&w, 0, null, 1)) || !failed(ui.poll_with_fds(&w, 0, &watches[0], 33)) { return 11 }
+    if os_write(fds[1] as i64, &packet[0], 21) != 21 || !timeout(ui.poll_with_fds(&w, 2, &watches[0], 2)) { return 3 }
+    if os_write(extra[1] as i64, "x", 1) != 1 { return 4 }
+    match ui.poll_with_fds(&w, 100, &watches[0], 2) {
+        ui.Wake(i, mask) => { if i != 1 || mask != POLLIN { return 5 } }
+        _ => { return 6 }
+    }
+    if os_write(fds[1] as i64, &packet[21], 11) != 11 || !redraw(ui.poll_with_fds(&w, 0, &watches[0], 2)) { return 7 }
+    if os_read(fd, &packet[0], 1) != 1 || packet[0] != 'x' { return 8 }
+    os_close(extra[1] as i64)
+    match ui.poll_with_fds(&w, 100, &watches[1], 1) {
+        ui.Wake(i, mask) => { if i != 0 || (mask & POLLHUP) == 0 { return 9 } }
+        _ => { return 10 }
+    }
+    os_close(fd)
+    os_close(fds[1] as i64)
+    ui.close(&w)
+    0
+}
+
+pub fn strokes() -> i64 {
+    var s = zeroed(x11.Display)
+    var fds = zeroed([2]i32)
+    if socket.pair(&fds) != 0 { return 1 }
+    s.arena = mem.arena()
+    if !stream.attach(s.arena, &s.link, fds[0] as i64, 4096) { return 2 }
+    var map = zeroed([504]u32)
+    map[0] = 0x0201
+    map[1] = 496
+    map[8 + 30 * 2] = 122
+    map[8 + 30 * 2 + 1] = 90
+    map[8 + 103 * 2] = 0xff52
+    map[8 + 31 * 2] = 0x0100d55c
+    let fd = fds[1] as i64
+    if !sent(fd, &map) || !x11.enable_keyboard(&s) { return 3 }
+    // An explicit opt-out must win over toolkit defaults, without looking
+    // for a daemon or swallowing subsequent key events.
+    var entries: [3]*u8 = ["XMODIFIERS=@im=none", "GTK_IM_MODULE=fcitx", null]
+    if x11.enable_text_input(&s, &entries[0], ui.PlainText) || x11.text_cursor(&s, ui.rect(2, 2, 8, 16)) { return 14 }
+    var data = zeroed([32]u8)
+    data[0] = 2
+    data[1] = 38
+    data[28] = 5
+    if !sent(fd, &data) { return 4 }
+    match x11.wait(&s, 10) {
+        e.Stroke(code, mods) => { if code != 90 || mods != (ui.SHIFT | ui.CTRL) { return 5 } }
+        _ => { return 6 }
+    }
+    data[1] = 111
+    data[28] = 8
+    if !sent(fd, &data) { return 7 }
+    match x11.wait(&s, 10) {
+        e.Stroke(code, mods) => { if code != ui.UP || mods != ui.ALT { return 8 } }
+        _ => { return 9 }
+    }
+    data[1] = 39
+    data[28] = 0
+    if !sent(fd, &data) { return 10 }
+    match x11.wait(&s, 10) {
+        e.Stroke(code, mods) => { if code != 0xd55c || mods != 0 { return 11 } }
+        _ => { return 12 }
+    }
+    if keys.translate(&s.keys, 0xffc9) != ui.F12 || keys.translate(&s.keys, 0xff31) != ui.HANGUL { return 13 }
+    x11.close(&s)
+    os_close(fd)
     0
 }

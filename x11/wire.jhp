@@ -39,12 +39,19 @@ fn event(s: *Display, op: i64, data: *u8) {
     let p = data as *KeyPointer
     let words = data as *u32
     let half = data as *u16
-    if op == 2 || op == 3 {
+    if op >= 2 && op <= 6 { s.keys.modifiers = keys.mods(p.state as i64) }
+    if op >= 29 && op <= 31 { selection(s, op, words) }
+    else if op == 34 && s.keys.active { s.remap = true }
+    else if (op == 2 || op == 3) && s.keys.active {
+        key_event(s, p.detail as i64, p.state as i64, op == 2, p.time)
+    } else if op == 2 || op == 3 {
         events.push(&s.events, events.key(p.detail as i64 - 8, op == 2, (p.state & 1) != 0))
     } else if op == 4 || op == 5 {
         if p.detail == 1 {
             if op == 4 { events.push(&s.events, events.Click(p.x as i64, p.y as i64)) }
             else { events.push(&s.events, events.Release(p.x as i64, p.y as i64)) }
+        } else if p.detail == 2 || p.detail == 3 {
+            events.push(&s.events, events.MouseButton(p.detail as i64, op == 4, p.x as i64, p.y as i64))
         } else if op == 4 && p.detail >= 4 && p.detail <= 7 {
             let amount = if (p.detail & 1) == 0 { -2560 } else { 2560 }
             if p.detail < 6 { events.push(&s.events, events.Scroll(0, amount)) }
@@ -52,10 +59,17 @@ fn event(s: *Display, op: i64, data: *u8) {
         }
     } else if op == 6 { events.push(&s.events, events.Motion(p.x as i64, p.y as i64)) }
     else if op == 8 { events.push(&s.events, events.Leave) }
-    else if op == 9 || op == 10 { events.push(&s.events, events.Focus(op == 9)) }
+    else if op == 9 || op == 10 {
+        focus_client(s, op == 9)
+        events.push(&s.events, events.Focus(op == 9))
+    }
     else if op == 12 && half[8] == 0 { events.push(&s.events, events.Redraw) }
     else if op == 22 && words[2] == s.window {
         let config = data as *Configure
+        if s.client != null {
+            s.client.moved = true
+            events.push(&s.events, events.Redraw)
+        }
         if config.width as i64 != s.width || config.height as i64 != s.height {
             s.width = config.width as i64
             s.height = config.height as i64
@@ -90,7 +104,12 @@ fn read(s: *Display, until: i64) -> i64 {
         link.failed = true
         return -1
     }
-    if op == 1 { copy_bytes(&s.reply[0], data, 32) }
+    if op == 1 {
+        copy_bytes(&s.reply[0], data, 32)
+        // Borrow the payload only until the next read on this connection.
+        s.extra = data + 32
+        s.extra_size = size - 32
+    }
     else { event(s, op, data) }
     stream.consume(link, size)
     if s.events.lost { return -1 }
@@ -128,11 +147,15 @@ struct Property {
 }
 
 fn property(s: *Display, key: u32, kind: u32, format: i64, data: *u8, count: i64) -> bool {
+    property_on(s, s.window, key, kind, format, data, count)
+}
+
+fn property_on(s: *Display, window: u32, key: u32, kind: u32, format: i64, data: *u8, count: i64) -> bool {
     let size = count * (format / 8)
     if size + 24 > s.limit { return false }
     var req = zeroed(Property)
     req.header = header(18, 0, 24 + size)
-    req.window = s.window
+    req.window = window
     req.property = key
     req.kind = kind
     req.format = format as u8

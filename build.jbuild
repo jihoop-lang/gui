@@ -17,6 +17,7 @@ group unit "Layout, controls and window state" {
     case focus "Wrap keyboard focus and cancel presses on release outside or lost focus" "focus"
     case closed "Reject invalid dimensions and operations on an unopened window" "closed"
     case queue "Coalesce consecutive motion and redraw events" "queue"
+    case text "Keep independent UTF-8 commits and preedits and reject invalid cursor boundaries" "text_events"
 }
 
 group input "Display protocol packets over local sockets" {
@@ -24,6 +25,17 @@ group input "Display protocol packets over local sockets" {
     each { native "tests/events.jhp" "${source}" "${variant}" expect }
     case wayland "Decode Wayland key, redraw, resize and close packets" "wayland"
     case x11 "Decode X11 key, redraw, resize and close packets" "xevents"
+    case wake "Wake on an external descriptor without consuming bytes or losing display events" "wake"
+    case strokes "Use server keysyms, modifiers and navigation keys for X11 text input" "strokes"
+}
+
+group wayland "Wayland input and buffer transfers" {
+    matrix "-O0" "-O3"
+    each { native "tests/wayland-input.jhp" "${source}" "${variant}" expect }
+    case keyboard "Use a compositor keymap and repeat only while a key is held" "keyboard"
+    case text "Apply a Wayland IM batch at done and send the terminal caret without surrounding text" "text_input"
+    case stride "Advertise the padded DMA-BUF stride while keeping the visible terminal dimensions" "stride"
+    case clipboard "Transfer UTF-8 both ways, handling split writes and abandoned clipboard reads" "clipboard"
 }
 
 group fonts "Bundled TrueType faces" {

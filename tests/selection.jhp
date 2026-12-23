@@ -1,0 +1,47 @@
+import "../x11/mod.jhp" as x11
+import "../src/events.jhp" as e
+import std.arena as mem
+import libjihoop.linux { os_millis }
+
+fn paste(sender: *x11.Display, receiver: *x11.Display, text: *u8, size: i64) -> bool {
+    if !x11.request_paste(receiver) || x11.request_paste(receiver) { return false }
+    let end = os_millis() + 2000
+    while os_millis() < end {
+        if sender != receiver {
+            match x11.wait(sender, 1) { e.Failed => { return false }, _ => {} }
+        }
+        match x11.wait(receiver, 1) {
+            e.Clipboard(data, n) => {
+                if size != n { return false }
+                var i = 0
+                while i < n {
+                    if data[i] != text[i] { return false }
+                    i += 1
+                }
+                return true
+            }
+            e.Failed => { return false }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    let entries = argv + argc + 1
+    var a = zeroed(x11.Display)
+    var b = zeroed(x11.Display)
+    if !x11.open(&a, entries, "owner", 160, 80) || !x11.open(&b, entries, "peer", 160, 80) { return 1 }
+    // A private Xvfb has no selection owner yet.
+    if !paste(&a, &a, null, 0) { return 2 }
+    if !x11.copy_text(&a, "한글", 6) || !paste(&a, &a, "한글", 6) || !paste(&a, &b, "한글", 6) { return 3 }
+    let n = e.CLIPBOARD_LIMIT
+    let block = mem.alloc(b.arena, n)
+    var i = 0
+    while i < n { block[i] = (65 + i % 26) as u8; i += 1 }
+    if x11.copy_text(&b, block, n + 1) || !x11.copy_text(&b, block, n) { return 4 }
+    if !paste(&b, &b, block, n) || !paste(&b, &a, block, n) || a.clipboard.owned { return 5 }
+    x11.close(&b)
+    x11.close(&a)
+    0
+}

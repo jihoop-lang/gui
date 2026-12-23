@@ -1,10 +1,7 @@
 import "../mod.jhp" as ui
 import "landscape.jhp" as landscape
-import std.arena as memory
-import std.bytes { equal, length }
-import std.env
+import std.bytes { equal }
 import std.io { put, print, println }
-import libjihoop.linux { os_readlink, os_file_info }
 
 const WIDTH = 864
 const HEIGHT = 604
@@ -18,24 +15,10 @@ struct App {
     tab: ui.Label, move: ui.Label, space: ui.Label, enter: ui.Label, esc: ui.Label, exit: ui.Label
 }
 
-fn assets(a: *memory.Arena, entries: **u8) -> *u8 {
-    let custom = env.get(entries, "JIHOOP_GUI_ASSETS")
-    if custom != null && custom[0] != 0 { return custom }
-    let exe = memory.alloc(a, 4097)
-    var n = os_readlink("/proc/self/exe", exe, 4096)
-    while n > 0 && exe[n - 1] != '/' { n -= 1 }
-    if n > 0 {
-        let path = memory.join(a, memory.substring(a, exe, n), "../assets")
-        if os_file_info(memory.join(a, path, "/NanumGothic-Regular.ttf"), true).status == 0 { return path }
-    }
-    "assets"
-}
-
 fn labels(app: *App, entries: **u8) -> bool {
     let w = &app.w
-    let dir = assets(w.arena, entries)
-    let regular = ui.load_font(w, memory.join(w.arena, dir, "/NanumGothic-Regular.ttf"))
-    let bold = ui.load_font(w, memory.join(w.arena, dir, "/NanumGothic-Bold.ttf"))
+    let regular = ui.bundled_font(w, entries, false)
+    let bold = ui.bundled_font(w, entries, true)
     ui.prepare(w, &app.brand, bold, 20, "Jihoop GUI") &&
     ui.prepare(w, &app.driver, bold, 14, "Vulkan") &&
     ui.prepare(w, &app.greeting, bold, 44, "안녕하세요, Jihoop!") &&

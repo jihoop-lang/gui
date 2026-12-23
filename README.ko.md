@@ -2,20 +2,22 @@
 
 [English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp)
 
-Jihoop 0.11.0으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
+Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 예제는 Wayland 또는 X11 창을 열고 Vulkan으로 그림을 그립니다.
 배포본에 포함된 한글 TrueType 글꼴도 직접 읽어 배치하고 래스터화합니다.
-프레임워크가 `std.ffi`로 여는 라이브러리는 `libvulkan.so.1`입니다.
+프레임워크는 `std.ffi`로 `libvulkan.so.1`을 엽니다.
 SDL, Pango, Cairo, FreeType, libwayland, Xlib 바인딩은 쓰지 않습니다.
 
 ![Jihoop의 Vulkan 파이프라인으로 그린 어두운 테마](examples/hello.png)
 
 ## 실행
 
-x86-64 또는 AArch64 Linux에서 같은 버전의 Jihoop 컴파일러와 표준
-라이브러리, glibc 2.34 이상, Vulkan 1.1 드라이버를 준비하세요.
+`socket.receive_fds`와 `os_write_pipe`를 포함하는 작업 공간의 Jihoop
+컴파일러와 라이브러리를 사용하세요. 실행에는 x86-64 또는 AArch64 Linux,
+glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
 예제 실행에는 C 컴파일러, 셰이더 컴파일러, Vulkan SDK, 시스템 글꼴이 필요 없습니다.
+키보드 배열을 반영하는 입력 기능과 해당 검사에는 `libxkbcommon.so.0`도 필요합니다.
 
 빌드와 테스트에 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
 
@@ -76,6 +78,48 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
    GPU 메모리, 디스플레이 연결은 창이 관리합니다. 사용 중인 창이나
    레이블은 복사하지 마세요.
 
+## 키보드, 클립보드와 고정 폭 글자
+
+- 창을 연 다음 `ui.enable_keyboard(&w)`를 호출하면 기본 `Key`, `Scan`
+  이벤트 대신 키를 누르거나 반복할 때 `Stroke(code, mods)`를 받습니다.
+  Wayland에서는 컴포지터의 XKB 키맵과 반복 속도를, X11에서는 서버의
+  키 심볼을 사용합니다. 표시할 수 있는 문자는 유니코드 스칼라입니다.
+  Backspace, Tab, Return, Escape는 8, 9, 13, 27을 사용합니다.
+  이동 키와 `HANGUL`, `F1`부터 `F12`까지는 유니코드 범위보다 큰 값입니다.
+  `mods`의 `SHIFT`, `CTRL`, `ALT`, `SUPER` 비트로 보조 키를 검사합니다.
+- 데스크톱 입력기를 쓰려면 키보드를 활성화한 뒤 `ui.open`에 넘긴 환경으로
+  `ui.enable_text_input(&w, entries, ui.PlainText)`를 호출합니다. 터미널은
+  `ui.TerminalText`를 씁니다. `ui.text_cursor(&w, ui.rect(x, y, width, height))`로
+  커서 위치를 논리 픽셀 단위로 알립니다. Wayland는 `text-input-v3`를 씁니다.
+  X11은 `XMODIFIERS`, GTK와 Qt 입력기 설정, X 서버에 등록된 입력기 순으로
+  확인하고 Fcitx 5의 `libFcitx5GClient.so.2` 또는 IBus의 `libibus-1.0.so.5`를
+  불러옵니다. 언어 전환은 데스크톱이 담당합니다. 입력기가 사용하지 않은
+  키는 `Stroke`로 처리합니다. 입력기 연결에 실패한 경우도 마찬가지입니다.
+- `Commit(data, bytes)`의 UTF-8은 한 번만 입력합니다.
+  `Preedit(data, bytes, begin, end)`는 커서 위치에 임시로 표시합니다.
+  커서와 선택 영역의 단위는 바이트입니다. 두 값이 모두 −1이면 커서를 숨기고
+  문자열 길이가 0이면 조합 표시를 지웁니다. 다음 프레임에서도 사용할 문자열은
+  다음 이벤트를 읽기 전에 복사합니다. 앱의 본문은 입력기에 보내지 않습니다.
+- 왼쪽 버튼은 `Click`과 `Release`, 가운데와 오른쪽 버튼은 번호 2와 3으로
+  `MouseButton(button, down, x, y)`를 보냅니다. `ui.modifiers(&w)`로
+  현재 보조 키 상태를 읽습니다.
+- `ui.copy_text(&w, data, bytes)`는 UTF-8을 창이 소유한 메모리에 복사합니다.
+  Wayland에서는 입력 이벤트의 일련번호가 필요합니다. `ui.request_paste(&w)`로
+  한 번에 한 건씩 붙여넣기를 요청합니다. 다음 요청 전에 `Clipboard(data, bytes)`를
+  처리하세요. 데이터가 비어 있거나 받을 수 없으면 길이가 0일 수 있습니다.
+  두 호출의 성공 여부를 확인하세요. 크기 제한은 `ui.CLIPBOARD_LIMIT`
+  (262,016바이트)이고 X 서버의 요청 크기 제한도 적용됩니다.
+- `ui.poll_with_fds(&w, milliseconds, &watches[0], n)`는 창 이벤트와
+  `poll_fd`로 만든 `libjihoop.linux.PollFd` 항목을 최대 32개까지 함께
+  기다립니다. `Wake(index, mask)`는 준비된 첫 항목의 인덱스와 Linux poll
+  플래그를 전달합니다. 읽기, 쓰기, 연결 종료와 닫기는 호출자가 처리합니다.
+- `ui.bundled_font(&w, entries, bold)`로 에셋 디렉터리에서 나눔고딕을 찾습니다.
+  자주 바뀌는 글자 격자는 `ui.CellFont`의 `face`, 최대 두 개의 `fallback`,
+  `pixels`를 설정하고 프레임 안에서 글자마다
+  `ui.cell_text(&w, style, rect, data, bytes, rgb)`를 호출합니다.
+  셀 경계를 넘어가는 부분은 자르고 입력 데이터는 보관하지 않습니다.
+  [셀 렌더링 검사](tests/cells.jhp)에서 사용 예를 볼 수 있습니다.
+
 ## 한 프레임이 화면에 나오기까지
 
 - [Vulkan](vulkan/mod.jhp) 코드가 그래픽 장치를 고르고 이미지, 버퍼와
@@ -86,14 +130,17 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 - [TrueType](font/mod.jhp) 코드는 `glyf` 윤곽선, 단순 및 합성 글리프,
   cmap 4와 12, 글자 폭과 기본 커닝 쌍을 읽습니다. 2차 곡선을 선분으로
   나누고 한 픽셀 높이마다 여덟 줄에서 감김 수가 0이 아닌 부분의 면적을
-  구합니다. 2048×2048 아틀라스에는 창이 살아 있는 동안 글꼴, 크기,
-  글리프별로 결과를 보관합니다. 가득 차면 새 글자 준비가 실패합니다.
+  구합니다. 2048×2048 아틀라스에 글꼴, 크기, 글리프별로 결과를 보관합니다.
+  가득 차면 다음 프레임에 초기화하고 레이블은 사용 시 다시 배치합니다.
+  셀에 임시 표시가 나올 수 있고 공간이 부족하면 레이블 준비가 실패할 수 있습니다.
   현대 한글 자모를 조합합니다. 복잡한 문자 조형, 양방향 조판, 힌팅,
-  CFF, 입력기 조합과 텍스트 편집은 이 버전의 지원 범위 밖입니다.
+  CFF와 텍스트 편집은 이 버전의 지원 범위 밖입니다.
 - [Wayland](wayland/mod.jhp) 코드는 소켓으로 xdg-shell, 선택적 창 장식,
   소수 배율, 버퍼 반환을 처리합니다. 지원하는 환경에서는 Vulkan으로
-  색 이미지를 선형 XR24 DMA-BUF에 복사합니다. 컴포지터가 돌려주는
-  버퍼 두 개를 번갈아 씁니다. 가져오기나 할당이 실패하면 매핑한 메모리로
+  색 이미지를 선형 XR24 DMA-BUF에 복사합니다. Vulkan과 컴포지터가 한 행의
+  간격을 똑같이 256바이트 배수로 올리고 화면에 표시할 너비는 그대로 유지합니다.
+  컴포지터가 돌려주는 버퍼 두 개를 번갈아 씁니다. 가져오기나 할당이
+  실패하면 매핑한 메모리로
   결과를 읽어 `wl_shm`으로 전달합니다.
 - [X11](x11/mod.jhp) 코드는 로컬 유닉스 디스플레이에서 32비트 리틀 엔디언
   픽셀에 담긴 24비트 TrueColor를 지원합니다. Xauthority에서 인증 쿠키를
@@ -115,6 +162,11 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 | 명령 | 검사하는 내용 |
 | --- | --- |
 | `jbuild test` | 입력 패킷, 포커스, 두 글꼴 읽기, 셰이더 재현성, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
+| `jbuild test input/strokes input/wake wayland/keyboard wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
+| `jbuild test unit/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스 및 커서 갱신 검사. |
+| `jbuild test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |
+| `jbuild test dmabuf/stride` | 창 크기를 바꾸면서 EGL로 가져온 모든 픽셀 비교. Python 3, EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |
+| `jbuild test selection/utf8` | 별도의 X 서버에서 두 X11 클라이언트와 클립보드 크기 제한 검사. xvfb-run과 xauth가 필요합니다. |
 | `jbuild test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
 | `jbuild test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |
 | `jbuild test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`, X11은 `display/x11`로 검사합니다. |

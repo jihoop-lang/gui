@@ -1,0 +1,64 @@
+import "../mod.jhp" as ui
+
+// Exercise the public fixed-cell path with overhanging masks and Hangul
+// jamo. The two halves must be identical, including at fractional scale.
+fn cells(w: *ui.Window, face: *ui.Face) -> i64 {
+    var f = zeroed(ui.CellFont)
+    f.face = face
+    f.pixels = 24
+    if !ui.resize_offscreen(w, 80, 40, 180) || !ui.clear(w, 0) { return 3 }
+    if ui.cell_text(w, f, ui.rect(0, 0, 30, 32), null, 3, 0) { return 4 }
+    if !ui.cell_text(w, f, ui.rect(12, 6, 16, 28), "한", 3, 0xffffff) ||
+       !ui.cell_text(w, f, ui.rect(52, 6, 16, 28), "한", 9, 0xffffff) { return 5 }
+    if w.sheet.count != 1 || w.frame.groups != 1 || !ui.present(w) { return 6 }
+    let p = ui.read_pixels(w) as *u32
+    if p == null { return 7 }
+    var y = 0
+    var ink = 0
+    while y < 60 {
+        var x = 0
+        while x < 60 {
+            let i = y * 120 + x
+            if p[i] != p[i + 60] { return 8 }
+            if p[i] != 0xff000000u32 {
+                if x < 18 || x >= 42 || y < 9 || y >= 51 { return 9 }
+                ink += 1
+            }
+            x += 1
+        }
+        y += 1
+    }
+    if ink < 80 { return 10 }
+    0
+}
+
+fn recycle(w: *ui.Window, face: *ui.Face, label: *ui.Label) -> i64 {
+    if !ui.prepare(w, label, face, 18, "가") || !ui.clear(w, 0) { return 11 }
+    let old = label.generation
+    var f = zeroed(ui.CellFont)
+    f.face = face
+    f.pixels = 60
+    while !w.sheet.full && f.pixels < 340 {
+        if !ui.cell_text(w, f, ui.rect(10, 10, 36, 28), "한", 3, 0xffffff) { return 12 }
+        f.pixels += 1
+    }
+    if !w.sheet.full || !ui.present(w) { return 13 }
+    match ui.poll(w, 0) { ui.Redraw => {}, _ => { return 14 } }
+    if !ui.clear(w, 0) || !ui.text(w, label, 5, 5, 0xffffff) || label.generation == old { return 15 }
+    if w.sheet.count != 1 || !ui.present(w) { return 16 }
+    match ui.poll(w, 0) { ui.Timeout => {}, _ => { return 17 } }
+    0
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    var w = zeroed(ui.Window)
+    if !ui.offscreen(&w, 80, 40) { return 1 }
+    let f = ui.bundled_font(&w, argv + argc + 1, false)
+    if f == null { return 2 }
+    var label = zeroed(ui.Label)
+    var status = cells(&w, f)
+    if status == 0 { status = recycle(&w, f, &label) }
+    ui.release(&label)
+    ui.close(&w)
+    status
+}

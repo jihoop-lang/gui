@@ -127,6 +127,8 @@ fn present_copy(r: *Renderer, out: *Output) {
         r.d.cmdPipelineBarrier(r.commands, 1, 0x1000, 0, 0, null, 1, &barrier, 0, null)
     }
     var copy = region(out.width, out.height)
+    // Vulkan takes a length in texels. Wayland uses the same pitch in bytes.
+    copy.bufferRowLength = (out.stride / 4) as u32
     r.d.cmdCopyImageToBuffer(r.commands, r.target.color.image, TRANSFER_SOURCE, out.storage.handle, 1, &copy)
     barrier.srcAccessMask = 0x1000
     if out.dma {

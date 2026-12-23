@@ -36,17 +36,18 @@ fn check(r: *gpu.Renderer, out: *gpu.Output) -> i64 {
     if !gpu.render(r, out, &frame) || data[1040] != 0xffff0000u32 { return 8 }
     frame.serial += 1
     if !gpu.render(r, out, &frame) || data[1040] != 0xff0000ffu32 { return 9 }
-    if !gpu.prepare(r, out, 127, 89, false) || !gpu.render(r, out, &frame) { return 10 }
+    if !gpu.prepare(r, out, 127, 89, false) || out.stride != 508 || !gpu.render(r, out, &frame) { return 10 }
     batch.x = -1
     if gpu.render(r, out, &frame) { return 11 }
     batch.x = 0
     if gpu.prepare(r, out, 10000, 10000, false) || out.width != 127 { return 12 }
     if r.dma {
-        if !gpu.prepare(r, out, 128, 128, true) {
+        if !gpu.prepare(r, out, 127, 89, true) {
             if out.width != 127 || out.dma || !gpu.render(r, out, &frame) { return 13 }
             println("DMA-BUF unavailable, previous mapped output retained")
             return 0
         }
+        if out.width != 127 || out.stride != 512 { return 16 }
         let fd = gpu.export_fd(r, out)
         if fd < 0 {
             if !gpu.prepare(r, out, 128, 128, false) || !gpu.render(r, out, &frame) { return 14 }
@@ -55,6 +56,7 @@ fn check(r: *gpu.Renderer, out: *gpu.Output) -> i64 {
         }
         os_close(fd)
         if !gpu.render(r, out, &frame) || !gpu.render(r, out, &frame) { return 15 }
+        if !gpu.prepare(r, out, 127, 89, false) || out.stride != 508 || !gpu.render(r, out, &frame) { return 17 }
         println("DMA-BUF export and queue ownership passed")
     }
     0

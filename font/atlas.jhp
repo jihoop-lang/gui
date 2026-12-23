@@ -16,7 +16,7 @@ struct Shelf { y: i64, height: i64, right: i64, next: *Shelf }
 pub struct Atlas {
     a: *memory.Arena, pixels: *u8, side: i64
     buckets: **Glyph, shelves: *Shelf
-    rows: i64, count: i64, serial: i64
+    rows: i64, count: i64, serial: i64, full: bool
 }
 
 // Keep one white texel for solid primitives. A transparent border surrounds
@@ -80,13 +80,14 @@ pub fn glyph(sheet: *Atlas, f: *Face, id: i64, size: i64) -> *Glyph {
         if g.id == id && g.face == f && g.size == size { return g }
         g = g.next
     }
-    if sheet.count >= 65536 { return null }
+    if sheet.full || sheet.count >= 65536 { sheet.full = true; return null }
     let scratch = memory.arena()
     var m = zeroed(Mask)
     var entry = zeroed(Glyph)
-    let ok = rasterize(scratch, f, id, size, &m) && place(sheet, &m, &entry)
+    let rendered = rasterize(scratch, f, id, size, &m)
+    if rendered && !place(sheet, &m, &entry) { sheet.full = true }
     memory.release(scratch)
-    if !ok { return null }
+    if !rendered || sheet.full { return null }
     entry.face = f
     entry.id = id
     entry.size = size

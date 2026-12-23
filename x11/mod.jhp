@@ -1,17 +1,23 @@
 // X11 core protocol on a local Unix socket. Prefer MIT-SHM 1.2 AttachFd,
 // with core PutImage to a back pixmap when the extension is unavailable.
 import std.env
+import std.ffi
+import std.utf8
 import std.arena as mem
 import std.file
 import std.io { put, put_int }
-import std.bytes { ascii_digit, copy_bytes, length, has_prefix, equal_bytes }
-import libjihoop.linux { os_memfd, os_close, os_map_shared, os_resize_file, os_unmap }
+import std.bytes { ascii_digit, copy_bytes, length, has_prefix, equal, equal_bytes }
+import libjihoop.linux { os_memfd, os_close, os_map_shared, os_resize_file, os_unmap, PollFd, os_poll_fds }
 import libjihoop.socket
 import "../src/events.jhp" as events
 import "../src/stream.jhp" as stream
+import "../src/keyboard.jhp" as keys
+import "../src/coords.jhp" { Rect }
 
 pub struct Display {
     arena: *mem.Arena, link: stream.Stream, events: events.Queue, reply: [32]u8
+    extra: *u8, extra_size: i64, keys: keys.Keyboard, symbols: *u32, stride: i64, remap: bool
+    clipboard: Selection, client: *Client, focused: bool
     width: i64, height: i64, limit: i64, root: u32, visual: u32
     window: u32, gc: u32, protocols: u32, delete: u32
     shm: i64, segment: u32, mapping: *u8, bytes: i64
@@ -20,6 +26,11 @@ pub struct Display {
 
 include "setup.jhp"
 include "wire.jhp"
+include "keys.jhp"
+include "clipboard.jhp"
+include "text-input.jhp"
+include "fcitx.jhp"
+include "ibus.jhp"
 
 struct CreateWindow {
     header: Header, id: u32, parent: u32, x: i16, y: i16
@@ -40,6 +51,7 @@ fn create(s: *Display, title: *u8) -> bool {
     s.protocols = atom(s, "WM_PROTOCOLS")
     s.delete = atom(s, "WM_DELETE_WINDOW")
     let utf8 = atom(s, "UTF8_STRING")
+    s.clipboard.utf8 = utf8
     let name = atom(s, "_NET_WM_NAME")
     if s.protocols == 0 || s.delete == 0 || utf8 == 0 || name == 0 { return false }
     var window = zeroed(CreateWindow)
@@ -62,7 +74,9 @@ fn create(s: *Display, title: *u8) -> bool {
 
 pub fn close(s: *Display) {
     if s == null || s.arena == null { return }
+    close_client(s)
     stream.close(&s.link)
+    keys.close(&s.keys)
     if s.mapping != null { os_unmap(s.mapping, s.bytes) }
     mem.release(s.arena)
     *s = zeroed(Display)
@@ -91,8 +105,12 @@ pub fn minimum(s: *Display, width: i64, height: i64) -> bool {
 }
 
 pub fn wait(s: *Display, timeout: i64) -> events.Event {
+    dispatch(s)
     let until = stream.deadline(timeout)
     while s.events.count == 0 {
+        if s.clipboard.ready { return receive_text(s) }
+        if s.remap && !load_mapping(s) { return events.Failed }
+        if s.events.count != 0 { break }
         let result = read(s, until)
         if result < 0 { return events.Failed }
         if result == 0 { return events.Timeout }
@@ -197,4 +215,88 @@ pub fn present(s: *Display, data: *u8, width: i64, height: i64) -> bool {
     if !s.link.open || data == null || width < 1 || height < 1 || width > 8192 || height > 8192 { return false }
     if s.shm != 0 && attach(s, width * height * 4) { return shared(s, data, width, height) }
     blit(s, data, width, height)
+}
+
+pub fn enable_keyboard(s: *Display) -> bool {
+    keys.open(&s.keys) && load_mapping(s)
+}
+
+pub fn copy_text(s: *Display, text: *u8, bytes: i64) -> bool {
+    if bytes < 0 || bytes > events.CLIPBOARD_LIMIT || bytes + 24 > s.limit || text == null || !atoms(s) { return false }
+    let c = &s.clipboard
+    if c.source == null { c.source = mem.alloc(s.arena, events.CLIPBOARD_LIMIT) }
+    copy_bytes(c.source, text, bytes)
+    c.length = bytes
+    var req = SetOwner { header: header(22, 0, 16), owner: s.window, selection: c.clip, time: 0 }
+    c.owned = packet(s, &req)
+    c.owned
+}
+
+pub fn request_paste(s: *Display) -> bool {
+    let c = &s.clipboard
+    if c.pending || !atoms(s) { return false }
+    var req = Convert { header: header(24, 0, 24), window: s.window, selection: c.clip,
+                        target: c.utf8, property: c.transfer, time: 0 }
+    c.pending = packet(s, &req)
+    c.pending
+}
+
+pub fn enable_text_input(s: *Display, entries: **u8, purpose: events.TextPurpose) -> bool {
+    if !s.keys.active || s.client != null { return false }
+    var name = env.get(entries, "XMODIFIERS")
+    if name != null && has_prefix(name, "@im=") { name = name + 4 }
+    if name == null || name[0] == 0 { name = env.get(entries, "GTK_IM_MODULE") }
+    if name == null || name[0] == 0 { name = env.get(entries, "QT_IM_MODULE") }
+    if name == null || name[0] == 0 {
+        if has_server(s, "@server=fcitx") { name = "fcitx" }
+        else if has_server(s, "@server=ibus") { name = "ibus" }
+        else { return false }
+    }
+    let fcitx = equal(name, "fcitx") || equal(name, "fcitx5")
+    if !fcitx && !equal(name, "ibus") { return false }
+    let lib = ffi.open(if fcitx { "libFcitx5GClient.so.2" } else { "libibus-1.0.so.5" })
+    if lib == null { return false }
+    s.client = mem.alloc_one(Client, s.arena)
+    s.client.scratch = mem.buffer(s.arena)
+    s.client.moved = true
+    s.client.terminal = match purpose { events.TerminalText => true, _ => false }
+    if !open_client(s, lib, fcitx) { close_client(s); return false }
+    dispatch(s)
+    true
+}
+
+pub fn text_cursor(s: *Display, r: Rect) -> bool {
+    let c = s.client
+    if c == null { return false }
+    if c.moved {
+        c.moved = false
+        var req = Translate { header: header(40, 0, 16), src: s.window, dst: s.root, x: 0, y: 0 }
+        if !packet(s, &req) || !reply(s) { return false }
+        let coords = (&s.reply[0]) as *i16
+        c.origin_x = coords[6] as i64
+        c.origin_y = coords[7] as i64
+    } else if c.cursor.x == r.x && c.cursor.y == r.y && c.cursor.width == r.width &&
+              c.cursor.height == r.height { return true }
+    c.cursor = r
+    if s.focused { client_cursor(c) }
+    true
+}
+
+// Keep ownership through poll so GLib wakes the display thread when
+// D-Bus queues input without an X event. The next wait dispatches it.
+// Linux GPollFD and pollfd have the same layout.
+pub fn poll_fds(s: *Display, fds: *PollFd, n: i64, capacity: i64, timeout: i64) -> i64 {
+    let c = s.client
+    if c == null || c.acquire(c.loop) == 0 { return os_poll_fds(fds, n, timeout) }
+    var priority = 0i32
+    var delay = -1i32
+    let ready = c.prepare(c.loop, &priority)
+    let room = capacity - n
+    let count = c.query(c.loop, priority, &delay, fds + n, room as i32) as i64
+    if ready != 0 { delay = 0 }
+    if count > room && (delay < 0 || delay > 16) { delay = 16 }
+    let ms = if delay >= 0 && (timeout < 0 || delay as i64 < timeout) { delay as i64 } else { timeout }
+    let result = os_poll_fds(fds, if count > room { capacity } else { n + count }, ms)
+    c.release(c.loop)
+    result
 }

@@ -1,7 +1,16 @@
+import std.arena as mem
+import std.utf8
+
+pub type TextPurpose = PlainText | TerminalText
+
 // Coordinates are logical pixels, relative to the top left of the client.
 pub type Event = Quit | Redraw | Key(i64) | Click(i64, i64) | Release(i64, i64) |
+                 MouseButton(i64, bool, i64, i64) |
                  Motion(i64, i64) | Leave | Scroll(i64, i64) | Focus(bool) |
-                 Scan(i64, bool) | Timeout | Failed
+                 Scan(i64, bool) | Stroke(i64, i64) | Wake(i64, i64) | Clipboard(*u8, i64) |
+                 Commit(*u8, i64) | Preedit(*u8, i64, i64, i64) | Timeout | Failed
+
+pub const CLIPBOARD_LIMIT = 256 * 1024 - 128
 
 pub const BACK_TAB = 0x110000
 pub const LEFT = 0x110001
@@ -11,6 +20,17 @@ pub const DOWN = 0x110004
 pub const HOME = 0x110005
 pub const END = 0x110006
 pub const DELETE = 0x110007
+pub const INSERT = 0x110008
+pub const PAGE_UP = 0x110009
+pub const PAGE_DOWN = 0x11000a
+pub const HANGUL = 0x11000b
+pub const F1 = 0x110010
+pub const F12 = F1 + 11
+
+pub const SHIFT = 1
+pub const CTRL = 2
+pub const ALT = 4
+pub const SUPER = 8
 
 // Control keys have stable meanings. Layout-dependent keys retain their
 // evdev scan code and state, without assuming a US keyboard.
@@ -34,7 +54,40 @@ pub fn key(code: i64, down: bool, shift: bool) -> Event {
 
 // Events can arrive during a display round trip. Keep their order, merging
 // only consecutive pointer positions or consecutive redraw requests.
-pub struct Queue { entries: [256]Event, head: i64, count: i64, lost: bool }
+pub struct Queue {
+    entries: [256]Event, strings: [256]*mem.Buffer, head: i64, count: i64, lost: bool
+}
+
+pub const TEXT_LIMIT = 65536
+
+fn boundary(data: *u8, n: i64, offset: i64) -> bool {
+    offset >= 0 && offset <= n && (offset == n || (data[offset] & 192) != 128)
+}
+
+// Compositor packets and IM callbacks lend us their strings. Each queued
+// event needs its own copy, even across a synchronous display round trip.
+pub fn input_text(q: *Queue, a: *mem.Arena, data: *u8, n: i64, preview: bool, begin: i64, end: i64) {
+    if n < 0 || n > TEXT_LIMIT || (n > 0 && data == null) || (n == 0 && !preview) { return }
+    if q.count >= 256 { q.lost = true; return }
+    var i = 0
+    while i < n {
+        let cp = utf8.decode(data + i, n - i)
+        if !cp.valid || cp.code == 0 { return }
+        i += cp.width
+    }
+    var text: *u8 = null
+    if n > 0 {
+        let index = (q.head + q.count) & 255
+        if q.strings[index] == null { q.strings[index] = mem.buffer(a) }
+        let slot = q.strings[index]
+        slot.len = 0
+        mem.append(slot, data, n)
+        text = slot.data
+    }
+    if !preview { push(q, Commit(text, n)) }
+    else if boundary(data, n, begin) && boundary(data, n, end) { push(q, Preedit(text, n, begin, end)) }
+    else { push(q, Preedit(text, n, -1, -1)) }
+}
 
 fn mergeable(e: Event) -> i64 {
     match e {

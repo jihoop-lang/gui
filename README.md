@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp)
 
-A Linux window and 2D drawing library written in Jihoop 0.11.0. The examples
+A Linux window and 2D drawing library written in Jihoop. The examples
 open a native Wayland or X11 window, draw with Vulkan, and lay out and
 rasterize a bundled Korean TrueType font. The framework loads
 `libvulkan.so.1` through `std.ffi`. No SDL, Pango, Cairo, FreeType,
@@ -12,10 +12,12 @@ libwayland or Xlib bindings are used by the framework.
 
 ## Run
 
-Use the matching Jihoop compiler and standard library on x86-64 or AArch64
-Linux with glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
+Use the workspace Jihoop compiler and libraries with `socket.receive_fds`
+and `os_write_pipe`. The runtime requires x86-64 or AArch64 Linux with
+glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
+Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
 Use [jbuild](https://github.com/jihoop-lang/jbuild) for builds and tests.
 
@@ -74,6 +76,50 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
    with `ui.release`, then `ui.close(&w)`. The window owns its faces, atlas,
    GPU allocations, and display connection. Do not copy live owners.
 
+## Keyboard, clipboard and fixed cells
+
+- Call `ui.enable_keyboard(&w)` after opening a window to receive
+  `Stroke(code, mods)` for presses and repeats. This replaces the
+  default `Key` and `Scan` events. Wayland supplies the XKB keymap and
+  repeat rate. X11 supplies the server's keysyms. Printable codes are
+  Unicode scalars. Backspace, Tab, Return and Escape use 8, 9, 13 and 27.
+  Navigation keys, `HANGUL` and `F1` through `F12` use codes above Unicode.
+  Test the `SHIFT`, `CTRL`, `ALT` and `SUPER` bits of `mods`.
+- For desktop text input, call `ui.enable_text_input(&w, entries, ui.PlainText)`
+  after enabling the keyboard. Pass the same environment as `ui.open`.
+  Terminals use `ui.TerminalText`. Report the insertion point with
+  `ui.text_cursor(&w, ui.rect(x, y, width, height))` in logical pixels.
+  Wayland uses `text-input-v3`. X11 checks `XMODIFIERS`, then GTK and Qt
+  input module settings and the X server's input method owners. It loads
+  `libFcitx5GClient.so.2` for Fcitx 5 or `libibus-1.0.so.5` for IBus.
+  Language shortcuts belong to the desktop. Keep handling `Stroke` for
+  unconsumed keys, including when enabling text input returns false.
+- Insert UTF-8 from `Commit(data, bytes)` exactly once. Draw
+  `Preedit(data, bytes, begin, end)` temporarily at the insertion point.
+  The cursor or selection uses byte offsets. A pair of −1 values hides
+  the cursor. A zero-length preedit clears the composition. Copy the
+  text before polling again if you need it for a later frame. The library
+  does not send the contents of the application to the input method.
+- The left button emits `Click` and `Release`. Middle and right emit
+  `MouseButton(button, down, x, y)` with numbers 2 and 3. Use
+  `ui.modifiers(&w)` for the current modifier bits.
+- `ui.copy_text(&w, data, bytes)` copies UTF-8 into window-owned storage.
+  Wayland needs a serial from an input event. `ui.request_paste(&w)`
+  starts one request. Consume `Clipboard(data, bytes)` before requesting
+  another paste. Empty or unavailable data can have zero bytes.
+  Check both boolean results. The limit is `ui.CLIPBOARD_LIMIT`
+  (262,016 bytes), subject to the X server's request limit.
+- `ui.poll_with_fds(&w, milliseconds, &watches[0], n)` waits for a window
+  event or up to 32 caller-owned `libjihoop.linux.PollFd` entries made
+  with `poll_fd`. `Wake(index, mask)` reports the first ready index and
+  Linux poll flags. The caller handles reads, writes, hangup and closure.
+- `ui.bundled_font(&w, entries, bold)` finds Nanum Gothic in the asset
+  directory. For a changing text grid, set `face`, up to two `fallback`
+  faces and `pixels` on a `ui.CellFont`. Call
+  `ui.cell_text(&w, style, rect, data, bytes, rgb)` once per UTF-8 cluster
+  during a frame. It clips to the cell without retaining the input.
+  See [the cell rendering test](tests/cells.jhp).
+
 ## How a frame reaches the screen
 
 - [Vulkan](vulkan/mod.jhp) selects a graphics device, allocates images,
@@ -84,14 +130,17 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
 - [TrueType](font/mod.jhp) reads `glyf` outlines, simple and composite
   glyphs, cmap 4/12, advances and basic kern pairs. It flattens quadratic
   curves and accumulates nonzero winding coverage on eight subscanlines.
-  The 2048×2048 atlas caches face, size and glyph combinations for the
-  lifetime of the window. A full atlas makes preparation fail. Modern
-  Hangul jamo are composed. Complex script shaping, bidi, hinting, CFF,
-  IME composition and text editing are outside this version.
+  The 2048×2048 atlas caches face, size and glyph combinations. When full,
+  it resets at the next frame and labels refresh on use. A missing cell
+  glyph may show a placeholder. A label that cannot fit can still fail
+  preparation. Modern Hangul jamo are composed. Complex script shaping,
+  bidi, hinting, CFF and text editing are outside this version.
 - [Wayland](wayland/mod.jhp) speaks the socket protocol, including
   xdg-shell, optional decorations, fractional scale and buffer releases.
   A Vulkan transfer copies the color image into a linear XR24 DMA-BUF
-  on compatible systems. Two slots alternate after compositor release.
+  on compatible systems. Vulkan and the compositor use the same row
+  stride rounded up to 256 bytes, preserving the visible width even in
+  narrow windows. Two slots alternate after compositor release.
   Import or allocation failure falls back to mapped readback and `wl_shm`.
 - [X11](x11/mod.jhp) supports local Unix displays with 24-bit TrueColor
   in 32-bit little-endian pixels. It reads the display cookie from
@@ -113,6 +162,11 @@ Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the gr
 | Command | What it checks |
 | --- | --- |
 | `jbuild test` | Input packets, focus, parsing both fonts, shader reproducibility, package import and native cross-builds. No display or GPU needed. |
+| `jbuild test input/strokes input/wake wayland/keyboard wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
+| `jbuild test unit/text wayland/text` | UTF-8 lifetimes, composition, focus and cursor updates. |
+| `jbuild test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |
+| `jbuild test dmabuf/stride` | Compare every exported pixel through an EGL importer across resizes. Requires Python 3, EGL, GLES 2 and a GPU with linear DMA-BUF support. |
+| `jbuild test selection/utf8` | Two X11 clients and the clipboard size limit on an isolated server. Requires xvfb-run and xauth. |
 | `jbuild test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
 | `jbuild test snapshots` | Reproduce both themes at both optimization levels. |
 | `jbuild test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory or `display/x11` for X11. |

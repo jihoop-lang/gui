@@ -1,0 +1,50 @@
+// Export a blue frame with an inset red rectangle. The other end of
+// stdout is a Unix socket owned by the test's independent EGL importer.
+import "../vulkan/mod.jhp" as gpu
+import libjihoop.linux { os_close, os_read }
+import libjihoop.socket
+import std.io { put }
+
+fn frame(r: *gpu.Renderer, out: *gpu.Output, w: i64, h: i64) -> bool {
+    if !gpu.prepare(r, out, w, h, true) { return false }
+    var atlas = zeroed([256]u8)
+    atlas[0] = 255
+    var q = gpu.Quad {
+        frame: f32x4(-1.0, -1.0, 2.0, 0.0), effect: f32x4(0.0, 2.0, 1.0, 0.0)
+        uv: f32x4(0.03125, 0.03125, 0.0, 0.0)
+        top: f32x4(1.0, 0.0, 0.0, 1.0), bottom: f32x4(1.0, 0.0, 0.0, 1.0)
+        shape: f32x4(4096.0, 4096.0, 0.0, 8192.0)
+    }
+    var batch = gpu.Batch { x: 13, y: 5, width: w - 26, height: h - 10, first: 0, count: 1,
+                            cut: gpu.Cut { bounds: f32x4(4096.0, 4096.0, 4096.0, 4096.0), radius: 0.0 }, clip_id: 0 }
+    var f = gpu.Frame { clear: f32x4(0.0, 0.0, 1.0, 1.0), quads: &q, count: 1,
+                        batches: &batch, groups: 1, atlas: &atlas[0], rows: 16, serial: 1 }
+    if !gpu.render(r, out, &f) { return false }
+    let fd = gpu.export_fd(r, out)
+    if fd < 0 { return false }
+    var meta = [w, h, out.stride]
+    let sent = socket.send_all(1, (&meta) as *u8, 24, fd)
+    os_close(fd)
+    var done = 0u8
+    sent == 24 && os_read(1, &done, 1) == 1
+}
+
+fn main() -> i64 {
+    var r = zeroed(gpu.Renderer)
+    if !gpu.open(&r, 16, true) || !r.dma { put(2, "Vulkan DMA-BUF export required\n"); return 1 }
+    put(2, gpu.name(&r))
+    put(2, "\n")
+    var out = zeroed(gpu.Output)
+    // A 988x668 window, a maximized frame, two odd widths, then
+    // a naturally aligned frame and a return to the original window.
+    let widths = [988, 2560, 773, 641, 1024, 988]
+    let heights = [668, 1440, 491, 373, 768, 668]
+    var i = 0
+    while i < 6 {
+        if !frame(&r, &out, widths[i], heights[i]) { return 2 }
+        i += 1
+    }
+    gpu.release(&r, &out)
+    gpu.close(&r)
+    0
+}
