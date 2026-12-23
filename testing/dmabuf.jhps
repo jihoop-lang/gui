@@ -1,17 +1,13 @@
 // The producer reuses each Vulkan image only after its acknowledgement.
 import "egl.jhp" { check_frame }
+import "@std/io.jhps" { read_exact }
 let parent, child = socket_pair()
 let pid = spawn_process([args[0]], {"stdout_fd": child})
 fd_close(child)
 for i in range(6) {
     let packet = socket_receive(parent, 24, 5000)
     assert(packet != null && packet.fd != null, "frame {i} has no DMA-BUF")
-    var data = packet.data
-    while len(data) < 24 {
-        let part = read_fd(parent, 24 - len(data), 2000)
-        assert(part != null && len(part) != 0, "incomplete frame header")
-        data += part
-    }
+    let data = packet.data + read_exact(parent, 24 - len(packet.data), 2000)
     let width, height, stride = [int_from_bytes(data[j:j+8], "little") for j in [0, 8, 16]]
     let bad = check_frame(packet.fd, width, height, stride)
     fd_close(packet.fd)
