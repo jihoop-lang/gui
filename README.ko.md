@@ -3,10 +3,10 @@
 [English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp)
 
 Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
-예제는 Wayland 또는 X11 창을 열고 Vulkan으로 그림을 그립니다.
+예제는 Wayland 창을 열고 Vulkan으로 그림을 그립니다.
 배포본에 포함된 한글 TrueType 글꼴도 직접 읽어 배치하고 래스터화합니다.
 프레임워크는 `std.ffi`로 `libvulkan.so.1`을 엽니다.
-SDL, Pango, Cairo, FreeType, libwayland, Xlib 바인딩은 쓰지 않습니다.
+SDL, Pango, Cairo, FreeType, libwayland 바인딩은 쓰지 않습니다.
 
 ![Jihoop의 Vulkan 파이프라인으로 그린 어두운 테마](examples/hello.png)
 
@@ -35,9 +35,9 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 
 - jbuild는 `../jihoop/out/jihoop`을 먼저 찾고 없으면 PATH에서 찾습니다.
   다른 컴파일러는 `JIHOOP` 환경 변수에 절대 경로로 지정하세요.
-- 기본 설정은 Wayland를 먼저 시도합니다. `JIHOOP_GUI_BACKEND=wayland`
-  또는 `JIHOOP_GUI_BACKEND=x11`로 선택할 수 있습니다.
-  `JIHOOP_GUI_SHM=1`은 Wayland에서 공유 메모리를 사용합니다.
+- 창을 열려면 Wayland 컴포지터가 필요합니다. `WAYLAND_DISPLAY`의 기본값은
+  `wayland-0`입니다. 상대 경로는 `XDG_RUNTIME_DIR`에서 찾습니다.
+  `JIHOOP_GUI_SHM=1`로 공유 메모리 출력을 강제할 수 있습니다.
 - `out/hello --snapshot`은 디스플레이 없이 같은 Vulkan 파이프라인으로
   현재 디렉터리의 `out/dark.bmp`와 `out/light.bmp`를 만듭니다.
   설치한 명령을 쓸 때는 `mkdir -p out`을 실행한 뒤 `gui --snapshot`을 실행하세요.
@@ -95,20 +95,18 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
 
 - 창을 연 다음 `ui.enable_keyboard(&w)`를 호출하면 기본 `Key`, `Scan`
   이벤트 대신 키를 누르거나 반복할 때 `Stroke(code, mods)`를 받습니다.
-  Wayland에서는 컴포지터의 XKB 키맵과 반복 속도를, X11에서는 서버의
-  키 심볼을 사용합니다. 표시할 수 있는 문자는 유니코드 스칼라입니다.
+  Wayland 컴포지터가 XKB 키맵과 반복 속도를 제공합니다.
+  표시할 수 있는 문자는 유니코드 스칼라입니다.
   Backspace, Tab, Return, Escape는 8, 9, 13, 27을 사용합니다.
   이동 키와 `HANGUL`, `F1`부터 `F12`까지는 유니코드 범위보다 큰 값입니다.
   `mods`의 `SHIFT`, `CTRL`, `ALT`, `SUPER` 비트로 보조 키를 검사합니다.
-- 데스크톱 입력기를 쓰려면 키보드를 활성화한 뒤 `ui.open`에 넘긴 환경으로
-  `ui.enable_text_input(&w, entries, ui.PlainText)`를 호출합니다. 터미널은
+- 키보드를 활성화한 뒤 `ui.enable_text_input(&w, ui.PlainText)`를 호출하면
+  컴포지터의 `text-input-v3`로 데스크톱 입력기를 사용합니다. 터미널은
   `ui.TerminalText`를 씁니다. 같은 창에서 텍스트와 터미널 사이에 포커스를
-  옮길 때는 이 함수를 다시 호출해 입력 용도를 바꿀 수 있습니다.
-  `ui.text_cursor(&w, ui.rect(x, y, width, height))`로
-  커서 위치를 논리 픽셀 단위로 알립니다. Wayland는 `text-input-v3`를 씁니다.
-  X11은 `XMODIFIERS`, GTK와 Qt 입력기 설정, X 서버에 등록된 입력기 순으로
-  확인하고 Fcitx 5의 `libFcitx5GClient.so.2` 또는 IBus의 `libibus-1.0.so.5`를
-  불러옵니다. 언어 전환은 데스크톱이 담당합니다. 입력기가 사용하지 않은
+  옮길 때는 이 함수를 다시 호출해 입력 용도를 바꾸세요. 이전 버전에서
+  옮겨 올 때는 이 호출에서 환경 변수 인자 `entries`를 빼세요.
+  `ui.text_cursor(&w, ui.rect(x, y, width, height))`로 커서 위치를 논리 픽셀
+  단위로 알립니다. 언어 전환은 데스크톱이 담당합니다. 입력기가 사용하지 않은
   키는 `Stroke`로 처리합니다. 입력기 연결에 실패한 경우도 마찬가지입니다.
 - `Commit(data, bytes)`의 UTF-8은 한 번만 입력합니다.
   `Preedit(data, bytes, begin, end)`는 커서 위치에 임시로 표시합니다.
@@ -123,7 +121,7 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
   한 번에 한 건씩 붙여넣기를 요청합니다. 다음 요청 전에 `Clipboard(data, bytes)`를
   처리하세요. 데이터가 비어 있거나 받을 수 없으면 길이가 0일 수 있습니다.
   두 호출의 성공 여부를 확인하세요. 크기 제한은 `ui.CLIPBOARD_LIMIT`
-  (262,016바이트)이고 X 서버의 요청 크기 제한도 적용됩니다.
+  (256 KiB)입니다.
 - `ui.poll_with_fds(&w, milliseconds, &watches[0], n)`는 창 이벤트와
   `poll_fd`로 만든 `libjihoop.linux.PollFd` 항목을 최대 32개까지 함께
   기다립니다. `Wake(index, mask)`는 준비된 첫 항목의 인덱스와 Linux poll
@@ -155,13 +153,8 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
   색 이미지를 선형 XR24 DMA-BUF에 복사합니다. Vulkan과 컴포지터가 한 행의
   간격을 똑같이 256바이트 배수로 올리고 화면에 표시할 너비는 그대로 유지합니다.
   컴포지터가 돌려주는 버퍼 두 개를 번갈아 씁니다. 가져오기나 할당이
-  실패하면 매핑한 메모리로
-  결과를 읽어 `wl_shm`으로 전달합니다.
-- [X11](x11/mod.jhp) 코드는 로컬 유닉스 디스플레이에서 32비트 리틀 엔디언
-  픽셀에 담긴 24비트 TrueColor를 지원합니다. Xauthority에서 인증 쿠키를
-  읽고 MIT-SHM 1.2를 제공하는 서버에서는 이를 사용합니다. 그 외에는
-  PutImage로 픽스맵에 행을 전송합니다. 양쪽 모두 창에 결과를 전달하는
-  과정까지 직접 처리하며 Vulkan WSI 스왑체인은 사용하지 않습니다.
+  실패하면 매핑한 메모리로 결과를 읽어 `wl_shm`으로 전달합니다.
+  Vulkan WSI 스왑체인 없이 버퍼를 컴포지터에 직접 제출합니다.
   현재 GPU 완료를 동기적으로 기다리며 크기는 장치 한도 안에서
   최대 8192×8192 장치 픽셀입니다.
 
@@ -177,19 +170,18 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
 | 명령 | 검사하는 내용 |
 | --- | --- |
 | `jbuild test` | 입력 패킷, 포커스, 두 글꼴 읽기, 셰이더 재현성, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
-| `jbuild test input/strokes input/wake wayland/keyboard wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
-| `jbuild test unit/text wayland/text input/purpose` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
+| `jbuild test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
+| `jbuild test unit/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
 | `jbuild test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |
 | `jbuild test headless/shm` | 전용 jway 화면에서 실제 창을 두 스냅샷과 비교하고 포인터, 키보드, 이동과 크기 변경을 검사합니다. Vulkan, Jihoop Script와 이웃한 jway 저장소가 필요합니다. |
 | `jbuild test headless/dma` | jway의 선택적 EGL 빌드로 같은 동작을 확인하고 크기를 바꾼 뒤에도 DMA-BUF를 쓰는지 검사합니다. |
 | `jbuild test dmabuf/stride` | 창 크기를 바꿔 가며 이웃한 jway 저장소의 EGL 코드로 가져온 모든 픽셀 비교. 작업 공간의 Jihoop Script, EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |
-| `jbuild test selection/utf8` | jway 안에서 전용 Xwayland 서버를 띄워 두 X11 클라이언트와 클립보드 크기 제한을 검사합니다. |
+| `jbuild test selection/utf8` | 전용 jway 화면의 두 Wayland 창에서 한글과 256 KiB 선택 영역을 서로 복사합니다. Vulkan과 Jihoop Script가 필요합니다. |
 | `jbuild test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
 | `jbuild test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |
-| `jbuild test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`, X11은 `display/x11`로 검사합니다. |
+| `jbuild test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`으로 검사합니다. |
 | `jbuild test shaders` | SPIRV-Tools의 `spirv-val`로 두 모듈 검사. |
 | `jbuild test abi` | 설치된 C 헤더와 Vulkan 크기, 정렬, 필드 오프셋 비교. 이 검사에만 `cc`와 Vulkan 헤더가 필요합니다. |
-| `jbuild test x11` | Xwayland에서 MIT-SHM을 켜고 끈 상태로 동일한 입력과 화면을 확인합니다. Script가 소켓 상대의 PID를 자식 프로세스와 대조하고 임시 Xauthority 파일을 씁니다. |
 
 Khronos 검증 레이어를 설치하고 `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`을
 설정하면 `jbuild test smoke`에서 Vulkan 호출을 검사할 수 있습니다.

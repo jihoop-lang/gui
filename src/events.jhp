@@ -10,7 +10,7 @@ pub type Event = Quit | Redraw | Key(i64) | Click(i64, i64) | Release(i64, i64) 
                  Scan(i64, bool) | Stroke(i64, i64) | Wake(i64, i64) | Clipboard(*u8, i64) |
                  Commit(*u8, i64) | Preedit(*u8, i64, i64, i64) | Timeout | Failed
 
-pub const CLIPBOARD_LIMIT = 256 * 1024 - 128
+pub const CLIPBOARD_LIMIT = 256 * 1024
 
 pub const BACK_TAB = 0x110000
 pub const LEFT = 0x110001
@@ -64,8 +64,8 @@ fn boundary(data: *u8, n: i64, offset: i64) -> bool {
     offset >= 0 && offset <= n && (offset == n || (data[offset] & 192) != 128)
 }
 
-// Compositor packets and IM callbacks lend us their strings. Each queued
-// event needs its own copy, even across a synchronous display round trip.
+// Each queued event needs its own copy of the compositor's text, even
+// across a synchronous display round trip.
 pub fn input_text(q: *Queue, a: *mem.Arena, data: *u8, n: i64, preview: bool, begin: i64, end: i64) {
     if n < 0 || n > TEXT_LIMIT || (n > 0 && data == null) || (n == 0 && !preview) { return }
     if q.count >= 256 { q.lost = true; return }

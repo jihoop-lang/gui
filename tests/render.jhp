@@ -1,4 +1,5 @@
 import "../mod.jhp" as ui
+import std.bytes { equal }
 
 fn pixel(w: *ui.Window, x: i64, y: i64) -> u32 {
     let data = ui.read_pixels(w)
@@ -7,6 +8,9 @@ fn pixel(w: *ui.Window, x: i64, y: i64) -> u32 {
 }
 
 fn exercise(w: *ui.Window, label: *ui.Label) -> i64 {
+    if !equal(ui.backend(w), "offscreen") || ui.enable_keyboard(w) || ui.enable_text_input(w, ui.PlainText) ||
+       ui.begin_move(w) || ui.request_paste(w) || ui.copy_text(w, "a", 1) { return 22 }
+    match ui.poll(w, 0) { ui.Timeout => {}, _ => { return 23 } }
     if ui.open(w, "twice", 32, 32, null) || ui.read_pixels(w) != null { return 2 }
     if ui.load_font(w, "out/absent.ttf") != null { return 3 }
     let f = ui.load_font(w, "assets/NanumGothic-Regular.ttf")

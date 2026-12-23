@@ -1,6 +1,34 @@
-import "xwayland.jhps" as x11
-import "@std/testing.jhps" { run_checked }
+import "@jway/automation.jhps" as way
 
-x11.session(fn(x) {
-    run_checked([args[0]], {"env":x.env, "timeout_ms":8000})
+fn client(d, title) {
+    let app = way.launch(d, [args[0], title])
+    let w = way.window(d, title, app)
+    w.app = app
+    w
+}
+
+fn action(w, key) {
+    let frame = way.info(w).frame
+    way.key(w, key)
+    way.info(w, after=frame)
+}
+
+way.session(fn(d) {
+    let first = client(d, "first")
+    action(first, "BackSpace") // No owner yet.
+    action(first, "Space")
+    assert(way.clipboard_get(d) == "한글")
+    action(first, "Return")
+
+    let second = client(d, "second")
+    action(second, "Return")
+    action(second, "Tab")
+    assert(len(way.clipboard_get(d)) == 256 * 1024)
+    action(second, "Return")
+    way.focus(first)
+    action(first, "Return")
+    for w in [first, second] {
+        way.request_close(w)
+        assert(way.wait(w.app) == 0)
+    }
 })

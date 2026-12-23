@@ -78,8 +78,8 @@ pub fn load(k: *Keyboard, fd: i64, bytes: i64) -> bool {
     true
 }
 
-// X11's core modifier bits are also used by the Wayland XKB keymap.
-pub fn mods(mask: i64) -> i64 {
+// Map the compositor's XKB modifier mask to the public event flags.
+fn mods(mask: i64) -> i64 {
     var value = mask & 1
     if (mask & 4) != 0 { value = value | e.CTRL }
     if (mask & 8) != 0 { value = value | e.ALT }
@@ -92,7 +92,7 @@ pub fn update(k: *Keyboard, depressed: u32, latched: u32, locked: u32, group: u3
     if k.state != null { k.update(k.state, depressed, latched, locked, 0, 0, group) }
 }
 
-pub fn translate(k: *Keyboard, sym: i64) -> i64 {
+fn translate(k: *Keyboard, sym: i64) -> i64 {
     if sym == 0xff08 { return 8 }
     if sym == 0xff09 || sym == 0xfe20 || sym == 0xff89 { return 9 }
     if sym == 0xff0d || sym == 0xff8d { return 13 }

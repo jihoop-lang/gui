@@ -1,47 +1,56 @@
-import "../x11/mod.jhp" as x11
-import "../src/events.jhp" as e
+import "../mod.jhp" as ui
 import std.arena as mem
-import libjihoop.linux { os_millis }
+import std.bytes { equal, equal_bytes }
 
-fn paste(sender: *x11.Display, receiver: *x11.Display, text: *u8, size: i64) -> bool {
-    if !x11.request_paste(receiver) || x11.request_paste(receiver) { return false }
-    let end = os_millis() + 2000
-    while os_millis() < end {
-        if sender != receiver {
-            match x11.wait(sender, 1) { e.Failed => { return false }, _ => {} }
-        }
-        match x11.wait(receiver, 1) {
-            e.Clipboard(data, n) => {
-                if size != n { return false }
-                var i = 0
-                while i < n {
-                    if data[i] != text[i] { return false }
-                    i += 1
-                }
-                return true
+fn frame(w: *ui.Window, count: i64) -> bool {
+    ui.clear(w, 0x102030 + count) && ui.present(w)
+}
+
+// Each client pastes the same two selections, once from itself and once
+// from the other client. Only acknowledge a paste after checking every byte.
+fn transfer(w: *ui.Window, block: *u8) -> i64 {
+    let limit = ui.CLIPBOARD_LIMIT
+    var count = 0
+    if !equal(ui.backend(w), "wayland") || ui.resize_offscreen(w, 10, 10, 120) { return 2 }
+    if ui.copy_text(w, "early", 5) || !frame(w, count) { return 3 }
+    while true {
+        match ui.wait(w) {
+            ui.Key(key) => {
+                if key == 8 {
+                    if ui.request_paste(w) { return 4 }
+                } else if key == 32 {
+                    if !ui.copy_text(w, "한글", 6) { return 5 }
+                } else if key == 9 {
+                    if ui.copy_text(w, block, limit + 1) || !ui.copy_text(w, block, limit) { return 6 }
+                } else if key == 13 {
+                    if !ui.request_paste(w) || ui.request_paste(w) { return 7 }
+                    continue
+                } else { return 8 }
             }
-            e.Failed => { return false }
-            _ => {}
+            ui.Clipboard(data, n) => {
+                if count == 0 {
+                    if n != 6 || !equal_bytes(data, "한글", 6) { return 9 }
+                } else if count != 1 || n != limit || !equal_bytes(data, block, n) { return 10 }
+                count += 1
+            }
+            ui.Quit => { return if count == 2 { 0 } else { 11 } }
+            ui.Failed => { return 12 }
+            _ => { continue }
         }
+        if !frame(w, count) { return 13 }
     }
-    false
+    14
 }
 
 fn main(argc: i64, argv: **u8) -> i64 {
-    let entries = argv + argc + 1
-    var a = zeroed(x11.Display)
-    var b = zeroed(x11.Display)
-    if !x11.open(&a, entries, "owner", 160, 80) || !x11.open(&b, entries, "peer", 160, 80) { return 1 }
-    // A fresh X server has no selection owner yet.
-    if !paste(&a, &a, null, 0) { return 2 }
-    if !x11.copy_text(&a, "한글", 6) || !paste(&a, &a, "한글", 6) || !paste(&a, &b, "한글", 6) { return 3 }
-    let n = e.CLIPBOARD_LIMIT
-    let block = mem.alloc(b.arena, n)
+    var w = zeroed(ui.Window)
+    if argc != 2 || !ui.open(&w, argv[1], 160, 80, argv + argc + 1) { return 1 }
+    let a = mem.arena()
+    let block = mem.alloc(a, ui.CLIPBOARD_LIMIT + 1)
     var i = 0
-    while i < n { block[i] = (65 + i % 26) as u8; i += 1 }
-    if x11.copy_text(&b, block, n + 1) || !x11.copy_text(&b, block, n) { return 4 }
-    if !paste(&b, &b, block, n) || !paste(&b, &a, block, n) || a.clipboard.owned { return 5 }
-    x11.close(&b)
-    x11.close(&a)
-    0
+    while i < ui.CLIPBOARD_LIMIT { block[i] = (65 + i % 26) as u8; i += 1 }
+    let status = transfer(&w, block)
+    mem.release(a)
+    ui.close(&w)
+    status
 }

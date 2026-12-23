@@ -219,7 +219,10 @@ fn main(argc: i64, argv: **u8) -> i64 {
     app.dark = true
     let opened = if snapshot { ui.offscreen(&app.w, WIDTH, HEIGHT) }
                  else { ui.open(&app.w, "Jihoop GUI", WIDTH, HEIGHT, entries) }
-    if !opened { put(2, "could not initialize the display or Vulkan\n"); return 1 }
+    if !opened {
+        put(2, if snapshot { "could not initialize Vulkan\n" } else { "could not initialize Wayland or Vulkan\n" })
+        return 1
+    }
     var status = 2
     if labels(&app, entries) && ui.minimum(&app.w, 340, 240) { status = run(&app, snapshot, smoke) }
     else { put(2, "could not prepare the example fonts or window\n") }

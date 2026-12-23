@@ -3,10 +3,10 @@
 [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp)
 
 A Linux window and 2D drawing library written in Jihoop. The examples
-open a native Wayland or X11 window, draw with Vulkan, and lay out and
+open a native Wayland window, draw with Vulkan, and lay out and
 rasterize a bundled Korean TrueType font. The framework loads
-`libvulkan.so.1` through `std.ffi`. No SDL, Pango, Cairo, FreeType,
-libwayland or Xlib bindings are used by the framework.
+`libvulkan.so.1` through `std.ffi`. No SDL, Pango, Cairo, FreeType or
+libwayland bindings are used by the framework.
 
 ![The dark theme rendered by the Jihoop Vulkan pipeline](examples/hello.png)
 
@@ -37,9 +37,9 @@ is a smaller starting point. Run it from the checkout with
 
 - jbuild uses `../jihoop/out/jihoop` or the command on PATH. Set
   `JIHOOP` to an absolute path to choose a compiler.
-- Automatic selection tries Wayland first. Set `JIHOOP_GUI_BACKEND=wayland`
-  or `JIHOOP_GUI_BACKEND=x11` to select one. `JIHOOP_GUI_SHM=1` forces
-  the Wayland shared-memory path.
+- Opening a window requires a Wayland compositor. `WAYLAND_DISPLAY` defaults to
+  `wayland-0`. Relative socket paths resolve under `XDG_RUNTIME_DIR`.
+  Set `JIHOOP_GUI_SHM=1` to force shared-memory presentation.
 - `out/hello --snapshot` uses the same Vulkan pipeline without a display
   and writes `out/dark.bmp` and `out/light.bmp` in the current directory.
   With the installed command, run `mkdir -p out` before `gui --snapshot`.
@@ -95,19 +95,17 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
 - Call `ui.enable_keyboard(&w)` after opening a window to receive
   `Stroke(code, mods)` for presses and repeats. This replaces the
   default `Key` and `Scan` events. Wayland supplies the XKB keymap and
-  repeat rate. X11 supplies the server's keysyms. Printable codes are
-  Unicode scalars. Backspace, Tab, Return and Escape use 8, 9, 13 and 27.
+  repeat rate. Printable codes are Unicode scalars. Backspace, Tab, Return
+  and Escape use 8, 9, 13 and 27.
   Navigation keys, `HANGUL` and `F1` through `F12` use codes above Unicode.
   Test the `SHIFT`, `CTRL`, `ALT` and `SUPER` bits of `mods`.
-- For desktop text input, call `ui.enable_text_input(&w, entries, ui.PlainText)`
-  after enabling the keyboard. Pass the same environment as `ui.open`.
-  Terminals use `ui.TerminalText`. Call the same function again to change
-  the purpose when focus moves between text and a terminal in one window.
+- After enabling the keyboard, call `ui.enable_text_input(&w, ui.PlainText)`
+  to use the compositor's `text-input-v3` input method. Terminals use
+  `ui.TerminalText`. Call the same function again to change the purpose
+  when focus moves between text and a terminal in one window. When
+  upgrading, remove the `entries` argument from this call.
   Report the insertion point with
   `ui.text_cursor(&w, ui.rect(x, y, width, height))` in logical pixels.
-  Wayland uses `text-input-v3`. X11 checks `XMODIFIERS`, then GTK and Qt
-  input module settings and the X server's input method owners. It loads
-  `libFcitx5GClient.so.2` for Fcitx 5 or `libibus-1.0.so.5` for IBus.
   Language shortcuts belong to the desktop. Keep handling `Stroke` for
   unconsumed keys, including when enabling text input returns false.
 - Insert UTF-8 from `Commit(data, bytes)` exactly once. Draw
@@ -123,8 +121,7 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
   Wayland needs a serial from an input event. `ui.request_paste(&w)`
   starts one request. Consume `Clipboard(data, bytes)` before requesting
   another paste. Empty or unavailable data can have zero bytes.
-  Check both boolean results. The limit is `ui.CLIPBOARD_LIMIT`
-  (262,016 bytes), subject to the X server's request limit.
+  Check both boolean results. The limit is `ui.CLIPBOARD_LIMIT` (256 KiB).
 - `ui.poll_with_fds(&w, milliseconds, &watches[0], n)` waits for a window
   event or up to 32 caller-owned `libjihoop.linux.PollFd` entries made
   with `poll_fd`. `Wake(index, mask)` reports the first ready index and
@@ -158,12 +155,9 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
   stride rounded up to 256 bytes, preserving the visible width even in
   narrow windows. Two slots alternate after compositor release.
   Import or allocation failure falls back to mapped readback and `wl_shm`.
-- [X11](x11/mod.jhp) supports local Unix displays with 24-bit TrueColor
-  in 32-bit little-endian pixels. It reads the display cookie from
-  Xauthority, uses MIT-SHM 1.2 when offered, and otherwise uploads rows
-  to a pixmap with PutImage. Both display paths own presentation directly.
-  There is no Vulkan WSI swapchain. GPU completion is currently synchronous
-  and the maximum target is 8192×8192 device pixels, subject to device limits.
+  The client submits buffers directly without a Vulkan WSI swapchain.
+  GPU completion is synchronous. The maximum target is 8192×8192 device
+  pixels, subject to device limits.
 
 The unmodified Nanum Gothic Regular and Bold files are from
 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/nanumgothic),
@@ -178,19 +172,18 @@ Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the gr
 | Command | What it checks |
 | --- | --- |
 | `jbuild test` | Input packets, focus, parsing both fonts, shader reproducibility, package import and native cross-builds. No display or GPU needed. |
-| `jbuild test input/strokes input/wake wayland/keyboard wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
-| `jbuild test unit/text wayland/text input/purpose` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
+| `jbuild test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
+| `jbuild test unit/text wayland/text` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
 | `jbuild test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |
 | `jbuild test headless/shm` | Run the window on a private jway output. Compare actual frames with both snapshots and replay pointer, keyboard, move and resize operations. Requires Vulkan, Jihoop Script and the sibling jway repository. |
 | `jbuild test headless/dma` | Repeat the interaction through the optional EGL build of jway and require DMA-BUF presentation after every resize. |
 | `jbuild test dmabuf/stride` | Compare every exported pixel across resizes using the EGL importer in the sibling jway checkout. Requires the workspace Jihoop Script, EGL, GLES 2 and a GPU with linear DMA-BUF support. |
-| `jbuild test selection/utf8` | Two X11 clients and the clipboard size limit on a private Xwayland server running on jway. |
+| `jbuild test selection/utf8` | Exchange Korean text and a 256 KiB selection between two Wayland windows on jway. Requires Vulkan and Jihoop Script. |
 | `jbuild test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
 | `jbuild test snapshots` | Reproduce both themes at both optimization levels. |
-| `jbuild test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory or `display/x11` for X11. |
+| `jbuild test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory. |
 | `jbuild test shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |
 | `jbuild test abi` | Vulkan sizes, alignments and field offsets against the installed C headers. Requires `cc` and Vulkan headers for this test only. |
-| `jbuild test x11` | Run the same input and pixel checks on Xwayland with MIT-SHM enabled and disabled. The Script fixture checks the child socket's PID and uses a temporary Xauthority file. |
 
 Set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` with the layer
 installed to check API usage during `jbuild test smoke`. Set `VK_DRIVER_FILES`

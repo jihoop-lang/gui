@@ -1,6 +1,5 @@
 import "../vulkan/mod.jhp" as gpu
 import "../wayland/mod.jhp" as wl
-import "../x11/mod.jhp" as x11
 import "../font/mod.jhp" as font
 import "events.jhp" as events
 import "coords.jhp" { Rect, scaled, bounded }
@@ -11,13 +10,9 @@ import std.env
 import std.arena as mem
 import std.bytes { equal }
 
-const HEADLESS = 0
-const WAYLAND = 1
-const X11 = 2
-
 pub struct Window {
     width: i64, height: i64, scale: i64, pixels_w: i64, pixels_h: i64
-    arena: *mem.Arena, backend: i64, wayland: wl.Display, x: x11.Display
+    arena: *mem.Arena, wayland: wl.Display
     renderer: gpu.Renderer, outputs: [2]gpu.Output, readback: gpu.Output
     sheet: *font.Atlas, frame: gpu.Frame, capacity: i64, reserved: i64
     glyphs: *mem.Arena, generation: i64, rebuilt: bool, refresh: bool
@@ -28,7 +23,6 @@ pub struct Window {
 pub fn close(w: *Window) {
     if w == null || w.arena == null { return }
     wl.close(&w.wayland)
-    x11.close(&w.x)
     if w.renderer.device != null {
         gpu.release(&w.renderer, &w.outputs[0])
         gpu.release(&w.renderer, &w.outputs[1])
@@ -58,24 +52,16 @@ fn size(w: *Window, width: i64, height: i64, scale: i64) -> bool {
 }
 
 fn dimensions(w: *Window) -> bool {
-    if w.backend == WAYLAND { return size(w, w.wayland.width, w.wayland.height, w.wayland.scale) }
-    if w.backend == X11 { return size(w, w.x.width, w.x.height, 120) }
-    true
+    size(w, w.wayland.width, w.wayland.height, w.wayland.scale)
 }
 
 fn start(w: *Window, title: *u8, entries: **u8) -> bool {
     if title != null {
-        let name = env.get(entries, "JIHOOP_GUI_BACKEND")
-        let automatic = name == null || name[0] == 0
-        if (automatic || equal(name, "wayland")) && wl.open(&w.wayland, entries, title, w.width, w.height) {
-            w.backend = WAYLAND
-            let shm = env.get(entries, "JIHOOP_GUI_SHM")
-            w.dma = w.wayland.linear && (shm == null || !equal(shm, "1"))
-        } else if (automatic || equal(name, "x11")) && x11.open(&w.x, entries, title, w.width, w.height) {
-            w.backend = X11
-        } else { return false }
+        if !wl.open(&w.wayland, entries, title, w.width, w.height) || !dimensions(w) { return false }
+        let shm = env.get(entries, "JIHOOP_GUI_SHM")
+        w.dma = w.wayland.linear && (shm == null || !equal(shm, "1"))
     }
-    if !dimensions(w) || !gpu.open(&w.renderer, 2048, w.dma) { return false }
+    if !gpu.open(&w.renderer, 2048, w.dma) { return false }
     w.dma = w.dma && w.renderer.dma
     w.glyphs = mem.arena()
     w.sheet = font.atlas(w.glyphs, w.renderer.side)
@@ -100,55 +86,42 @@ pub fn offscreen(w: *Window, width: i64, height: i64) -> bool {
 }
 
 pub fn resize_offscreen(w: *Window, width: i64, height: i64, scale: i64) -> bool {
-    w.arena != null && w.backend == HEADLESS && !w.drawing && size(w, width, height, scale)
+    w.arena != null && !w.wayland.configured && !w.drawing && size(w, width, height, scale)
 }
 
 pub fn minimum(w: *Window, width: i64, height: i64) -> bool {
     if w.arena == null || width <= 0 || height <= 0 || width > 8192 || height > 8192 { return false }
-    if w.backend == WAYLAND { return wl.minimum(&w.wayland, width, height) }
-    if w.backend == X11 { return x11.minimum(&w.x, width, height) }
-    true
+    !w.wayland.configured || wl.minimum(&w.wayland, width, height)
 }
 
 pub fn device(w: *Window) -> *u8 { gpu.name(&w.renderer) }
 pub fn backend(w: *Window) -> *u8 {
-    if w.backend == WAYLAND { return "wayland" }
-    if w.backend == X11 { return "x11" }
-    "offscreen"
+    if w.wayland.configured { "wayland" } else { "offscreen" }
 }
 
 // Opt in to layout-aware Unicode and control keys. Without this call
 // existing applications receive physical Key and Scan events as before.
 pub fn enable_keyboard(w: *Window) -> bool {
-    if w.backend == WAYLAND { return wl.enable_keyboard(&w.wayland) }
-    w.backend == X11 && x11.enable_keyboard(&w.x)
+    w.wayland.configured && wl.enable_keyboard(&w.wayland)
 }
 
-pub fn enable_text_input(w: *Window, entries: **u8, purpose: events.TextPurpose) -> bool {
-    if w.backend == WAYLAND { return wl.enable_text_input(&w.wayland, purpose) }
-    w.backend == X11 && x11.enable_text_input(&w.x, entries, purpose)
+pub fn enable_text_input(w: *Window, purpose: events.TextPurpose) -> bool {
+    w.wayland.configured && wl.enable_text_input(&w.wayland, purpose)
 }
 
 pub fn text_cursor(w: *Window, cursor: Rect) -> bool {
     if !bounded(cursor) || cursor.width == 0 || cursor.height == 0 { return false }
-    if w.backend == WAYLAND { return wl.text_cursor(&w.wayland, cursor) }
-    w.backend == X11 && x11.text_cursor(&w.x, cursor)
+    w.wayland.configured && wl.text_cursor(&w.wayland, cursor)
 }
 
-pub fn modifiers(w: *Window) -> i64 {
-    if w.backend == WAYLAND { return w.wayland.keys.modifiers }
-    w.x.keys.modifiers
-}
+pub fn modifiers(w: *Window) -> i64 { w.wayland.keys.modifiers }
 
 pub fn copy_text(w: *Window, data: *u8, bytes: i64) -> bool {
-    if data == null || bytes < 0 || bytes > events.CLIPBOARD_LIMIT { return false }
-    if w.backend == WAYLAND { return wl.copy_text(&w.wayland, data, bytes) }
-    w.backend == X11 && x11.copy_text(&w.x, data, bytes)
+    w.wayland.configured && wl.copy_text(&w.wayland, data, bytes)
 }
 
 pub fn request_paste(w: *Window) -> bool {
-    if w.backend == WAYLAND { return wl.request_paste(&w.wayland) }
-    w.backend == X11 && x11.request_paste(&w.x)
+    w.wayland.configured && wl.request_paste(&w.wayland)
 }
 
 // Drain queued display events before waiting. Wake reports the index and
@@ -156,35 +129,31 @@ pub fn request_paste(w: *Window) -> bool {
 pub fn poll_with_fds(w: *Window, timeout_ms: i64, watches: *PollFd, n: i64) -> events.Event {
     if w.arena == null || w.drawing || n < 0 || n > 32 || (n > 0 && watches == null) { return events.Failed }
     if w.refresh { w.refresh = false; return events.Redraw }
-    if w.backend == HEADLESS && n == 0 { return events.Timeout }
+    let display = &w.wayland
+    if !display.configured && n == 0 { return events.Timeout }
     let until = deadline(timeout_ms)
-    let display = if w.backend == WAYLAND { w.wayland.link.fd }
-                  else if w.backend == X11 { w.x.link.fd } else { -1 }
-    // A display connection, 32 application descriptors and either the
-    // Wayland clipboard pipes or the X11 input method's GLib descriptors.
-    var fds = zeroed([49]PollFd)
-    fds[0] = poll_fd(display, POLLIN)
+    // One display, 32 caller descriptors, one clipboard reader and four writers.
+    var fds = zeroed([38]PollFd)
+    fds[0] = poll_fd(if display.configured { display.link.fd } else { -1 }, POLLIN)
     var i = 0
     while i < n { fds[i + 1] = watches[i]; i += 1 }
     while true {
-        let next = if w.backend == WAYLAND { wl.wait(&w.wayland, 0) }
-                   else if w.backend == X11 { x11.wait(&w.x, 0) } else { events.Timeout }
-        if !dimensions(w) { return events.Failed }
-        match next { events.Timeout => {}, _ => { return next } }
         var count = n + 1
-        if w.backend == WAYLAND {
-            count += wl.transfers(&w.wayland, &fds[n + 1])
-            if w.wayland.events.count > 0 { continue }
+        if display.configured {
+            let next = wl.wait(display, 0)
+            if !dimensions(w) { return events.Failed }
+            match next { events.Timeout => {}, _ => { return next } }
+            count += wl.transfers(display, &fds[n + 1])
+            if display.events.count > 0 { continue }
         }
         let now = os_millis()
-        let k = &w.wayland.keys
+        let k = &display.keys
         var wait_ms = if until < 0 { -1 } else if now >= until { 0 } else { until - now }
         if k.due > 0 {
             if k.due <= now { return keys.tick(k, now) }
             if wait_ms < 0 || wait_ms > k.due - now { wait_ms = k.due - now }
         }
-        let ready = if w.backend == X11 { x11.poll_fds(&w.x, &fds[0], count, 49, wait_ms) }
-                    else { os_poll_fds(&fds[0], count, wait_ms) }
+        let ready = os_poll_fds(&fds[0], count, wait_ms)
         if ready == -4 { continue }
         if ready < 0 { return events.Failed }
         i = 0
@@ -205,7 +174,7 @@ pub fn wait(w: *Window) -> events.Event { poll(w, -1) }
 // On a compositor without server decorations the application may designate
 // a drag area and call this in response to a pointer press.
 pub fn begin_move(w: *Window) -> bool {
-    w.backend == WAYLAND && wl.move(&w.wayland)
+    w.wayland.configured && wl.move(&w.wayland)
 }
 
 fn upload(w: *Window, out: *gpu.Output) -> bool {
@@ -247,12 +216,7 @@ pub fn read_pixels(w: *Window) -> *u8 {
 
 pub fn present(w: *Window) -> bool {
     if !w.drawing || w.depth != 0 { return false }
-    var ok = false
-    if w.backend == WAYLAND { ok = show_wayland(w) }
-    else {
-        let data = read_pixels(w)
-        ok = data != null && (w.backend != X11 || x11.present(&w.x, data, w.pixels_w, w.pixels_h))
-    }
+    let ok = if w.wayland.configured { show_wayland(w) } else { read_pixels(w) != null }
     w.drawing = false
     w.ready = ok
     // Retry a frame that exhausted the accumulated cache once. A single

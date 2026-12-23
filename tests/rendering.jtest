@@ -61,17 +61,11 @@ group headless "Wayland windows and Vulkan frames on jway" optional {
 group display "Live desktop connections with Vulkan" optional {
     before { needs build }
     test wayland "Resize and redraw through the Wayland compositor" {
-        env "JIHOOP_GUI_BACKEND" "wayland"
         exec "./testing/vulkan" "${tmp}/wayland.log" "${bin}" "--smoke" timeout 35
     }
     test shm "Force Wayland shared-memory presentation" {
-        env "JIHOOP_GUI_BACKEND" "wayland"
         env "JIHOOP_GUI_SHM" "1"
         exec "./testing/vulkan" "${tmp}/shm.log" "${bin}" "--smoke" timeout 35
-    }
-    test x11 "Present and resize over the current X11 connection" {
-        env "JIHOOP_GUI_BACKEND" "x11"
-        exec "./testing/vulkan" "${tmp}/x11.log" "${bin}" "--smoke" timeout 35
     }
 }
 
@@ -94,26 +88,12 @@ group abi "C compiler and installed Vulkan headers" optional {
     }
 }
 
-group selection "X11 clipboard on a private Xwayland server" optional {
+group selection "Wayland clipboard on a private jway display" optional {
     matrix "-O0" "-O3"
     test utf8 "Transfer text between two clients, including no owner and the largest supported selection" {
         use private
         needs compositor
         exec "${jihoop}" "build" "${variant}" "tests/selection.jhp" "-o" "${tmp}/selection"
         exec "${script}" "run" "--offline" "testing/selection.jhps" "--" "${tmp}/selection" timeout 15
-    }
-}
-
-group x11 "Private Xwayland windows on a jway output" optional {
-    before {
-        use private
-        needs compositor
-        exec "./testing/vulkan" "${tmp}/snapshot.log" "${bin}" "--snapshot" timeout 35
-    }
-    test shared "Replay keyboard, mouse and resize input with MIT-SHM" {
-        exec "./testing/vulkan" "${tmp}/shared.log" "${script}" "run" "--offline" "testing/x11.jhps" "--" "${bin}" "shared" timeout 40
-    }
-    test fallback "Compare the same frames with MIT-SHM disabled" {
-        exec "./testing/vulkan" "${tmp}/fallback.log" "${script}" "run" "--offline" "testing/x11.jhps" "--" "${bin}" "fallback" timeout 40
     }
 }

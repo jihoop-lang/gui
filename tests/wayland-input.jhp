@@ -11,12 +11,12 @@ fn setup(w: *ui.Window) -> i64 {
     var pair = zeroed([2]i32)
     if socket.pair(&pair) != 0 { return -1 }
     w.arena = mem.arena()
-    w.backend = 1
     let s = &w.wayland
     s.arena = mem.arena()
     s.out = mem.alloc(s.arena, 4096)
     if !stream.attach(s.arena, &s.link, pair[0] as i64, 4096) { return -1 }
     s.link.rights = true
+    s.configured = true
     s.last = 20
     s.keyboard = 5
     s.clip.manager = 6
@@ -46,18 +46,54 @@ fn read_exact(fd: i64, data: *u8, n: i64) -> bool {
     true
 }
 
+fn keymap(w: *ui.Window, fd: i64) -> bool {
+    let layout = mem.buffer(w.arena)
+    mem.append_string(layout, "xkb_keymap { xkb_keycodes { minimum=8; maximum=255;")
+    mem.append_string(layout, "<AC01>=38; <AC02>=39; <UP>=111; <FK12>=96; <HNGL>=130; };")
+    mem.append_string(layout, "xkb_types { type \"TWO_LEVEL\" { modifiers=Shift; map[Shift]=Level2; }; };")
+    mem.append_string(layout, "xkb_compatibility {}; xkb_symbols {")
+    mem.append_string(layout, "key <AC01> { type=\"TWO_LEVEL\", [ z, Z ] }; key <AC02> { [ Ud55c ] };")
+    mem.append_string(layout, "key <UP> { [ Up ] }; key <FK12> { [ F12 ] }; key <HNGL> { [ Hangul ] }; }; };")
+    mem.push(layout, 0)
+    let file = os_memfd("test-keymap")
+    let bytes = layout.len
+    if file < 0 { return false }
+    var map: [4]u32 = [5, 0x00100000, 1, bytes as u32]
+    let sent = os_write(file, layout.data, bytes) == bytes && send(fd, &map, file)
+    os_close(file)
+    sent && idle(w) && ui.enable_keyboard(w)
+}
+
+fn stroke(w: *ui.Window, fd: i64, key: u32, mask: u32, code: i64, flags: i64) -> bool {
+    var mods: [7]u32 = [5, 0x001c0004, 3, mask, 0, 0, 0]
+    var press: [6]u32 = [5, 0x00180003, 4, 9, key, 1]
+    if !send(fd, &mods, -1) || !send(fd, &press, -1) { return false }
+    match ui.poll(w, 100) {
+        ui.Stroke(cp, m) => cp == code && m == flags && ui.modifiers(w) == m
+        _ => false
+    }
+}
+
+pub fn strokes() -> i64 {
+    var w = zeroed(ui.Window)
+    let fd = setup(&w)
+    if fd < 0 || !keymap(&w, fd) { return 1 }
+    // Without a text-input manager the keyboard still uses the compositor's layout.
+    if ui.enable_text_input(&w, ui.PlainText) || ui.text_cursor(&w, ui.rect(2, 2, 8, 16)) { return 2 }
+    if !stroke(&w, fd, 30, 5, 'Z', ui.SHIFT | ui.CTRL) { return 3 }
+    if !stroke(&w, fd, 103, 8, ui.UP, ui.ALT) { return 4 }
+    if !stroke(&w, fd, 31, 0, 0xd55c, 0) { return 5 }
+    if !stroke(&w, fd, 88, 64, ui.F12, ui.SUPER) { return 6 }
+    if !stroke(&w, fd, 122, 0, ui.HANGUL, 0) { return 7 }
+    ui.close(&w)
+    os_close(fd)
+    0
+}
+
 pub fn keyboard() -> i64 {
     var w = zeroed(ui.Window)
     let fd = setup(&w)
-    if fd < 0 { return 1 }
-    let layout = "xkb_keymap { xkb_keycodes \"test\" { minimum=8; maximum=255; <AC01>=38; }; xkb_types \"test\" { type \"TWO_LEVEL\" { modifiers=Shift; map[Shift]=Level2; }; }; xkb_compatibility \"test\" {}; xkb_symbols \"test\" { key <AC01> { type=\"TWO_LEVEL\", [ z, Z ] }; }; };"
-    let file = os_memfd("test-keymap")
-    let bytes = length(layout) + 1
-    if file < 0 || os_write(file, layout, bytes) != bytes { return 2 }
-    var map: [4]u32 = [5, 0x00100000, 1, bytes as u32]
-    if !send(fd, &map, file) || !idle(&w) { return 3 }
-    os_close(file)
-    if !ui.enable_keyboard(&w) { return 4 }
+    if fd < 0 || !keymap(&w, fd) { return 1 }
     var mods: [7]u32 = [5, 0x001c0004, 3, 1, 0, 0, 0]
     var rate: [4]u32 = [5, 0x00100005, 20, 500]
     var key: [6]u32 = [5, 0x00180003, 4, 9, 30, 1]
@@ -128,6 +164,21 @@ pub fn clipboard() -> i64 {
         ui.Clipboard(data, n) => { if n != 7 || !equal_bytes(data, text, n) { return 15 } }
         _ => { return 16 }
     }
+    // An oversized offer must never deliver a truncated selection.
+    if !ui.request_paste(&w) || os_wait_fd(fd, POLLIN, 100) <= 0 ||
+       socket.receive(fd, bytes, 512, &write_fd) != 24 || write_fd < 0 { return 18 }
+    var chunk = zeroed([4096]u8)
+    i = 0
+    while i < ui.CLIPBOARD_LIMIT {
+        if os_write(write_fd, &chunk[0], 4096) != 4096 || !idle(&w) { return 19 }
+        i += 4096
+    }
+    if os_write(write_fd, "!", 1) != 1 { return 20 }
+    os_close(write_fd)
+    match ui.poll(&w, 100) {
+        ui.Clipboard(_, n) => { if n != 0 { return 21 } }
+        _ => { return 22 }
+    }
     selected[2] = 0
     if !send(fd, &selected, -1) || !idle(&w) || ui.request_paste(&w) { return 17 }
     ui.close(&w)
@@ -139,11 +190,11 @@ pub fn text_input() -> i64 {
     var w = zeroed(ui.Window)
     let fd = setup(&w)
     let s = &w.wayland
-    if fd < 0 || ui.enable_text_input(&w, null, ui.TerminalText) { return 1 }
+    if fd < 0 || ui.enable_text_input(&w, ui.TerminalText) { return 1 }
     s.text.manager = 8
     s.seat = 3
     s.surface = 10
-    if !ui.enable_text_input(&w, null, ui.TerminalText) ||
+    if !ui.enable_text_input(&w, ui.TerminalText) ||
        !ui.text_cursor(&w, ui.rect(27, 54, 10, 23)) { return 2 }
     var data = zeroed([24]u32)
     let bytes = (&data) as *u8
@@ -177,8 +228,10 @@ pub fn text_input() -> i64 {
     }
     if !read_exact(fd, bytes, 32) || data[2] != 47 || data[7] != 0x00080007 { return 15 }
     // Switching back to an editor updates the same input surface.
-    if !ui.enable_text_input(&w, null, ui.PlainText) || !read_exact(fd, bytes, 56) ||
+    if !ui.enable_text_input(&w, ui.PlainText) || !read_exact(fd, bytes, 56) ||
        data[0] != 21 || data[3] != 0x00100005 || data[5] != 0 || data[8] != 47 { return 17 }
+    if !ui.enable_text_input(&w, ui.TerminalText) || !read_exact(fd, bytes, 56) ||
+       data[0] != 21 || data[3] != 0x00100005 || data[5] != 13 || data[8] != 47 { return 18 }
     // Discard a partially received edit on leave and ignore unfocused commits.
     enter[1] = 0x000c0001
     if !send(fd, &commit, -1) || !send(fd, &enter, -1) || !send(fd, &done, -1) ||
@@ -193,7 +246,6 @@ pub fn stride() -> i64 {
     let fd = setup(&w)
     if fd < 0 { return 1 }
     let s = &w.wayland
-    s.configured = true
     s.dmabuf = 12
     s.linear = true
     let export = os_memfd("gui-pitch")

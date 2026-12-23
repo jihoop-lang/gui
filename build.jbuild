@@ -30,23 +30,21 @@ group unit "Layout, controls and window state" {
     case text "Keep independent UTF-8 commits and preedits and reject invalid cursor boundaries" "text_events"
 }
 
-group input "Display protocol packets over local sockets" {
+group input "Wayland events and external descriptors over local sockets" {
     matrix "-O0" "-O3"
     each { native "tests/events.jhp" "${source}" "${variant}" expect }
     case wayland "Decode Wayland key, redraw, resize and close packets" "wayland"
-    case x11 "Decode X11 key, redraw, resize and close packets" "xevents"
     case wake "Wake on an external descriptor without consuming bytes or losing display events" "wake"
-    case strokes "Use server keysyms, modifiers and navigation keys for X11 text input" "strokes"
-    case purpose "Change an existing X11 input context between an editor and a terminal" "purpose"
 }
 
 group wayland "Wayland input and buffer transfers" {
     matrix "-O0" "-O3"
     each { native "tests/wayland-input.jhp" "${source}" "${variant}" expect }
     case keyboard "Use a compositor keymap and repeat only while a key is held" "keyboard"
+    case strokes "Translate Hangul, navigation keys and modifiers without an input method" "strokes"
     case text "Apply a Wayland IM batch at done and send the terminal caret without surrounding text" "text_input"
     case stride "Advertise the padded DMA-BUF stride while keeping the visible terminal dimensions" "stride"
-    case clipboard "Transfer UTF-8 both ways, handling split writes and abandoned clipboard reads" "clipboard"
+    case clipboard "Transfer UTF-8 both ways and handle split writes, abandoned reads and oversized offers" "clipboard"
 }
 
 group fonts "Bundled TrueType faces" {
@@ -64,10 +62,12 @@ group fonts "Bundled TrueType faces" {
 
 group compile "Build the examples and render tests without a display" {
     matrix "-O0" "-O3"
-    test invalid "Report an invalid display backend before creating the hello window" {
+    test invalid "Report a missing Wayland socket before creating the hello window" {
         exec "${jihoop}" "build" "${variant}" "examples/hello.jhp" "-o" "${tmp}/hello"
-        env "JIHOOP_GUI_BACKEND" "invalid"
-        exec "${tmp}/hello" status 1 diagnostic "could not initialize"
+        env "WAYLAND_DISPLAY" "${tmp}/missing"
+        unset "WAYLAND_SOCKET"
+        unset "DISPLAY"
+        exec "${tmp}/hello" status 1 diagnostic "could not initialize Wayland or Vulkan"
     }
     test counter "Compile the counter example" {
         exec "${jihoop}" "build" "${variant}" "examples/counter.jhp" "-o" "${tmp}/counter"

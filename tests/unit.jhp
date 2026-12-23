@@ -57,7 +57,7 @@ pub fn closed() -> i64 {
     var w = zeroed(ui.Window)
     if ui.offscreen(&w, -1, 20) || ui.open(&w, null, 10, 20, null) { return 17 }
     if ui.present(&w) || ui.clear(&w, 0) || ui.read_pixels(&w) != null || ui.clip(&w, first) { return 18 }
-    if ui.enable_text_input(&w, null, ui.PlainText) || ui.text_cursor(&w, first) { return 20 }
+    if ui.enable_text_input(&w, ui.PlainText) || ui.text_cursor(&w, first) { return 20 }
     ui.close(&w)
     var label = zeroed(ui.Label)
     if ui.prepare(&w, &label, null, 12, "unopened") { return 19 }

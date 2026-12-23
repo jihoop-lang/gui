@@ -21,7 +21,7 @@ jobs:
         with:
           path: gui
           persist-credentials: false
-      # The Wayland and X11 clients use std.socket_stream.
+      # The Wayland client uses std.socket_stream.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: jihoop-lang/jihoop

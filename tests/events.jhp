@@ -1,43 +1,10 @@
 import "../src/events.jhp" as e
 import std.socket_stream as stream
 import "../wayland/mod.jhp" as wl
-import "../x11/mod.jhp" as x11
 import libjihoop.socket
-import libjihoop.linux { os_read, os_close }
+import libjihoop.linux { os_read, os_close, os_write, PollFd, poll_fd, POLLIN, POLLHUP }
 import std.arena as mem
 import "../mod.jhp" as ui
-import "../src/keyboard.jhp" as keys
-import libjihoop.linux { os_write, poll_fd, POLLIN, POLLHUP }
-
-fn connected(ctx: *u8) -> i32 { 1 }
-fn capability(ctx: *u8, flags: u64) { *(ctx as *u64) = flags }
-fn content(ctx: *u8, purpose: u32, hint: u32) { *(ctx as *u64) = purpose as u64 }
-
-// Exercise the actual C callback signatures without a desktop daemon.
-pub fn purpose() -> i64 {
-    var s = zeroed(x11.Display)
-    let a = mem.arena()
-    s.arena = a
-    s.keys.active = true
-    s.client = mem.alloc_one(a)
-    let c = s.client
-    c.scratch = mem.buffer(a)
-    var value = 0u64
-    c.ctx = (&value) as *u8
-    c.valid = c_callback(connected)
-    c.capability = c_callback(capability)
-    c.content_type = c_callback(content)
-    if !x11.enable_text_input(&s, null, ui.TerminalText) || s.client != c || (value & (1u64 << 32)) == 0 { return 1 }
-    let plain = value - (1u64 << 32)
-    if !x11.enable_text_input(&s, null, ui.PlainText) || value != plain || plain == 0 { return 2 }
-    c.bus = c.ctx
-    if !x11.enable_text_input(&s, null, ui.TerminalText) || value != 10 { return 3 }
-    if !x11.enable_text_input(&s, null, ui.PlainText) || value != 0 { return 4 }
-    c.ctx = null
-    if !x11.enable_text_input(&s, null, ui.TerminalText) || !c.terminal { return 5 }
-    mem.release(a)
-    0
-}
 
 fn sent(comptime T: type, fd: i64, packet: *T) -> bool {
     socket.send_all(fd, packet as *u8, size_of(T), -1) == size_of(T)
@@ -119,143 +86,45 @@ pub fn wayland() -> i64 {
     0
 }
 
-pub fn xevents() -> i64 {
-    var fds = zeroed([2]i32)
-    if socket.pair(&fds) != 0 { return 21 }
-    let fd = fds[1] as i64
-    var s = zeroed(x11.Display)
-    s.arena = mem.arena()
-    if !stream.attach(s.arena, &s.link, fds[0] as i64, 64) { return 22 }
-    s.window = 20
-    s.protocols = 47
-    s.delete = 48
-    var data = zeroed([32]u8)
-    let bytes = &data[0]
-    let words = bytes as *u32
-    let halves = bytes as *u16
-    data[0] = 22
-    words[2] = 20
-    halves[8] = 35
-    halves[9] = 37
-    halves[10] = 848
-    halves[11] = 409
-    if !sent(fd, &data) || !redraw(x11.wait(&s, 2)) || s.width != 848 || s.height != 409 { return 23 }
-    halves[8] = 100
-    halves[9] = 0
-    if !sent(fd, &data) || !timeout(x11.wait(&s, 0)) || s.width != 848 || s.height != 409 { return 24 }
-    data[0] = 2
-    data[1] = 23
-    halves[14] = 1
-    if !sent(fd, &data) || !key(x11.wait(&s, 2), e.BACK_TAB) { return 25 }
-    data[0] = 4
-    data[1] = 1
-    halves[12] = 8
-    halves[13] = 65535
-    if !sent(fd, &data) { return 26 }
-    match x11.wait(&s, 2) {
-        e.Click(x, y) => { if x != 8 || y != -1 { return 27 } }
-        _ => { return 28 }
-    }
-    data[1] = 3
-    halves[14] = 4
-    if !sent(fd, &data) { return 31 }
-    match x11.wait(&s, 2) {
-        e.MouseButton(button, down, x, y) => {
-            if button != 3 || !down || x != 8 || y != -1 || s.keys.modifiers != ui.CTRL { return 32 }
-        }
-        _ => { return 33 }
-    }
-    data[0] = 161
-    data[1] = 32
-    words[1] = 20
-    words[2] = 47
-    words[3] = 48
-    if !sent(fd, &data) || !quit(x11.wait(&s, 2)) { return 29 }
-    os_close(fd)
-    if !failed(x11.wait(&s, 2)) { return 30 }
-    x11.close(&s)
-    0
-}
-
 pub fn wake() -> i64 {
     var w = zeroed(ui.Window)
     var fds = zeroed([2]i32)
     var extra = zeroed([2]i32)
     if socket.pair(&fds) != 0 || socket.pair(&extra) != 0 { return 1 }
     w.arena = mem.arena()
-    w.backend = 2
-    w.x.arena = mem.arena()
-    w.x.width = 300
-    w.x.height = 150
-    if !stream.attach(w.x.arena, &w.x.link, fds[0] as i64, 64) { return 2 }
-    var packet = zeroed([32]u8)
-    packet[0] = 12
+    let s = &w.wayland
+    s.arena = mem.arena()
+    s.configured = true
+    s.width = 300
+    s.height = 150
+    s.scale = 120
+    s.scale_object = 10
+    if !stream.attach(s.arena, &s.link, fds[0] as i64, 64) { return 2 }
+    // Split a preferred_scale event around a wake on a caller-owned socket.
+    var packet: [3]u32 = [10, 0x000c0000, 180]
+    let bytes = (&packet) as *u8
     let fd = extra[0] as i64
-    var watches = [poll_fd(extra[1] as i64, POLLIN), poll_fd(fd, POLLIN)]
+    var watches = zeroed([32]PollFd)
+    var index = 0
+    while index < 31 { watches[index] = poll_fd(-1, 0); index += 1 }
+    watches[31] = poll_fd(fd, POLLIN)
     if !failed(ui.poll_with_fds(&w, 0, null, 1)) || !failed(ui.poll_with_fds(&w, 0, &watches[0], 33)) { return 11 }
-    if os_write(fds[1] as i64, &packet[0], 21) != 21 || !timeout(ui.poll_with_fds(&w, 2, &watches[0], 2)) { return 3 }
+    if os_write(fds[1] as i64, bytes, 9) != 9 || !timeout(ui.poll_with_fds(&w, 2, &watches[0], 32)) { return 3 }
     if os_write(extra[1] as i64, "x", 1) != 1 { return 4 }
-    match ui.poll_with_fds(&w, 100, &watches[0], 2) {
-        ui.Wake(i, mask) => { if i != 1 || mask != POLLIN { return 5 } }
+    match ui.poll_with_fds(&w, 100, &watches[0], 32) {
+        ui.Wake(i, mask) => { if i != 31 || mask != POLLIN { return 5 } }
         _ => { return 6 }
     }
-    if os_write(fds[1] as i64, &packet[21], 11) != 11 || !redraw(ui.poll_with_fds(&w, 0, &watches[0], 2)) { return 7 }
-    if os_read(fd, &packet[0], 1) != 1 || packet[0] != 'x' { return 8 }
+    if os_write(fds[1] as i64, bytes + 9, 3) != 3 || !redraw(ui.poll_with_fds(&w, 0, &watches[0], 32)) { return 7 }
+    if w.scale != 180 || w.pixels_w != 450 || w.pixels_h != 225 { return 12 }
+    if os_read(fd, bytes, 1) != 1 || bytes[0] != 'x' { return 8 }
     os_close(extra[1] as i64)
-    match ui.poll_with_fds(&w, 100, &watches[1], 1) {
+    match ui.poll_with_fds(&w, 100, &watches[31], 1) {
         ui.Wake(i, mask) => { if i != 0 || (mask & POLLHUP) == 0 { return 9 } }
         _ => { return 10 }
     }
     os_close(fd)
     os_close(fds[1] as i64)
     ui.close(&w)
-    0
-}
-
-pub fn strokes() -> i64 {
-    var s = zeroed(x11.Display)
-    var fds = zeroed([2]i32)
-    if socket.pair(&fds) != 0 { return 1 }
-    s.arena = mem.arena()
-    if !stream.attach(s.arena, &s.link, fds[0] as i64, 4096) { return 2 }
-    var map = zeroed([504]u32)
-    map[0] = 0x0201
-    map[1] = 496
-    map[8 + 30 * 2] = 122
-    map[8 + 30 * 2 + 1] = 90
-    map[8 + 103 * 2] = 0xff52
-    map[8 + 31 * 2] = 0x0100d55c
-    let fd = fds[1] as i64
-    if !sent(fd, &map) || !x11.enable_keyboard(&s) { return 3 }
-    // An explicit opt-out must win over toolkit defaults, without looking
-    // for a daemon or swallowing subsequent key events.
-    var entries: [3]*u8 = ["XMODIFIERS=@im=none", "GTK_IM_MODULE=fcitx", null]
-    if x11.enable_text_input(&s, &entries[0], ui.PlainText) || x11.text_cursor(&s, ui.rect(2, 2, 8, 16)) { return 14 }
-    var data = zeroed([32]u8)
-    data[0] = 2
-    data[1] = 38
-    data[28] = 5
-    if !sent(fd, &data) { return 4 }
-    match x11.wait(&s, 10) {
-        e.Stroke(code, mods) => { if code != 90 || mods != (ui.SHIFT | ui.CTRL) { return 5 } }
-        _ => { return 6 }
-    }
-    data[1] = 111
-    data[28] = 8
-    if !sent(fd, &data) { return 7 }
-    match x11.wait(&s, 10) {
-        e.Stroke(code, mods) => { if code != ui.UP || mods != ui.ALT { return 8 } }
-        _ => { return 9 }
-    }
-    data[1] = 39
-    data[28] = 0
-    if !sent(fd, &data) { return 10 }
-    match x11.wait(&s, 10) {
-        e.Stroke(code, mods) => { if code != 0xd55c || mods != 0 { return 11 } }
-        _ => { return 12 }
-    }
-    if keys.translate(&s.keys, 0xffc9) != ui.F12 || keys.translate(&s.keys, 0xff31) != ui.HANGUL { return 13 }
-    x11.close(&s)
-    os_close(fd)
     0
 }

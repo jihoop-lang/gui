@@ -1,5 +1,9 @@
 import "@jway/automation.jhps" as way
-import "themes.jhps" { exercise }
+
+fn pixel(image, x, y) {
+    let offset = (y * 864 + x) * 4
+    image[offset:offset+4]
+}
 
 let dma = args[1] == "dma"
 
@@ -13,7 +17,19 @@ way.session(fn(d) {
     let dragged = way.info(w)
     assert(dragged.x == 96 && dragged.y == 120, "title bar did not start a compositor move")
     way.move(w, 0, 0)
-    let dusk = exercise(w, fn(check) { way.wait_pixels(w, check) })
+
+    let dark = read_bytes("out/dark.bmp")[54:]
+    let light = read_bytes("out/light.bmp")[54:]
+    assert(dark != light && len(dark) == 864 * 604 * 4)
+    way.wait_pixels(w, img => img == dark)
+    way.key(w, "Space")
+    way.wait_pixels(w, img => img == light)
+    way.motion(w, 522, 466)
+    way.click(w)
+    way.wait_pixels(w, img => pixel(img, 140, 102) != pixel(light, 140, 102))
+    way.key(w, "Shift+Tab")
+    way.key(w, "Return")
+    let dusk = way.wait_pixels(w, img => pixel(img, 10, 10) == pixel(dark, 10, 10))
 
     way.move(w, 96, 120)
     let moved = way.info(w)
