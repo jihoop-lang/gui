@@ -1,11 +1,21 @@
 program "out/hello"
 
 build {
+    exec "mkdir" "-p" "out"
     exec "${jihoop}" "build" "-O3" "--offline" "examples/hello.jhp" "-o" "out/hello"
 }
 
 target counter "Build the counter example" {
+    exec "mkdir" "-p" "out"
     exec "${jihoop}" "build" "-O3" "--offline" "examples/counter.jhp" "-o" "out/counter"
+}
+
+target compositor "Build the private Wayland test server" {
+    exec "${self}" "-C" "../jway" "build"
+}
+
+target egl "Build the private server with DMA-BUF support" {
+    exec "${self}" "-C" "../jway" "build" "egl"
 }
 
 group unit "Layout, controls and window state" {
@@ -87,6 +97,16 @@ dep gui path "../../.."
 `
         exec "${jihoop}" "run" "-O3" "--offline" "${tmp}/main.jhp"
     }
+}
+
+fixture private {
+    needs build
+    env "JWAY" "${root}/../jway/out/jway"
+    unset "DISPLAY"
+    unset "WAYLAND_DISPLAY"
+    unset "WAYLAND_SOCKET"
+    unset "JIHOOP_GUI_SHM"
+    env "JIHOOP_GUI_ASSETS" "${root}/assets"
 }
 
 include "tests/rendering.jtest"

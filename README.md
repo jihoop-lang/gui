@@ -165,6 +165,8 @@ Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the gr
 | `jbuild test input/strokes input/wake wayland/keyboard wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
 | `jbuild test unit/text wayland/text` | UTF-8 lifetimes, composition, focus and cursor updates. |
 | `jbuild test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |
+| `jbuild test headless/shm` | Run the window on a private jway output. Compare actual frames with both snapshots and replay pointer, keyboard, move and resize operations. Requires Vulkan, Jihoop Script and the sibling jway repository. |
+| `jbuild test headless/dma` | Repeat the interaction through the optional EGL build of jway and require DMA-BUF presentation after every resize. |
 | `jbuild test dmabuf/stride` | Compare every exported pixel across resizes using the EGL importer in the sibling jway checkout. Requires the workspace Jihoop Script, EGL, GLES 2 and a GPU with linear DMA-BUF support. |
 | `jbuild test selection/utf8` | Two X11 clients and the clipboard size limit on an isolated server. Requires xvfb-run and xauth. |
 | `jbuild test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |

@@ -41,6 +41,23 @@ group snapshots "Offscreen Vulkan snapshots" optional {
     }
 }
 
+
+group headless "Wayland windows and Vulkan frames on jway" optional {
+    before {
+        use private
+        exec "./testing/vulkan" "${tmp}/snapshot.log" "${bin}" "--snapshot" timeout 35
+    }
+    test shm "Compare shared-memory frames, click and tab through controls, move and resize the window" {
+        needs compositor
+        exec "./testing/vulkan" "${tmp}/shm.log" "${script}" "run" "--offline" "testing/hello.jhps" "--" "${bin}" "shm" timeout 35
+    }
+    test dma "Compare imported DMA-BUF frames through keyboard, pointer, move and resize operations" {
+        needs egl
+        env "JWAY_EGL" "${root}/../jway/out/jway-egl"
+        exec "./testing/vulkan" "${tmp}/dma.log" "${script}" "run" "--offline" "testing/hello.jhps" "--" "${bin}" "dma" timeout 35
+    }
+}
+
 group display "Live desktop connections with Vulkan" optional {
     before { needs build }
     test wayland "Resize and redraw through the Wayland compositor" {

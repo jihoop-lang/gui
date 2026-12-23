@@ -1,0 +1,43 @@
+import "@jway/automation.jhps" as way
+
+let dma = args[1] == "dma"
+let dark = read_bytes("out/dark.bmp")[54:]
+let light = read_bytes("out/light.bmp")[54:]
+
+fn pixel(image, x, y) {
+    let offset = (y * 864 + x) * 4
+    image[offset:offset+4]
+}
+
+way.session(fn(d) {
+    let app = way.launch(d, [args[0]])
+    let w = way.window(d, "Jihoop GUI", app)
+    let initial = way.info(w)
+    assert(initial.width == 864 && initial.height == 604 && initial.focused)
+    assert(initial.dma == dma, "unexpected presentation path")
+    assert(way.pixels(w) == dark, "window differs from the offscreen dark theme")
+
+    way.key(w, "Space")
+    way.wait_pixels(w, fn(img) { img == light }, after=initial.frame)
+    way.motion(w, 522, 466)
+    way.click(w)
+    way.wait_pixels(w, fn(img) { pixel(img, 140, 102) != pixel(light, 140, 102) })
+    way.key(w, "Shift+Tab")
+    way.key(w, "Return")
+    let dusk = way.wait_pixels(w, fn(img) { pixel(img, 10, 10) == pixel(dark, 10, 10) })
+
+    way.move(w, 96, 120)
+    let moved = way.info(w)
+    assert(moved.x == 96 && moved.y == 120 && way.pixels(w) == dusk)
+    let screen = way.output(d)
+    for row in range(604) {
+        let start = ((120 + row) * d.width + 96) * 4
+        assert(screen[start:start+3456] == dusk[row*3456:(row+1)*3456], "wrong output row {row}")
+    }
+    for width, height in [[848, 409], [340, 240], [980, 675]] {
+        let frame = way.resize(w, width, height)
+        assert(frame.dma == dma && len(way.pixels(w)) == width * height * 4)
+    }
+    way.key(w, "Escape")
+    assert(way.wait(app) == 0)
+}, dma=dma)
