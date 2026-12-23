@@ -9,6 +9,10 @@ way.session(fn(d) {
     let initial = way.info(w)
     assert(initial.width == 864 && initial.height == 604 && initial.focused)
     assert(initial.dma == dma, "unexpected presentation path")
+    way.drag(w, 48, 24, 144, 144, steps=8)
+    let dragged = way.info(w)
+    assert(dragged.x == 96 && dragged.y == 120, "title bar did not start a compositor move")
+    way.move(w, 0, 0)
     let dusk = exercise(w, fn(check) { way.wait_pixels(w, check) })
 
     way.move(w, 96, 120)
