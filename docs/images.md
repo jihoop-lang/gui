@@ -1,0 +1,52 @@
+# Load images and play GIFs
+
+Run `jbuild run examples/image.jhp` in this checkout to open the bundled
+PNG. Pass a file with `jbuild run examples/image.jhp -- photo.jpg`.
+Space switches between fitting the whole image and cropping the center
+to fill the window. Esc closes it.
+
+The standalone [image package](https://jihoop-lang.github.io/image/) decodes
+PNG, JPEG, BMP, QOI, GIF and lossless WebP in Jihoop. No system image
+codecs are needed. The viewer plays animated GIFs with a minimum delay of
+10 ms per frame. Try `jbuild run examples/image.jhp -- tests/data/first.gif`.
+`ui.load_image` returns just the first frame.
+Load once after opening the window and reuse the handle across redraws.
+
+## Draw a still image
+
+```jihoop
+let img = ui.load_image(&w, "photo.png")
+if img.width == 0 { return 1 }
+let ok = ui.clear(&w, 0x11131f) &&
+         ui.image(&w, img, ui.rect(20, 20, 400, 300)) && ui.present(&w)
+ui.free_image(&w, img)
+if !ok { return 2 }
+```
+
+- `ui.image_rgba(&w, width, height, data, bytes)` copies tightly packed,
+  top-down RGBA8 with straight alpha. Supply at least `width * height * 4`
+  bytes. This path needs no codec.
+- Both loaders return a `ui.Image` with the original pixel dimensions,
+  or zero dimensions on failure. Files are limited to 64 MiB. Each axis
+  allows 1–8192 pixels within device limits.
+- `ui.image` stretches the image to the destination in logical pixels.
+  `ui.image_region(&w, img, src, dst)` scales a nonempty rectangle inside
+  the source in **image pixels**. Linear filtering stays inside that crop.
+  Both calls respect paint order, `clip` and `round_clip`.
+- Handles belong to one window. `ui.free_image` invalidates all copies.
+  Queued draws survive until the next `clear`. Closing the window releases
+  all remaining images, including those still in the last frame.
+
+## Fit and play
+
+`ui.fit_image(width, height, box)` centers an image
+inside a rectangle and preserves its proportions. For playback, see the
+[viewer](../examples/image.jhp). Assign the result of `image.open(path)` or
+`image.open_bytes(data, bytes, max_pixels)` to `sequence` on a zeroed
+`ui.Playback`. The player owns this sequence. Call
+`ui.play_frame(&w, &player, now)` before drawing `player.current`.
+Use monotonic milliseconds. `ui.frame_wait(&player, now)` returns the
+delay until the next frame, zero when due, or −1 for a still image.
+You can skip hidden players. On a later frame error, playback stops
+and the previous image remains available. Call
+`ui.free_playback(&w, &player)` before closing the window.
