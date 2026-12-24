@@ -1,6 +1,6 @@
 # gui 0.4.0
 
-[English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp) · [이미지 뷰어](examples/image.jhp)
+[사용 설명서](https://jihoop-lang.github.io/gui/ko/) · [English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp) · [이미지 뷰어](examples/image.jhp)
 
 Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 예제는 Wayland 창을 열고 Vulkan으로 그림을 그립니다.

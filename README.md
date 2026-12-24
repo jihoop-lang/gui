@@ -1,6 +1,6 @@
 # gui 0.4.0
 
-[한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp) · [Image viewer](examples/image.jhp)
+[Manual](https://jihoop-lang.github.io/gui/) · [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp) · [Image viewer](examples/image.jhp)
 
 A Linux window and 2D drawing library written in Jihoop. The examples
 open a native Wayland window, draw with Vulkan, and lay out and
