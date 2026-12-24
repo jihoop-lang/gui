@@ -1,10 +1,40 @@
 import "../mod.jhp" as ui
+import image as codec
 import std.arena as mem
 
 fn pixel(w: *ui.Window, x: i64, y: i64) -> u32 {
     let data = ui.read_pixels(w) as *u32
     if data == null { return 0 }
     data[y * w.pixels_w + x]
+}
+
+pub fn player() -> i64 {
+    let area = ui.rect(3, 4, 12, 8)
+    let fit = ui.fit_image(2, 2, area)
+    if fit.x != 5 || fit.y != 4 || fit.width != 8 || fit.height != 8 ||
+       ui.fit_image(8192, 1, area).height != 1 || ui.fit_image(0, 1, area).width != 0 { return 1 }
+    var w = zeroed(ui.Window)
+    if !ui.offscreen(&w, 24, 16) { return 2 }
+    var player = zeroed(ui.Playback)
+    player.sequence = codec.open("tests/data/first.gif")
+    if ui.frame_wait(&player, 20) != 0 || !ui.play_frame(&w, &player, 20) ||
+       !ui.clear(&w, 0) || !ui.image(&w, player.current, fit) || pixel(&w, 5, 4) != 0xffff0000u32 { return 3 }
+    let first = player.current
+    if !ui.play_frame(&w, &player, 49) || ui.frame_wait(&player, 49) != 1 ||
+       !ui.image(&w, first, fit) { return 4 }
+    // Resuming after a long pause advances just once. A pending draw
+    // must survive retirement even when the handle has been invalidated.
+    if !ui.play_frame(&w, &player, 1000) || ui.frame_wait(&player, 1000) != 30 ||
+       ui.image(&w, first, fit) || !ui.image(&w, player.current, ui.rect(15, 4, 8, 8)) { return 5 }
+    ui.free_playback(&w, &player)
+    if player.current.width != 0 || ui.frame_wait(&player, 2000) != -1 ||
+       !ui.present(&w) || pixel(&w, 5, 4) != 0xffff0000u32 || pixel(&w, 15, 4) != 0xffffffffu32 { return 6 }
+    player.sequence = codec.open("tests/data/rgba.png")
+    if !ui.play_frame(&w, &player, 10) || player.sequence != null || ui.frame_wait(&player, 10) != -1 ||
+       !ui.play_frame(&w, &player, 20) || player.current.width != 2 { return 7 }
+    ui.free_playback(&w, &player)
+    ui.close(&w)
+    0
 }
 
 pub fn rgba() -> i64 {

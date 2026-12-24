@@ -25,6 +25,59 @@ pub fn free_image(w: *Window, img: Image) -> bool {
     w != null && gpu.free_image(&w.renderer, img, &w.frame)
 }
 
+// Center the largest proportional image inside a logical rectangle.
+pub fn fit_image(width: i64, height: i64, box: Rect) -> Rect {
+    if width < 1 || height < 1 || width > 8192 || height > 8192 ||
+       !bounded(box) || box.width == 0 || box.height == 0 { return zeroed(Rect) }
+    var x = box.width
+    var y = box.height
+    if width * y > height * x { y = (height * x + width / 2) / width }
+    else { x = (width * y + height / 2) / height }
+    if x < 1 { x = 1 }
+    if y < 1 { y = 1 }
+    rect(box.x + (box.width - x) / 2, box.y + (box.height - y) / 2, x, y)
+}
+
+// A player takes ownership of one sequence. Call play_frame just before
+// drawing it. Hidden views can stop polling without building a frame backlog.
+pub struct Playback {
+    sequence: *codec.Sequence, current: Image, deadline: i64
+}
+
+fn stop(p: *Playback) {
+    codec.close(p.sequence)
+    p.sequence = null
+    p.deadline = 0
+}
+
+pub fn free_playback(w: *Window, p: *Playback) {
+    stop(p)
+    if p.current.width != 0 { free_image(w, p.current); p.current = zeroed(Image) }
+}
+
+pub fn frame_wait(p: *Playback, now: i64) -> i64 {
+    if p.sequence == null { return -1 }
+    if p.current.width == 0 || now >= p.deadline { return 0 }
+    p.deadline - now
+}
+
+// On a bad subsequent frame, stop and leave the last good texture usable.
+pub fn play_frame(w: *Window, p: *Playback, now: i64) -> bool {
+    if w == null || w.arena == null ||
+       (p.current.width != 0 && !gpu.valid_image(&w.renderer, p.current)) { return false }
+    if frame_wait(p, now) != 0 { return p.current.width != 0 }
+    let s = p.sequence
+    if p.current.width != 0 && !codec.advance(s) { stop(p); return false }
+    let b = s.current
+    let next = image_rgba(w, b.width, b.height, b.pixels, b.width*b.height*4)
+    if next.width == 0 { stop(p); return false }
+    if p.current.width != 0 { free_image(w, p.current) }
+    p.current = next
+    if s.has_next { p.deadline = now + (if s.delay_ms < 10 { 10 } else { s.delay_ms }) }
+    else { stop(p) }
+    true
+}
+
 // The source is in image pixels. Only the destination follows window scale.
 pub fn image_region(w: *Window, img: Image, src: Rect, dst: Rect) -> bool {
     if w == null || !w.drawing || !gpu.valid_image(&w.renderer, img) ||

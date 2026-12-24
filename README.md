@@ -115,8 +115,7 @@ The standalone [image package](https://github.com/jihoop-lang/image) decodes
 PNG, JPEG, BMP, QOI, GIF and lossless WebP in Jihoop. No system image
 codecs are needed. The viewer plays animated GIFs with a minimum delay of
 10 ms per frame. Try `jbuild run examples/image.jhp -- tests/data/first.gif`.
-`ui.load_image` returns just the first frame. See the viewer for playback
-with `image.open`, `image.advance` and `ui.image_rgba`.
+`ui.load_image` returns just the first frame.
 Load once after opening the window and reuse the handle across redraws.
 
 ```jihoop
@@ -141,6 +140,18 @@ if !ok { return 2 }
 - Handles belong to one window. `ui.free_image` invalidates all copies.
   Queued draws survive until the next `clear`. Closing the window releases
   all remaining images, including those still in the last frame.
+
+On the main branch, `ui.fit_image(width, height, box)` centers an image
+inside a rectangle and preserves its proportions. For playback, see the
+[viewer](examples/image.jhp). Assign the result of `image.open(path)` or
+`image.open_bytes(data, bytes, max_pixels)` to `sequence` on a zeroed
+`ui.Playback`. The player owns this sequence. Call
+`ui.play_frame(&w, &player, now)` before drawing `player.current`.
+Use monotonic milliseconds. `ui.frame_wait(&player, now)` returns the
+delay until the next frame, zero when due, or −1 for a still image.
+You can skip hidden players. On a later frame error, playback stops
+and the previous image remains available. Call
+`ui.free_playback(&w, &player)` before closing the window.
 
 ## Keyboard, clipboard and fixed cells
 
@@ -236,6 +247,7 @@ Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the gr
 | `jbuild test selection/utf8` | Exchange Korean text and a 256 KiB selection between two Wayland windows on jway. Requires Vulkan and Jihoop Script. |
 | `jbuild -C ../image test decoder/invalid codecs` | Check file and memory decoding in the sibling image repository. |
 | `jbuild test images` | Check RGBA, scaling, crops, lifetime and file pixels with Vulkan. |
+| `jbuild test images/player` | Check frame timing and texture reuse without a display. |
 | `jbuild test viewer/playback` | Compare GIF frames while cropping and resizing on jway. Requires Vulkan and Jihoop Script. |
 | `jbuild test viewer/resize` | Open a PNG and toggle cropping across a resize on jway. Requires Vulkan and Jihoop Script. |
 | `jbuild test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |

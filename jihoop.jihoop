@@ -3,4 +3,4 @@ package "gui" {
     entry "examples/hello.jhp"
 }
 dep compress git "https://github.com/jihoop-lang/compress.git" tag "v0.1.0"
-dep image git "https://github.com/jihoop-lang/image.git" tag "v0.1.0"
+dep image git "https://github.com/jihoop-lang/image.git" branch "main"

@@ -6,6 +6,7 @@ group images "Vulkan image uploads and drawing" optional {
     case lifetime "Reject stale and foreign handles while keeping queued draws alive" "lifetime"
     case large "Display the final texel beyond the size of the glyph staging buffer" "large"
     case files "Render PNG and JPEG files" "files"
+    case player "Fit and reuse images, advance only at a GIF deadline and release a queued frame" "player"
     case formats "Render BMP, GIF, QOI and lossless WebP together and compare all pixels" "formats"
 }
 

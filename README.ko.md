@@ -117,8 +117,7 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
 QOI, GIF와 무손실 WebP를 Jihoop으로 읽습니다. 시스템 이미지 코덱을 설치할
 필요가 없습니다. 뷰어는 움직이는 GIF를 프레임당 최소 10밀리초 간격으로
 재생합니다. `jbuild run examples/image.jhp -- tests/data/first.gif`로 확인하세요.
-`ui.load_image`는 첫 프레임만 반환합니다. 직접 재생하려면 뷰어 예제의
-`image.open`, `image.advance`, `ui.image_rgba` 사용법을 참고하세요.
+`ui.load_image`는 첫 프레임만 반환합니다.
 창을 연 뒤 이미지를 한 번 읽고 다시 그릴 때마다 같은 핸들을 사용하세요.
 
 ```jihoop
@@ -144,6 +143,18 @@ if !ok { return 2 }
 - 핸들은 이미지를 만든 창에서만 유효합니다. `ui.free_image`로 해제하면
   복사본도 무효가 됩니다. 이미 그리도록 등록한 내용은 다음 `clear`까지
   유지됩니다. 창을 닫으면 남은 이미지를 모두 해제합니다.
+
+main 브랜치에서 `ui.fit_image(width, height, box)`는 비율을 유지하면서
+이미지를 영역 가운데에 맞춥니다. 재생 방법은 [뷰어](examples/image.jhp)를
+참고하세요. 0으로 초기화한 `ui.Playback`의 `sequence`에 `image.open(path)`
+또는 `image.open_bytes(data, bytes, max_pixels)`의 결과를 넣으면 재생기가
+시퀀스를 소유합니다. `player.current`를 그리기 전에 단조 시계의 밀리초 값으로
+`ui.play_frame(&w, &player, now)`를 호출합니다. `ui.frame_wait(&player, now)`는
+다음 프레임까지 남은 밀리초를 반환합니다. 바로 그릴 때는 0, 정지 이미지는
+−1입니다. 숨겨진 동안에는 호출을 건너뛰어도 됩니다. 재생 중 오류가 나면
+마지막으로 그린 이미지를 유지하고 재생을 멈춥니다. 창을 닫기 전에
+`ui.free_playback(&w, &player)`로 정리하세요. `jbuild test images/player`로
+화면 없이 프레임 시간과 텍스처 재사용을 확인할 수 있습니다.
 
 ## 키보드, 클립보드와 고정 폭 글자
 
