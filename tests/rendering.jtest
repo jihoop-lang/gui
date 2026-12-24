@@ -25,6 +25,14 @@ group emoji "PangoCairo and Noto Color Emoji with Vulkan" optional {
     }
 }
 
+group outline "Vulkan and a system Noto Emoji or Symbola outline" optional {
+    test fallback "Tint the emoji outline when no system color font is visible" {
+        write "${tmp}/fonts.conf" "<fontconfig></fontconfig>"
+        env "FONTCONFIG_FILE" "${tmp}/fonts.conf"
+        exec "${jihoop}" "run" "tests/outline_emoji.jhp" timeout 35
+    }
+}
+
 group dmabuf "Vulkan to EGL linear DMA-BUF import on a hardware GPU" optional {
     test stride "Read every pixel of narrow and fullscreen exports through an independent EGL importer" {
         exec "${jihoop}" "build" "-O3" "tests/dmabuf.jhp" "-o" "${tmp}/producer"

@@ -78,7 +78,7 @@ fn graphics(r: *Renderer, vs: *vk.ShaderModule, fs: *vk.ShaderModule) -> bool {
     samples.sType = 24
     samples.rasterizationSamples = 1
 
-    // Straight-alpha colors with source-over composition.
+    // The fragment shader emits premultiplied colors for source-over composition.
     var color = zeroed(vk.PipelineColorBlendAttachmentState)
     color.blendEnable = 1
     color.srcColorBlendFactor = 1

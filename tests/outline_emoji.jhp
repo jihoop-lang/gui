@@ -1,0 +1,33 @@
+import "../mod.jhp" as ui
+import "../font/mod.jhp" as font
+
+// Fontconfig sees no color fonts. The direct TrueType fallback must
+// supply a real outline, tinted with the application's foreground.
+fn check(w: *ui.Window, entries: **u8) -> i64 {
+    var f = zeroed(ui.CellFont)
+    f.face = ui.bundled_font(w, entries, false)
+    f.pixels = 24
+    f.fallback[1] = ui.emoji_fallback(w)
+    if f.fallback[1] == null || font.lookup(f.fallback[1], 0x1f600) == 0 { return 2 }
+    if !ui.clear(w, 0) || !ui.cell_text(w, f, ui.rect(0, 0, 32, 32), "😀", 4, 0x00ff00) ||
+       !ui.present(w) { return 3 }
+    let p = ui.read_pixels(w) as *u32
+    if p == null { return 4 }
+    var i = 0
+    var ink = 0
+    while i < 1024 {
+        if (p[i] & 0xff00ffu32) != 0 { return 5 }
+        if (p[i] & 0xff00u32) != 0 { ink += 1 }
+        i += 1
+    }
+    if ink < 30 { return 6 }
+    0
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    var w = zeroed(ui.Window)
+    if !ui.offscreen(&w, 32, 32) { return 1 }
+    let result = check(&w, argv + argc + 1)
+    ui.close(&w)
+    result
+}
