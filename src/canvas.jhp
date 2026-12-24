@@ -5,6 +5,12 @@ import "../vulkan/mod.jhp" as gpu
 import std.arena { reserve_array, reset_arena }
 import "../font/mod.jhp" as font
 
+struct Source { slot: i64, uv: f32x4, limits: f32x4 }
+
+fn atlas(uv: f32x4) -> Source {
+    Source { slot: 0, uv: uv, limits: f32x4(0.0, 0.0, 1.0, 1.0) }
+}
+
 pub struct Paint { top: f32x4, bottom: f32x4, stroke: f32, softness: f32 }
 
 pub fn rgba(rgb: i64, opacity: f32) -> f32x4 {
@@ -22,6 +28,7 @@ pub fn solid(rgb: i64) -> Paint { gradient(rgb, rgb) }
 // Begin a frame. Capacity is retained across frames, including resizes.
 pub fn clear(w: *Window, rgb: i64) -> bool {
     if w.arena == null { return false }
+    gpu.discard_frame(&w.renderer)
     w.refresh = false
     w.rebuilt = w.sheet.full
     if w.rebuilt {
@@ -38,7 +45,7 @@ pub fn clear(w: *Window, rgb: i64) -> bool {
     w.clips[0] = rect(0, 0, w.pixels_w, w.pixels_h)
     let cx = w.pixels_w as f32 * 0.5f32
     let cy = w.pixels_h as f32 * 0.5f32
-    w.cuts[0] = gpu.Cut { bounds: f32x4(cx, cy, cx, cy), radius: 0.0 }
+    w.cuts[0] = gpu.Cut { bounds: f32x4(cx, cy, cx, cy), limits: f32x4(0.0), radius: 0.0 }
     w.depth = 0
     w.clip_id = 0
     w.ready = false
@@ -68,7 +75,7 @@ pub fn round_clip(w: *Window, bounds: Rect, radius: i64) -> bool {
     var r = (radius * w.scale) as f32 / 120.0f32
     if r > hx { r = hx }
     if r > hy { r = hy }
-    w.cuts[w.depth] = gpu.Cut { bounds: f32x4(outer.x as f32 + hx, outer.y as f32 + hy, hx, hy), radius: r }
+    w.cuts[w.depth] = gpu.Cut { bounds: f32x4(outer.x as f32 + hx, outer.y as f32 + hy, hx, hy), limits: f32x4(0.0), radius: r }
     true
 }
 
@@ -79,37 +86,41 @@ pub fn unclip(w: *Window) -> bool {
     true
 }
 
-fn batch(w: *Window, clip: Rect) -> *gpu.Batch {
+fn batch(w: *Window, clip: Rect, source: Source) -> *gpu.Batch {
     let f = &w.frame
     if f.groups > 0 {
         let last = f.batches + (f.groups - 1)
-        if last.clip_id == w.clip_id {
+        let a = last.cut.limits
+        let b = source.limits
+        if last.clip_id == w.clip_id && last.slot == source.slot &&
+           (source.slot == 0 || (a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3])) {
             return last
         }
     }
     reserve_array(gpu.Batch, w.arena, &f.batches, f.groups, &w.reserved, f.groups + 1)
     let result = f.batches + f.groups
     *result = gpu.Batch { x: clip.x, y: clip.y, width: clip.width, height: clip.height, first: f.count, count: 0,
-                          cut: w.cuts[w.depth], clip_id: w.clip_id }
+                          cut: w.cuts[w.depth], clip_id: w.clip_id, slot: source.slot }
+    result.cut.limits = source.limits
     f.groups += 1
     result
 }
 
 // Convert an affine pixel frame into Vulkan NDC. A single instanced draw
-// handles each consecutive run of primitives with the same scissor.
-fn push(w: *Window, basis: f32x4, extra: f32x4, uv: f32x4, shape: f32x4, brush: Paint) -> bool {
+// handles each consecutive run of primitives with the same clip and texture region.
+fn push(w: *Window, basis: f32x4, extra: f32x4, source: Source, shape: f32x4, brush: Paint) -> bool {
     let clip = w.clips[w.depth]
     if clip.width == 0 || clip.height == 0 { return true }
     let f = &w.frame
     if f.count >= 1048576 { return false }
     reserve_array(gpu.Quad, w.arena, &f.quads, f.count, &w.capacity, f.count + 1)
-    let b = batch(w, clip)
+    let b = batch(w, clip, source)
     let sx = 2.0f32 / w.pixels_w as f32
     let sy = 2.0f32 / w.pixels_h as f32
     let q = f.quads + f.count
     q.frame = basis * f32x4(sx, sy, sx, sy) - f32x4(1.0, 1.0, 0.0, 0.0)
     q.effect = extra * f32x4(sx, sy, 1.0, 1.0)
-    q.uv = uv
+    q.uv = source.uv
     q.top = brush.top
     q.bottom = brush.bottom
     q.shape = shape
@@ -119,12 +130,12 @@ fn push(w: *Window, basis: f32x4, extra: f32x4, uv: f32x4, shape: f32x4, brush: 
     true
 }
 
-fn white(w: *Window) -> f32x4 {
+fn white(w: *Window) -> Source {
     let texel = 0.5f32 / w.sheet.side as f32
-    f32x4(texel, texel, 0.0, 0.0)
+    atlas(f32x4(texel, texel, 0.0, 0.0))
 }
 
-fn box(w: *Window, r: Rect, radius: f32, uv: f32x4, brush: Paint) -> bool {
+fn box(w: *Window, r: Rect, radius: f32, source: Source, brush: Paint) -> bool {
     let scale = w.scale as f32 / 120.0f32
     var soft = brush.softness * scale
     if soft < 1.0f32 { soft = 1.0f32 }
@@ -145,7 +156,7 @@ fn box(w: *Window, r: Rect, radius: f32, uv: f32x4, brush: Paint) -> bool {
     if stroke == 0.0f32 { stroke = half_w + half_h + soft }
     let frame = f32x4(x as f32, y as f32, width as f32, 0.0)
     let effect = f32x4(0.0, height as f32, soft, padding as f32)
-    push(w, frame, effect, uv, f32x4(half_w, half_h, corner, stroke), brush)
+    push(w, frame, effect, source, f32x4(half_w, half_h, corner, stroke), brush)
 }
 
 pub fn paint(w: *Window, bounds: Rect, radius: f32, brush: Paint) -> bool {
@@ -174,7 +185,12 @@ pub fn stroke(w: *Window, bounds: Rect, radius: i64, width: f32, rgb: i64) -> bo
 pub fn mask(w: *Window, bounds: Rect, u: i64, v: i64, brush: Paint) -> bool {
     let uv = f32x4(u as f32, v as f32, bounds.width as f32, bounds.height as f32) /
              f32x4(w.sheet.side as f32)
-    box(w, bounds, 0.0, uv, brush)
+    box(w, bounds, 0.0, atlas(uv), brush)
+}
+
+pub fn picture(w: *Window, bounds: Rect, slot: i64, uv: f32x4, limits: f32x4) -> bool {
+    let source = Source { slot: slot, uv: uv, limits: limits }
+    box(w, bounds, 0.0, source, solid(0xffffff))
 }
 
 // A rotated capsule gives the line its two antialiased round end caps.

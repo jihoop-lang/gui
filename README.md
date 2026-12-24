@@ -1,6 +1,6 @@
 # gui 0.2.0
 
-[한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp)
+[한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp) · [Image viewer](examples/image.jhp)
 
 A Linux window and 2D drawing library written in Jihoop. The examples
 open a native Wayland window, draw with Vulkan, and lay out and
@@ -25,9 +25,12 @@ Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
 Use `jpm install gui` to install the landscape example with its fonts.
 Run it with `gui`. For builds and tests in this checkout, use
-[jbuild](https://github.com/jihoop-lang/jbuild).
+[jbuild](https://github.com/jihoop-lang/jbuild) with sibling checkouts of
+compress and image. The fetch step populates the offline build cache from
+the commits in `jihoop.lock`.
 
 ```sh
+jihoop fetch --local compress ../compress --local image ../image
 jbuild build
 out/hello
 ```
@@ -80,9 +83,10 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
    the shape. Coordinates are logical pixels from the upper left.
 3. Use `clip` or `round_clip` and balance each call with `unclip` before
    `present`. The stack supports 31 nested regions including one rounded
-   ancestor. Adjacent primitives with a common clip become one instanced
-   draw. `ui.capture` writes a top-down BGRA bitmap. `ui.read_pixels` returns
-   borrowed device-pixel data valid until the next draw, resize or close.
+   ancestor. Adjacent primitives with the same clip, texture and source limits
+   share one instanced draw. `ui.capture` writes a top-down BGRA bitmap.
+   `ui.read_pixels` returns borrowed device-pixel data valid until the next
+   draw, resize or close.
 4. Call `ui.wait` between frames or `ui.poll(&w, milliseconds)` for a timeout.
    `Redraw` exposes updated dimensions. `ui.input(&state, &bounds[0], n, event)`
    updates a zeroed `ui.Controls` in rectangle order and returns the activated
@@ -93,6 +97,44 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
 5. Check boolean results and handle `Quit` and `Failed`. Release labels
    with `ui.release`, then `ui.close(&w)`. The window owns its faces, atlas,
    GPU allocations, and display connection. Do not copy live owners.
+
+## Display an image
+
+Run `jbuild run examples/image.jhp` in this checkout to open the bundled
+PNG. Pass a file with `jbuild run examples/image.jhp -- photo.jpg`.
+Space switches between fitting the whole image and cropping the center
+to fill the window. Esc closes it.
+
+The standalone [image package](https://github.com/jihoop-lang/image) decodes
+PNG, JPEG, BMP, QOI, GIF and lossless WebP in Jihoop. No system image
+codecs are needed. The viewer plays animated GIFs with a minimum delay of
+10 ms per frame. Try `jbuild run examples/image.jhp -- tests/data/first.gif`.
+`ui.load_image` returns just the first frame. See the viewer for playback
+with `image.open`, `image.advance` and `ui.image_rgba`.
+Load once after opening the window and reuse the handle across redraws.
+
+```jihoop
+let img = ui.load_image(&w, "photo.png")
+if img.width == 0 { return 1 }
+let ok = ui.clear(&w, 0x11131f) &&
+         ui.image(&w, img, ui.rect(20, 20, 400, 300)) && ui.present(&w)
+ui.free_image(&w, img)
+if !ok { return 2 }
+```
+
+- `ui.image_rgba(&w, width, height, data, bytes)` copies tightly packed,
+  top-down RGBA8 with straight alpha. Supply at least `width * height * 4`
+  bytes. This path needs no codec.
+- Both loaders return a `ui.Image` with the original pixel dimensions,
+  or zero dimensions on failure. Files are limited to 64 MiB. Each axis
+  allows 1–8192 pixels within device limits.
+- `ui.image` stretches the image to the destination in logical pixels.
+  `ui.image_region(&w, img, src, dst)` scales a nonempty rectangle inside
+  the source in **image pixels**. Linear filtering stays inside that crop.
+  Both calls respect paint order, `clip` and `round_clip`.
+- Handles belong to one window. `ui.free_image` invalidates all copies.
+  Queued draws survive until the next `clear`. Closing the window releases
+  all remaining images, including those still in the last frame.
 
 ## Keyboard, clipboard and fixed cells
 
@@ -186,6 +228,10 @@ Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the gr
 | `jbuild test headless/dma` | Repeat the interaction through the optional EGL build of jway and require DMA-BUF presentation after every resize. |
 | `jbuild test dmabuf/stride` | Compare every exported pixel across resizes using the EGL importer in the sibling jway checkout. Requires the workspace Jihoop Script, EGL, GLES 2 and a GPU with linear DMA-BUF support. |
 | `jbuild test selection/utf8` | Exchange Korean text and a 256 KiB selection between two Wayland windows on jway. Requires Vulkan and Jihoop Script. |
+| `jbuild -C ../image test decoder/invalid codecs` | Check file and memory decoding in the sibling image repository. |
+| `jbuild test images` | Check RGBA, scaling, crops, lifetime and file pixels with Vulkan. |
+| `jbuild test viewer/playback` | Compare GIF frames while cropping and resizing on jway. Requires Vulkan and Jihoop Script. |
+| `jbuild test viewer/resize` | Open a PNG and toggle cropping across a resize on jway. Requires Vulkan and Jihoop Script. |
 | `jbuild test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
 | `jbuild test snapshots` | Reproduce both themes at both optimization levels. |
 | `jbuild test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory. |

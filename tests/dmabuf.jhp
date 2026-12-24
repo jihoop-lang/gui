@@ -16,7 +16,9 @@ fn frame(r: *gpu.Renderer, out: *gpu.Output, w: i64, h: i64) -> bool {
         shape: f32x4(4096.0, 4096.0, 0.0, 8192.0)
     }
     var batch = gpu.Batch { x: 13, y: 5, width: w - 26, height: h - 10, first: 0, count: 1,
-                            cut: gpu.Cut { bounds: f32x4(4096.0, 4096.0, 4096.0, 4096.0), radius: 0.0 }, clip_id: 0 }
+                            cut: gpu.Cut { bounds: f32x4(4096.0, 4096.0, 4096.0, 4096.0),
+                                           limits: f32x4(0.0, 0.0, 1.0, 1.0), radius: 0.0 },
+                            slot: 0, clip_id: 0 }
     var f = gpu.Frame { clear: f32x4(0.0, 0.0, 1.0, 1.0), quads: &q, count: 1,
                         batches: &batch, groups: 1, atlas: &atlas[0], rows: 16, serial: 1 }
     if !gpu.render(r, out, &f) { return false }

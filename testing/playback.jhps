@@ -1,0 +1,16 @@
+import "@jway/automation.jhps" as way
+
+way.session(fn(d) {
+    let app = way.launch(d, [args[0], "tests/data/first.gif"])
+    let w = way.window(d, "Jihoop Image", app)
+    let red = b"\x00\x00\xff\xff"
+    let white = b"\xff\xff\xff\xff"
+    way.wait_pixels(w, img => img[400:404] == white)
+    way.wait_pixels(w, img => img[400:404] == red)
+    way.key(w, "Space")
+    way.wait_pixels(w, img => img[0:4] == white)
+    way.resize(w, 320, 480)
+    way.wait_pixels(w, img => img[0:4] == red)
+    way.key(w, "Escape")
+    assert(way.wait(app) == 0)
+})

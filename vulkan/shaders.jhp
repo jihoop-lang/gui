@@ -74,14 +74,19 @@ pub fn fragment(a: *memory.Arena) -> *Shader {
     // The scissor handles rectangular intersections. Per-batch push
     // constants supply the rounded ancestor shared by all its children.
     let cut = load(m, V4, binary(m, 65, CUT_V4, CUT, I_ZERO))
-    let rounding = load(m, F32, binary(m, 65, CUT_F32, CUT, I_ONE))
+    let rounding = load(m, F32, binary(m, 65, CUT_F32, CUT, I_TWO))
     let xy = swizzle(m, load(m, V4, FRAG_COORD), 0)
     let local = binary(m, FSUB, V2, xy, swizzle(m, cut, 0))
     let limit = distance(m, local, swizzle(m, cut, 2), rounding)
     let clipped = saturate(m, binary(m, FSUB, F32, HALF, limit))
     let coverage = binary(m, FMUL, F32, saturate(m, alpha), clipped)
 
-    let texel = binary(m, 87, V4, load(m, SAMPLED, ATLAS), load(m, V2, TEXCOORD))
+    // Clamp to source texel centers when magnifying a crop. Neighboring
+    // pixels outside the requested rectangle must not bleed into its edges.
+    let limits = load(m, V4, binary(m, 65, CUT_V4, CUT, I_ONE))
+    let uv = fresh(m)
+    op(m, 12, [V2, uv, GLSL, CLAMP, load(m, V2, TEXCOORD), swizzle(m, limits, 0), swizzle(m, limits, 2)])
+    let texel = binary(m, 87, V4, load(m, SAMPLED, TEXTURE), uv)
     let opacity = binary(m, FMUL, F32, component(m, color, 3), coverage)
     let tint = fresh(m)
     op(m, 80, [V4, tint, component(m, color, 0), component(m, color, 1), component(m, color, 2), ONE])

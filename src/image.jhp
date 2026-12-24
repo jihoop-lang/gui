@@ -1,0 +1,45 @@
+import image as codec
+import "../vulkan/mod.jhp" as gpu
+import "window.jhp" { Window }
+import "canvas.jhp" { picture }
+import "coords.jhp" { Rect, rect, bounded, physical }
+
+pub import "../vulkan/mod.jhp" { Image }
+
+// The upload finishes before return. The input can be reused immediately.
+pub fn image_rgba(w: *Window, width: i64, height: i64, data: *u8, bytes: i64) -> Image {
+    if w == null || w.arena == null { return zeroed(Image) }
+    gpu.image_rgba(&w.renderer, width, height, data, bytes)
+}
+
+pub fn load_image(w: *Window, path: *u8) -> Image {
+    if w == null || w.arena == null { return zeroed(Image) }
+    let b = codec.load(path)
+    if b == null { return zeroed(Image) }
+    let result = image_rgba(w, b.width, b.height, b.pixels, b.width * b.height * 4)
+    codec.free(b)
+    result
+}
+
+pub fn free_image(w: *Window, img: Image) -> bool {
+    w != null && gpu.free_image(&w.renderer, img, &w.frame)
+}
+
+// The source is in image pixels. Only the destination follows window scale.
+pub fn image_region(w: *Window, img: Image, src: Rect, dst: Rect) -> bool {
+    if w == null || !w.drawing || !gpu.valid_image(&w.renderer, img) ||
+       !bounded(src) || src.x < 0 || src.y < 0 || src.width == 0 || src.height == 0 ||
+       src.x + src.width > img.width || src.y + src.height > img.height || !bounded(dst) { return false }
+    let x = src.x as f32
+    let y = src.y as f32
+    let width = src.width as f32
+    let height = src.height as f32
+    let size = f32x4(img.width as f32, img.height as f32, img.width as f32, img.height as f32)
+    let uv = f32x4(x, y, width, height) / size
+    let limits = f32x4(x + 0.5f32, y + 0.5f32, x + width - 0.5f32, y + height - 0.5f32) / size
+    picture(w, physical(dst, w.scale), img.slot, uv, limits)
+}
+
+pub fn image(w: *Window, img: Image, dst: Rect) -> bool {
+    image_region(w, img, rect(0, 0, img.width, img.height), dst)
+}

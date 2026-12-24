@@ -136,24 +136,37 @@ fn descriptors(r: *Renderer) -> bool {
     layout.sType = 32
     layout.bindingCount = 1
     layout.pBindings = &binding
-    if !check(d.createDescriptorSetLayout(r.device, &layout, null, &r.bindings), "vkCreateDescriptorSetLayout") { return false }
+    check(d.createDescriptorSetLayout(r.device, &layout, null, &r.bindings), "vkCreateDescriptorSetLayout")
+}
+
+fn release_sample(r: *Renderer, s: *Sample) {
+    r.d.destroyDescriptorPool(r.device, s.pool, null)
+    release_texture(r, &s.texture)
+    *s = zeroed(Sample)
+}
+
+// A sampled texture owns its descriptor pool. All textures share the
+// same sampler and layout, so switching sources needs no pipeline change.
+fn sample(r: *Renderer, s: *Sample, width: i64, height: i64) -> bool {
+    if !texture(r, &s.texture, width, height, BGRA, 6) { return false }
+    let d = &r.d
     var size = vk.DescriptorPoolSize { descriptorType: 1, descriptorCount: 1 }
     var pool = zeroed(vk.DescriptorPoolCreateInfo)
     pool.sType = 33
     pool.maxSets = 1
     pool.poolSizeCount = 1
     pool.pPoolSizes = &size
-    if !check(d.createDescriptorPool(r.device, &pool, null, &r.descriptors), "vkCreateDescriptorPool") { return false }
+    if !check(d.createDescriptorPool(r.device, &pool, null, &s.pool), "vkCreateDescriptorPool") { return false }
     var alloc = zeroed(vk.DescriptorSetAllocateInfo)
     alloc.sType = 34
-    alloc.descriptorPool = r.descriptors
+    alloc.descriptorPool = s.pool
     alloc.descriptorSetCount = 1
     alloc.pSetLayouts = &r.bindings
-    if !check(d.allocateDescriptorSets(r.device, &alloc, &r.set), "vkAllocateDescriptorSets") { return false }
-    var image = vk.DescriptorImageInfo { sampler: r.sampler, imageView: r.atlas.view, imageLayout: SHADER_READ }
+    if !check(d.allocateDescriptorSets(r.device, &alloc, &s.set), "vkAllocateDescriptorSets") { return false }
+    var image = vk.DescriptorImageInfo { sampler: r.sampler, imageView: s.texture.view, imageLayout: SHADER_READ }
     var write = zeroed(vk.WriteDescriptorSet)
     write.sType = 35
-    write.dstSet = r.set
+    write.dstSet = s.set
     write.descriptorCount = 1
     write.descriptorType = 1
     write.pImageInfo = &image

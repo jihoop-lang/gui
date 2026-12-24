@@ -26,7 +26,7 @@ const SHAPE = 33
 const FEATHER = 34
 const POSITION = 40
 const VERTEX_INDEX = 41
-const ATLAS = 42
+const TEXTURE = 42
 const PIXEL = 43
 const GLSL = 44
 const MAIN = 45
@@ -44,6 +44,7 @@ const CUT_PTR = 56
 const CUT = 57
 const CUT_V4 = 58
 const CUT_F32 = 59
+const I_TWO = 60
 
 const FADD = 129
 const FSUB = 131
@@ -103,8 +104,9 @@ fn module(a: *memory.Arena, vertex: bool) -> *Shader {
         op(m, 71, [CUT_BLOCK, 2])
         op(m, 72, [CUT_BLOCK, 0, 35, 0])  // Offset
         op(m, 72, [CUT_BLOCK, 1, 35, 16])
-        op(m, 71, [ATLAS, 34, 0]) // DescriptorSet
-        op(m, 71, [ATLAS, 33, 0]) // Binding
+        op(m, 72, [CUT_BLOCK, 2, 35, 32])
+        op(m, 71, [TEXTURE, 34, 0]) // DescriptorSet
+        op(m, 71, [TEXTURE, 33, 0]) // Binding
         op(m, 71, [PIXEL, 30, 0])
     }
     var i = 0
@@ -133,13 +135,13 @@ fn module(a: *memory.Arena, vertex: bool) -> *Shader {
         op(m, 25, [IMAGE, F32, 1, 0, 0, 0, 1, 0])
         op(m, 27, [SAMPLED, IMAGE])
         op(m, 32, [UNIFORM, 0, SAMPLED])
-        op(m, 30, [CUT_BLOCK, V4, F32])
+        op(m, 30, [CUT_BLOCK, V4, V4, F32])
         op(m, 32, [CUT_PTR, 9, CUT_BLOCK])
         op(m, 32, [CUT_V4, 9, V4])
         op(m, 32, [CUT_F32, 9, F32])
         op(m, 59, [CUT_PTR, CUT, 9]) // PushConstant
         op(m, 59, [INPUT_V4, FRAG_COORD, 1])
-        op(m, 59, [UNIFORM, ATLAS, 0])
+        op(m, 59, [UNIFORM, TEXTURE, 0])
         op(m, 59, [OUTPUT_V4, PIXEL, 3])
     }
     let space = if vertex { 3 } else { 1 }
@@ -153,6 +155,7 @@ fn module(a: *memory.Arena, vertex: bool) -> *Shader {
     op(m, 59, [scalar, FEATHER, space])
     op(m, 43, [INT, I_ZERO, 0])
     op(m, 43, [INT, I_ONE, 1])
+    op(m, 43, [INT, I_TWO, 2])
     op(m, 43, [F32, ZERO, 0])
     op(m, 43, [F32, HALF, 0x3f000000])
     op(m, 43, [F32, ONE, 0x3f800000])

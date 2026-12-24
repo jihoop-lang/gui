@@ -1,0 +1,21 @@
+group images "Vulkan image uploads and drawing" optional {
+    matrix "-O0" "-O3"
+    each { native "tests/images.jhp" "${source}" "${variant}" expect }
+    case rgba "Copy RGBA bytes, composite alpha and preserve order across texture switches" "rgba"
+    case crop "Clamp cropped samples and apply nested clips at fractional scale" "crop"
+    case lifetime "Reject stale and foreign handles while keeping queued draws alive" "lifetime"
+    case large "Display the final texel beyond the size of the glyph staging buffer" "large"
+    case files "Render PNG and JPEG files" "files"
+    case formats "Render BMP, GIF, QOI and lossless WebP together and compare all pixels" "formats"
+}
+
+group viewer "Image viewer on a private Wayland display" optional {
+    test resize "Switch between fitting and cropping a PNG across a window resize" {
+        use image_window
+        exec "./testing/vulkan" "${tmp}/viewer.log" "${script}" "run" "--offline" "testing/image.jhps" "--" "${root}/out/image" timeout 35
+    }
+    test playback "Animate GIF frames during a crop change and resize on jway" {
+        use image_window
+        exec "./testing/vulkan" "${tmp}/playback.log" "${script}" "run" "--offline" "testing/playback.jhps" "--" "${root}/out/image" timeout 35
+    }
+}

@@ -34,7 +34,10 @@ pub fn close(w: *Window) {
     emoji.close(&w.emoji)
     if w.glyphs != null { mem.release(w.glyphs) }
     mem.release(w.arena)
+    // Keep handles invalid if the same Window is opened again.
+    let next_id = w.renderer.next_id
     *w = zeroed(Window)
+    w.renderer.next_id = next_id
 }
 
 fn size(w: *Window, width: i64, height: i64, scale: i64) -> bool {

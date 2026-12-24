@@ -1,6 +1,6 @@
 # gui 0.2.0
 
-[English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp)
+[English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp) · [이미지 뷰어](examples/image.jhp)
 
 Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 예제는 Wayland 창을 열고 Vulkan으로 그림을 그립니다.
@@ -25,9 +25,12 @@ Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
 키보드 배열을 반영하는 입력 기능과 해당 검사에는 `libxkbcommon.so.0`도 필요합니다.
 
 `jpm install gui`로 풍경 예제와 글꼴을 설치하고 `gui`로 실행할 수 있습니다.
-저장소에서 빌드와 테스트를 할 때는 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
+저장소에서 빌드와 테스트를 할 때는 [jbuild](https://github.com/jihoop-lang/jbuild)와
+이웃 저장소 compress, image를 사용합니다. 먼저 `jihoop.lock`에 기록된
+커밋을 로컬에서 가져온 뒤 오프라인으로 빌드합니다.
 
 ```sh
+jihoop fetch --local compress ../compress --local image ../image
 jbuild build
 out/hello
 ```
@@ -79,8 +82,8 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
    0이면 안을 채웁니다. 좌표는 왼쪽 위를 원점으로 하는 논리 픽셀입니다.
 3. `clip`과 `round_clip`으로 영역을 제한하고 `present` 전에 같은 횟수만큼
    `unclip`을 호출합니다. 둥근 조상 영역 하나를 포함해 최대 31단계까지
-   중첩할 수 있습니다. 같은 영역의 연속된 도형은 인스턴싱으로 한 번에
-   그립니다. `ui.capture`는 위에서 아래 순서로 BGRA 비트맵을 저장합니다.
+   중첩할 수 있습니다. 클립, 텍스처와 원본 범위가 같은 연속된 도형은
+   인스턴싱으로 한 번에 그립니다. `ui.capture`는 위에서 아래 순서로 BGRA 비트맵을 저장합니다.
    `ui.read_pixels`로 빌린 장치 픽셀은 다시 그리거나 크기를 바꾸거나 창을
    닫을 때까지 유효합니다.
 4. 프레임 사이에 `ui.wait`로 기다립니다. 시간 제한이 필요하면
@@ -95,6 +98,45 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
    레이블을 정리한 뒤 `ui.close(&w)`를 호출합니다. 글꼴, 아틀라스,
    GPU 메모리, 디스플레이 연결은 창이 관리합니다. 사용 중인 창이나
    레이블은 복사하지 마세요.
+
+## 이미지 표시하기
+
+저장소 루트에서 `jbuild run examples/image.jhp`를 실행하면 포함된 PNG가
+열립니다. 다른 파일을 열려면 `jbuild run examples/image.jhp -- photo.jpg`로
+경로를 넘기세요. 스페이스로 전체 보기와 가운데를 잘라 창에 채우기를
+전환하고 Esc로 닫습니다.
+
+독립 [image 패키지](https://github.com/jihoop-lang/image)가 PNG, JPEG, BMP,
+QOI, GIF와 무손실 WebP를 Jihoop으로 읽습니다. 시스템 이미지 코덱을 설치할
+필요가 없습니다. 뷰어는 움직이는 GIF를 프레임당 최소 10밀리초 간격으로
+재생합니다. `jbuild run examples/image.jhp -- tests/data/first.gif`로 확인하세요.
+`ui.load_image`는 첫 프레임만 반환합니다. 직접 재생하려면 뷰어 예제의
+`image.open`, `image.advance`, `ui.image_rgba` 사용법을 참고하세요.
+창을 연 뒤 이미지를 한 번 읽고 다시 그릴 때마다 같은 핸들을 사용하세요.
+
+```jihoop
+let img = ui.load_image(&w, "photo.png")
+if img.width == 0 { return 1 }
+let ok = ui.clear(&w, 0x11131f) &&
+         ui.image(&w, img, ui.rect(20, 20, 400, 300)) && ui.present(&w)
+ui.free_image(&w, img)
+if !ok { return 2 }
+```
+
+- `ui.image_rgba(&w, width, height, data, bytes)`는 왼쪽 위부터 행 단위로
+  빈틈없이 저장한 RGBA8 데이터를 복사합니다. RGB에 알파를 미리 곱하지
+  마세요. `bytes`는 최소 `width * height * 4`입니다. 코덱 없이 쓸 수 있습니다.
+- 두 로더 모두 원본 픽셀 크기를 담은 `ui.Image`를 반환합니다. 실패하면
+  너비와 높이가 0입니다. 파일은 최대 64 MiB, 각 변은 장치 한도 안에서
+  1~8192픽셀까지 지원합니다.
+- `ui.image`는 논리 픽셀로 지정한 대상 사각형에 맞춰 이미지를 늘리거나 줄입니다.
+  `ui.image_region(&w, img, src, dst)`는 **원본 픽셀** 단위로 지정한
+  `src`만 잘라 `dst`에 그립니다. 원본 범위 안의 비어 있지 않은 사각형을
+  지정하세요. 선형 보간할 때도 그 안쪽 픽셀만 사용합니다. 두 함수 모두
+  그리는 순서와 `clip`, `round_clip`을 따릅니다.
+- 핸들은 이미지를 만든 창에서만 유효합니다. `ui.free_image`로 해제하면
+  복사본도 무효가 됩니다. 이미 그리도록 등록한 내용은 다음 `clear`까지
+  유지됩니다. 창을 닫으면 남은 이미지를 모두 해제합니다.
 
 ## 키보드, 클립보드와 고정 폭 글자
 
@@ -185,6 +227,10 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
 | `jbuild test headless/dma` | jway의 선택적 EGL 빌드로 같은 동작을 확인하고 크기를 바꾼 뒤에도 DMA-BUF를 쓰는지 검사합니다. |
 | `jbuild test dmabuf/stride` | 창 크기를 바꿔 가며 이웃한 jway 저장소의 EGL 코드로 가져온 모든 픽셀 비교. 작업 공간의 Jihoop Script, EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |
 | `jbuild test selection/utf8` | 전용 jway 화면의 두 Wayland 창에서 한글과 256 KiB 선택 영역을 서로 복사합니다. Vulkan과 Jihoop Script가 필요합니다. |
+| `jbuild -C ../image test decoder/invalid codecs` | 이웃 image 저장소에서 파일 및 메모리 디코딩 확인. |
+| `jbuild test images` | Vulkan으로 RGBA, 크기 조절, 자르기, 수명과 파일 픽셀 검사. |
+| `jbuild test viewer/playback` | jway에서 자르기와 창 크기를 바꾸며 GIF 프레임을 비교합니다. Vulkan과 Jihoop Script가 필요합니다. |
+| `jbuild test viewer/resize` | jway에서 PNG를 열고 창 크기와 자르기 모드를 바꿔 검사합니다. Vulkan과 Jihoop Script가 필요합니다. |
 | `jbuild test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
 | `jbuild test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |
 | `jbuild test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`으로 검사합니다. |

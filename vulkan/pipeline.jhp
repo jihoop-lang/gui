@@ -116,7 +116,7 @@ fn graphics(r: *Renderer, vs: *vk.ShaderModule, fs: *vk.ShaderModule) -> bool {
 fn pipeline(a: *mem.Arena, r: *Renderer) -> bool {
     var layout = zeroed(vk.PipelineLayoutCreateInfo)
     layout.sType = 30
-    var constants = vk.PushConstantRange { stageFlags: 16, offset: 0, size: 20 }
+    var constants = vk.PushConstantRange { stageFlags: 16, offset: 0, size: CUT_BYTES }
     layout.pushConstantRangeCount = 1
     layout.pPushConstantRanges = &constants
     layout.setLayoutCount = 1

@@ -10,6 +10,11 @@ target counter "Build the counter example" {
     exec "${jihoop}" "build" "-O0" "--offline" "examples/counter.jhp" "-o" "out/counter"
 }
 
+target image "Build the image viewer" {
+    exec "mkdir" "-p" "out"
+    exec "${jihoop}" "build" "-O0" "--offline" "examples/image.jhp" "-o" "out/image"
+}
+
 target compositor "Build the private Wayland test server" {
     exec "${self}" "-C" "../jway" "build"
 }
@@ -72,6 +77,9 @@ group compile "Build the examples and render tests without a display" {
     test counter "Compile the counter example" {
         exec "${jihoop}" "build" "${variant}" "examples/counter.jhp" "-o" "${tmp}/counter"
     }
+    test image "Compile the viewer with Jihoop image decoders" {
+        exec "${jihoop}" "build" "${variant}" "examples/image.jhp" "-o" "${tmp}/image"
+    }
     test gpu "Compile the Vulkan readback client" {
         exec "${jihoop}" "build" "${variant}" "tests/gpu.jhp" "-o" "${tmp}/gpu"
     }
@@ -96,8 +104,17 @@ group package "Cross-builds, shader generation and public imports" {
         write "${tmp}/jihoop.jihoop" `package "consumer" { entry "main.jhp" }
 dep gui path "../../.."
 `
+        // Reuse the pinned checkouts under the consumer's gui dependency.
+        exec "ln" "-s" "${root}/.jihoop" "${tmp}/.jihoop"
+        exec "sh" "-eu" "-c" `sed 's|^pin "|pin "gui/|' jihoop.lock > "$1/jihoop.lock"` "pins" "${tmp}"
         exec "${jihoop}" "run" "-O3" "--offline" "${tmp}/main.jhp"
     }
+}
+
+fixture image_window {
+    needs image
+    needs compositor
+    env "JWAY" "${root}/../jway/out/jway"
 }
 
 fixture private {
@@ -111,3 +128,4 @@ fixture private {
 }
 
 include "tests/rendering.jtest"
+include "tests/images.jtest"

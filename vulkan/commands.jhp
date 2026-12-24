@@ -9,6 +9,7 @@ fn valid(r: *Renderer, out: *Output, frame: *Frame) -> bool {
         let b = frame.batches + i
         if b.x < 0 || b.y < 0 || b.width <= 0 || b.height <= 0 ||
            b.x > out.width - b.width || b.y > out.height - b.height ||
+           b.slot < 0 || b.slot > r.image_count || (b.slot != 0 && r.images[b.slot - 1].sample.set == null) ||
            b.first != first || b.count <= 0 || b.count > frame.count - first { return false }
         first += b.count
         i += 1
@@ -46,22 +47,20 @@ fn region(width: i64, height: i64) -> vk.BufferImageCopy {
     copy
 }
 
-fn upload(r: *Renderer, frame: *Frame) {
+// Both the glyph atlas and user images replace the whole sampled area.
+fn transfer(r: *Renderer, dst: *Sample, src: *Storage, width: i64, height: i64) {
     let cmd = r.commands
-    copy_bytes(r.upload.mapped, frame.atlas as *u8, frame.rows * r.side * 4)
-    // Every sampled texel is populated from the CPU atlas on a serial
-    // change. The previous contents of this mip level may be discarded.
     var barrier = zeroed(vk.ImageMemoryBarrier)
     barrier.sType = 45
     barrier.srcQueueFamilyIndex = NO_FAMILY
     barrier.dstQueueFamilyIndex = NO_FAMILY
-    barrier.image = r.atlas.image
+    barrier.image = dst.texture.image
     barrier.subresourceRange = color_range()
     barrier.newLayout = TRANSFER_TARGET
     barrier.dstAccessMask = 0x1000
     r.d.cmdPipelineBarrier(cmd, 1, 0x1000, 0, 0, null, 0, null, 1, &barrier)
-    var copy = region(r.side, frame.rows)
-    r.d.cmdCopyBufferToImage(cmd, r.upload.handle, r.atlas.image, TRANSFER_TARGET, 1, &copy)
+    var copy = region(width, height)
+    r.d.cmdCopyBufferToImage(cmd, src.handle, dst.texture.image, TRANSFER_TARGET, 1, &copy)
     barrier.oldLayout = TRANSFER_TARGET
     barrier.newLayout = SHADER_READ
     barrier.srcAccessMask = 0x1000
@@ -97,14 +96,19 @@ fn draw(r: *Renderer, frame: *Frame) {
         var offset = 0u64
         d.cmdSetViewport(cmd, 0, 1, &viewport)
         d.cmdBindPipeline(cmd, 0, r.pipeline)
-        d.cmdBindDescriptorSets(cmd, 0, r.layout, 0, 1, &r.set, 0, null)
+        var bound = -1
         d.cmdBindVertexBuffers(cmd, 0, 1, &r.vertices.handle, &offset)
         var i = 0
         while i < frame.groups {
             let b = frame.batches + i
+            if bound != b.slot {
+                bound = b.slot
+                let source = if bound == 0 { &r.atlas } else { &r.images[bound - 1].sample }
+                d.cmdBindDescriptorSets(cmd, 0, r.layout, 0, 1, &source.set, 0, null)
+            }
             var clip = rectangle(b.x, b.y, b.width, b.height)
             d.cmdSetScissor(cmd, 0, 1, &clip)
-            d.cmdPushConstants(cmd, r.layout, 16, 0, 20, (&b.cut) as *u8)
+            d.cmdPushConstants(cmd, r.layout, 16, 0, CUT_BYTES, (&b.cut) as *u8)
             d.cmdDraw(cmd, 4, b.count as u32, 0, b.first as u32)
             i += 1
         }
@@ -142,19 +146,30 @@ fn present_copy(r: *Renderer, out: *Output) {
     }
 }
 
-fn record(r: *Renderer, out: *Output, frame: *Frame) -> bool {
-    if !vertices(r, frame) || !check(r.d.resetCommandPool(r.device, r.pool, 0), "vkResetCommandPool") { return false }
+fn begin(r: *Renderer) -> bool {
+    if !check(r.d.resetCommandPool(r.device, r.pool, 0), "vkResetCommandPool") { return false }
     var start = zeroed(vk.CommandBufferBeginInfo)
     start.sType = 42
     start.flags = 1 // one-time submit
-    if !check(r.d.beginCommandBuffer(r.commands, &start), "vkBeginCommandBuffer") { return false }
-    if frame.serial != r.serial { upload(r, frame) }
-    draw(r, frame)
-    present_copy(r, out)
-    check(r.d.endCommandBuffer(r.commands), "vkEndCommandBuffer")
+    check(r.d.beginCommandBuffer(r.commands, &start), "vkBeginCommandBuffer")
 }
 
-fn submit(r: *Renderer, out: *Output, frame: *Frame) -> bool {
+fn record(r: *Renderer, out: *Output, frame: *Frame) -> bool {
+    if !vertices(r, frame) || !begin(r) { return false }
+    if frame.serial != r.serial {
+        copy_bytes(r.upload.mapped, frame.atlas as *u8, frame.rows * r.side * 4)
+        transfer(r, &r.atlas, &r.upload, r.side, frame.rows)
+    }
+    draw(r, frame)
+    present_copy(r, out)
+    if !execute(r) { return false }
+    r.serial = frame.serial
+    out.external = out.dma
+    true
+}
+
+fn execute(r: *Renderer) -> bool {
+    if !check(r.d.endCommandBuffer(r.commands), "vkEndCommandBuffer") { return false }
     var submit = zeroed(vk.SubmitInfo)
     submit.sType = 4
     submit.commandBufferCount = 1
@@ -166,7 +181,5 @@ fn submit(r: *Renderer, out: *Output, frame: *Frame) -> bool {
         d.deviceWaitIdle(r.device)
         return false
     }
-    r.serial = frame.serial
-    out.external = out.dma
     true
 }

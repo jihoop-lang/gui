@@ -9,3 +9,4 @@ pub import "src/text.jhp" *
 pub import "src/button.jhp" *
 pub import "src/capture.jhp" { capture }
 pub import "font/mod.jhp" { Face }
+pub import "src/image.jhp" *

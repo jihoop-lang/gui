@@ -36,4 +36,6 @@ jobs:
           path: jbuild
           persist-credentials: false
       - run: ./jbuild/bootstrap
+      - run: ../jihoop/out/jihoop fetch
+        working-directory: gui
       - run: ./jbuild/out/jbuild -C gui test

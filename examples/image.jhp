@@ -1,0 +1,92 @@
+// Space switches between fitting the whole picture and filling the window.
+import "../mod.jhp" as ui
+import std.io { put }
+import image as codec
+import libjihoop.linux { os_millis }
+
+fn at_least_one(n: i64) -> i64 { if n < 1 { 1 } else { n } }
+
+fn draw(w: *ui.Window, img: ui.Image, crop: bool) -> bool {
+    if !ui.clear(w, 0x11131f) { return false }
+    let wide = img.width * w.height > img.height * w.width
+    if crop {
+        var width = img.width
+        var height = img.height
+        if wide { width = at_least_one(img.height * w.width / w.height) }
+        else { height = at_least_one(img.width * w.height / w.width) }
+        let src = ui.rect((img.width - width) / 2, (img.height - height) / 2, width, height)
+        return ui.image_region(w, img, src, ui.rect(0, 0, w.width, w.height))
+    }
+    var width = w.width
+    var height = w.height
+    if wide { height = at_least_one(w.width * img.height / img.width) }
+    else { width = at_least_one(w.height * img.width / img.height) }
+    ui.image(w, img, ui.rect((w.width - width) / 2, (w.height - height) / 2, width, height))
+}
+
+fn upload(w: *ui.Window, b: *codec.Bitmap) -> ui.Image {
+    ui.image_rgba(w, b.width, b.height, b.pixels, b.width*b.height*4)
+}
+
+fn show(w: *ui.Window, first: ui.Image, s: *codec.Sequence) -> i64 {
+    var img = first
+    var due = 0
+    var crop = false
+    var redraw = true
+    while true {
+        if redraw && (!draw(w, img, crop) || !ui.present(w)) { return 3 }
+        redraw = false
+        var wait = -1
+        if s != null && s.has_next {
+            // Schedule from presentation. Resizes and key presses do not
+            // restart the timer. Bound the rate for GIFs with zero delay.
+            let now = os_millis()
+            if due == 0 { due = now + (if s.delay_ms < 10 { 10 } else { s.delay_ms }) }
+            wait = due - now
+            if wait <= 0 {
+                if !codec.advance(s) || !ui.free_image(w, img) { return 3 }
+                img = upload(w, s.current)
+                if img.width == 0 { return 3 }
+                due = 0
+                redraw = true
+                continue
+            }
+        }
+        match ui.poll(w, wait) {
+            ui.Redraw => { redraw = true }
+            ui.Key(key) => {
+                if key == 27 { return 0 }
+                if key == 32 { crop = !crop; redraw = true }
+            }
+            ui.Quit => { return 0 }
+            ui.Failed => { return 4 }
+            _ => {}
+        }
+    }
+    0
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    let path = if argc > 1 { argv[1] } else { "examples/hello.png" }
+    var w = zeroed(ui.Window)
+    if !ui.open(&w, "Jihoop Image", 800, 600, argv + argc + 1) {
+        put(2, "could not initialize Wayland or Vulkan\n")
+        return 1
+    }
+    var sequence = codec.open(path)
+    if sequence == null {
+        put(2, "could not load image (expected PNG, JPEG, BMP, QOI, GIF or lossless WebP)\n")
+        ui.close(&w)
+        return 2
+    }
+    let first = upload(&w, sequence.current)
+    // Static files need only the GPU copy for the rest of the window lifetime.
+    if !sequence.has_next {
+        codec.close(sequence)
+        sequence = null
+    }
+    let status = if first.width == 0 { 3 } else { show(&w, first, sequence) }
+    codec.close(sequence)
+    ui.close(&w)
+    status
+}
