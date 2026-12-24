@@ -7,8 +7,8 @@ import std.io { put }
 
 fn frame(r: *gpu.Renderer, out: *gpu.Output, w: i64, h: i64) -> bool {
     if !gpu.prepare(r, out, w, h, true) { return false }
-    var atlas = zeroed([256]u8)
-    atlas[0] = 255
+    var atlas = zeroed([256]u32)
+    atlas[0] = 0xffffffffu32
     var q = gpu.Quad {
         frame: f32x4(-1.0, -1.0, 2.0, 0.0), effect: f32x4(0.0, 2.0, 1.0, 0.0)
         uv: f32x4(0.03125, 0.03125, 0.0, 0.0)

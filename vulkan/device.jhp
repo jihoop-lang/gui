@@ -33,7 +33,6 @@ fn formats(r: *Renderer, gpu: *vk.PhysicalDevice) -> bool {
     r.d.getPhysicalDeviceFormatProperties(gpu, BGRA, &fmt)
     // Color attachment, blend, transfer source.
     if (fmt.optimalTilingFeatures & 0x4180) != 0x4180 { return false }
-    r.d.getPhysicalDeviceFormatProperties(gpu, R8, &fmt)
     // Sampled image, linear filtering, transfer destination.
     (fmt.optimalTilingFeatures & 0x9001) == 0x9001
 }

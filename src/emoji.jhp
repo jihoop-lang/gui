@@ -1,0 +1,152 @@
+// Optional system shaping for emoji only. Ordinary text stays on the
+// built-in outline path. Cache both hits and misses for one atlas lifetime.
+import "../font/mod.jhp" as font
+import std.arena as mem
+import std.bytes { equal_bytes }
+import std.utf8
+import std.ffi
+
+struct Ink { x: i32, y: i32, width: i32, height: i32 }
+struct Entry {
+    data: *u8, bytes: i64, side: i64, glyph: font.Glyph, next: *Entry
+}
+
+pub struct Renderer {
+    enabled: bool, tried: bool, lib: *u8, outline: *font.Face
+    buckets: **Entry, count: i64
+    surface: cfn(*u32, i32, i32, i32, i32) -> *u8
+    create: cfn(*u8) -> *u8
+    scale: cfn(*u8, f64, f64)
+    move: cfn(*u8, f64, f64)
+    destroy: cfn(*u8)
+    finish: cfn(*u8)
+    layout: cfn(*u8) -> *u8
+    describe: cfn(*u8) -> *u8
+    size: cfn(*u8, f64)
+    select: cfn(*u8, *u8)
+    free: cfn(*u8)
+    text: cfn(*u8, *u8, i32)
+    unknown: cfn(*u8) -> i32
+    extents: cfn(*u8, *Ink, *Ink)
+    show: cfn(*u8, *u8)
+    unref: cfn(*u8)
+}
+
+pub fn reset(r: *Renderer) {
+    r.buckets = null
+    r.count = 0
+}
+
+pub fn close(r: *Renderer) {
+    if r.lib != null { ffi.close(r.lib) }
+    *r = zeroed(Renderer)
+}
+
+fn available(r: *Renderer) -> bool {
+    if r.tried { return r.lib != null }
+    r.tried = true
+    let lib = ffi.open("libpangocairo-1.0.so.0")
+    if lib == null { return false }
+    if !ffi.bind(lib, "cairo_image_surface_create_for_data", &r.surface) ||
+       !ffi.bind(lib, "cairo_create", &r.create) ||
+       !ffi.bind(lib, "cairo_scale", &r.scale) ||
+       !ffi.bind(lib, "cairo_move_to", &r.move) ||
+       !ffi.bind(lib, "cairo_destroy", &r.destroy) ||
+       !ffi.bind(lib, "cairo_surface_destroy", &r.finish) ||
+       !ffi.bind(lib, "pango_cairo_create_layout", &r.layout) ||
+       !ffi.bind(lib, "pango_font_description_from_string", &r.describe) ||
+       !ffi.bind(lib, "pango_font_description_set_absolute_size", &r.size) ||
+       !ffi.bind(lib, "pango_layout_set_font_description", &r.select) ||
+       !ffi.bind(lib, "pango_font_description_free", &r.free) ||
+       !ffi.bind(lib, "pango_layout_set_text", &r.text) ||
+       !ffi.bind(lib, "pango_layout_get_unknown_glyphs_count", &r.unknown) ||
+       !ffi.bind(lib, "pango_layout_get_pixel_extents", &r.extents) ||
+       !ffi.bind(lib, "pango_cairo_show_layout", &r.show) ||
+       !ffi.bind(lib, "g_object_unref", &r.unref) {
+        ffi.close(lib)
+        return false
+    }
+    r.lib = lib
+    true
+}
+
+fn candidate(data: *u8, bytes: i64) -> bool {
+    if bytes < 3 || bytes > 128 { return false }
+    let first = utf8.decode(data, bytes)
+    if !first.valid { return false }
+    let cp = first.code
+    var emoji = (cp >= 0x1f000 && cp <= 0x1faff) || (cp >= 0x2600 && cp <= 0x27bf)
+    var i = first.width
+    while i < bytes {
+        let part = utf8.decode(data + i, bytes - i)
+        if !part.valid || part.code == 0xfe0e || part.code < 32 { return false }
+        if part.code == 0xfe0f { emoji = true }
+        i += part.width
+    }
+    emoji
+}
+
+fn raster(r: *Renderer, e: *Entry, pixels: *u32) -> bool {
+    let side = e.side
+    // Cairo ARGB32 uses native-endian premultiplied pixels.
+    let surface = r.surface(pixels, 0, side as i32, side as i32, (side * 4) as i32)
+    let cr = r.create(surface)
+    let layout = r.layout(cr)
+    let desc = r.describe("Noto Color Emoji, emoji")
+    r.size(desc, (side * 1024) as f64)
+    r.select(layout, desc)
+    r.free(desc)
+    r.text(layout, e.data, e.bytes as i32)
+    var ink = zeroed(Ink)
+    r.extents(layout, &ink, null)
+    if ink.width > 0 && ink.height > 0 && r.unknown(layout) == 0 {
+        let extent = if ink.width > ink.height { ink.width } else { ink.height }
+        let scale = side as f64 / extent as f64
+        r.scale(cr, scale, scale)
+        r.move(cr, (extent - ink.width) as f64 / 2.0 - ink.x as f64,
+                   (extent - ink.height) as f64 / 2.0 - ink.y as f64)
+        r.show(cr, layout)
+    }
+    r.unref(layout)
+    r.destroy(cr)
+    r.finish(surface)
+    // A monochrome system fallback paints with Cairo's default black.
+    // Let the terminal tint its own outline in that case.
+    var i = 0
+    while i < side * side {
+        if (pixels[i] & 0xffffffu32) != 0 { return true }
+        i += 1
+    }
+    false
+}
+
+pub fn lookup(r: *Renderer, sheet: *font.Atlas, data: *u8, bytes: i64, side: i64) -> *font.Glyph {
+    if !r.enabled || side < 1 || !candidate(data, bytes) || !available(r) { return null }
+    if r.buckets == null { r.buckets = mem.alloc_array(*Entry, sheet.a, 1024) }
+    var key = side
+    var i = 0
+    while i < bytes {
+        key = (key * 31 + data[i] as i64) & 1023
+        i += 1
+    }
+    var e = r.buckets[key]
+    while e != null {
+        if e.side == side && e.bytes == bytes && equal_bytes(e.data, data, bytes) {
+            return if e.glyph.width == 0 { null } else { &e.glyph }
+        }
+        e = e.next
+    }
+    if sheet.full || r.count >= 16384 { return null }
+    e = mem.alloc_one(Entry, sheet.a)
+    e.data = mem.substring(sheet.a, data, bytes)
+    e.bytes = bytes
+    e.side = side
+    e.next = r.buckets[key]
+    r.buckets[key] = e
+    r.count += 1
+    let scratch = mem.arena()
+    let pixels = mem.alloc_array(u32, scratch, side * side)
+    let ok = raster(r, e, pixels) && font.bitmap(sheet, pixels, side, &e.glyph)
+    mem.release(scratch)
+    if ok { &e.glyph } else { null }
+}

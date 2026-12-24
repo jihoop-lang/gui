@@ -6,7 +6,7 @@ Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 예제는 Wayland 창을 열고 Vulkan으로 그림을 그립니다.
 배포본에 포함된 한글 TrueType 글꼴도 직접 읽어 배치하고 래스터화합니다.
 프레임워크는 `std.ffi`로 `libvulkan.so.1`을 엽니다.
-SDL, Pango, Cairo, FreeType, libwayland 바인딩은 쓰지 않습니다.
+선택 기능인 컬러 이모지를 그릴 때만 Pango와 Cairo를 사용합니다.
 
 **0.2.0으로 업데이트할 때** · 창을 열려면 Wayland가 필요합니다. 오프스크린
 렌더링은 디스플레이 없이도 사용할 수 있습니다. `ui.enable_text_input`을
@@ -135,6 +135,10 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
   `pixels`를 설정하고 프레임 안에서 글자마다
   `ui.cell_text(&w, style, rect, data, bytes, rgb)`를 호출합니다.
   셀 경계를 넘어가는 부분은 자르고 입력 데이터는 보관하지 않습니다.
+  `style.fallback[1] = ui.emoji_fallback(&w)`로 이 창의 셀에서 컬러 이모지를
+  켜고 설치된 흑백 대체 글꼴을 불러옵니다. 컬러 표시에는 Noto Color Emoji 같은
+  호환 글꼴과 `libpangocairo-1.0.so.0`이 필요합니다.
+  `jbuild test emoji/clusters`로 두 가지를 함께 확인할 수 있습니다.
   [셀 렌더링 검사](tests/cells.jhp)에서 사용 예를 볼 수 있습니다.
 
 ## 한 프레임이 화면에 나오기까지
@@ -143,7 +147,7 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
   디스크립터를 할당한 뒤 프레임마다 명령을 기록하고 펜스로 완료를 확인합니다.
   [Jihoop 셰이더 코드](vulkan/shaders.jhp)가 인스턴스별 삼각형 스트립과
   둥근 사각형의 거리 함수로 가장자리를 부드럽게 그리는 SPIR-V를 생성합니다.
-  글자 모양은 R8 아틀라스에서 읽습니다.
+  흰색 글자 마스크와 컬러 이모지는 알파를 미리 곱한 BGRA 아틀라스에서 읽습니다.
 - [TrueType](font/mod.jhp) 코드는 `glyf` 윤곽선, 단순 및 합성 글리프,
   cmap 4와 12, 글자 폭과 기본 커닝 쌍을 읽습니다. 2차 곡선을 선분으로
   나누고 한 픽셀 높이마다 여덟 줄에서 감김 수가 0이 아닌 부분의 면적을

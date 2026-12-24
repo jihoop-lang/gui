@@ -1,3 +1,4 @@
+import "emoji.jhp" as emoji
 import "../vulkan/mod.jhp" as gpu
 import "../wayland/mod.jhp" as wl
 import "../font/mod.jhp" as font
@@ -14,6 +15,7 @@ pub struct Window {
     width: i64, height: i64, scale: i64, pixels_w: i64, pixels_h: i64
     arena: *mem.Arena, wayland: wl.Display
     renderer: gpu.Renderer, outputs: [2]gpu.Output, readback: gpu.Output
+    emoji: emoji.Renderer
     sheet: *font.Atlas, frame: gpu.Frame, capacity: i64, reserved: i64
     glyphs: *mem.Arena, generation: i64, rebuilt: bool, refresh: bool
     clips: [32]Rect, cuts: [32]gpu.Cut, depth: i64, clip_id: i64
@@ -29,6 +31,7 @@ pub fn close(w: *Window) {
         gpu.release(&w.renderer, &w.readback)
     }
     gpu.close(&w.renderer)
+    emoji.close(&w.emoji)
     if w.glyphs != null { mem.release(w.glyphs) }
     mem.release(w.arena)
     *w = zeroed(Window)

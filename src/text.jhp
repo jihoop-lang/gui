@@ -1,3 +1,4 @@
+import "emoji.jhp" as emoji
 import "../font/mod.jhp" as font
 import "window.jhp" { Window }
 import "coords.jhp" { Rect, rect, scaled, bounded, physical, intersect }
@@ -94,6 +95,24 @@ pub fn text(w: *Window, label: *Label, x: i64, y: i64, rgb: i64) -> bool {
     }
     true
 }
+// Enable color clusters for this window and return an optional outline
+// face for the caller's fallback list when system shaping is unavailable.
+pub fn emoji_fallback(w: *Window) -> *font.Face {
+    if w.arena == null { return null }
+    if !w.emoji.enabled {
+        w.emoji.enabled = true
+        let paths = ["/usr/share/fonts/google-noto-emoji-fonts/NotoEmoji-Regular.ttf",
+                     "/usr/share/fonts/truetype/noto/NotoEmoji-Regular.ttf",
+                     "/usr/share/fonts/gdouros-symbola/Symbola.ttf"]
+        var i = 0
+        while i < 3 && w.emoji.outline == null {
+            w.emoji.outline = load_font(w, paths[i])
+            i += 1
+        }
+    }
+    w.emoji.outline
+}
+
 // One UTF-8 cluster in a fixed cell, as used by code editors and grids.
 // The caller chooses the cell span. Blit cropped masks directly from the
 // shared atlas without allocating a Label or changing the scissor per cell.
@@ -105,6 +124,14 @@ pub fn cell_text(w: *Window, style: CellFont, cell: Rect, data: *u8, bytes: i64,
     let px = scaled(style.pixels, w.scale)
     if px < 1 || px > 512 { return false }
     let area = physical(cell, w.scale)
+    var side = px
+    if area.width < side { side = area.width }
+    if area.height < side { side = area.height }
+    let color = emoji.lookup(&w.emoji, w.sheet, data, bytes, side)
+    if color != null {
+        let box = rect(area.x + (area.width - side) / 2, area.y + (area.height - side) / 2, side, side)
+        return mask(w, box, color.x, color.y, solid(0xffffff))
+    }
     var i = 0
     while i < bytes {
         var consumed = 0

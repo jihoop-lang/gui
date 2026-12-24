@@ -5,8 +5,8 @@
 A Linux window and 2D drawing library written in Jihoop. The examples
 open a native Wayland window, draw with Vulkan, and lay out and
 rasterize a bundled Korean TrueType font. The framework loads
-`libvulkan.so.1` through `std.ffi`. No SDL, Pango, Cairo, FreeType or
-libwayland bindings are used by the framework.
+`libvulkan.so.1` through `std.ffi`. Only the optional color emoji path
+uses Pango and Cairo.
 
 **Upgrading to 0.2.0** · Windows now require Wayland. Offscreen rendering
 still works without a display. Remove the `entries` argument from
@@ -134,6 +134,10 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
   faces and `pixels` on a `ui.CellFont`. Call
   `ui.cell_text(&w, style, rect, data, bytes, rgb)` once per UTF-8 cluster
   during a frame. It clips to the cell without retaining the input.
+  Set `style.fallback[1] = ui.emoji_fallback(&w)` to enable color emoji
+  for cells in this window and load a monochrome fallback when available.
+  Color requires a compatible system font such as Noto Color Emoji and
+  `libpangocairo-1.0.so.0`. Run `jbuild test emoji/clusters` to check both.
   See [the cell rendering test](tests/cells.jhp).
 
 ## How a frame reaches the screen
@@ -142,7 +146,7 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
   buffers and descriptors, and records and fences each frame.
   [Jihoop shader code](vulkan/shaders.jhp) emits SPIR-V words for an
   instanced triangle strip and an antialiased rounded-rectangle distance
-  function. A sampled R8 atlas supplies glyph coverage.
+  function. A premultiplied BGRA atlas holds white masks and color emoji.
 - [TrueType](font/mod.jhp) reads `glyf` outlines, simple and composite
   glyphs, cmap 4/12, advances and basic kern pairs. It flattens quadratic
   curves and accumulates nonzero winding coverage on eight subscanlines.

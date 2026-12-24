@@ -81,7 +81,7 @@ fn graphics(r: *Renderer, vs: *vk.ShaderModule, fs: *vk.ShaderModule) -> bool {
     // Straight-alpha colors with source-over composition.
     var color = zeroed(vk.PipelineColorBlendAttachmentState)
     color.blendEnable = 1
-    color.srcColorBlendFactor = 6
+    color.srcColorBlendFactor = 1
     color.dstColorBlendFactor = 7
     color.srcAlphaBlendFactor = 1
     color.dstAlphaBlendFactor = 7

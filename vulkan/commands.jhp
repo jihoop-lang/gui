@@ -48,7 +48,7 @@ fn region(width: i64, height: i64) -> vk.BufferImageCopy {
 
 fn upload(r: *Renderer, frame: *Frame) {
     let cmd = r.commands
-    copy_bytes(r.upload.mapped, frame.atlas, frame.rows * r.side)
+    copy_bytes(r.upload.mapped, frame.atlas as *u8, frame.rows * r.side * 4)
     // Every sampled texel is populated from the CPU atlas on a serial
     // change. The previous contents of this mip level may be discarded.
     var barrier = zeroed(vk.ImageMemoryBarrier)

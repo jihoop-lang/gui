@@ -57,7 +57,7 @@ fn saturate(m: *Shader, value: i64) -> i64 {
 
 // Signed distance to a rounded rectangle in pixel units. The inner
 // distance provides a stroke. Solid fills use a stroke wider than the box.
-// Text uses the same blend path with a sampled R8 glyph instead of white.
+// Text uses the same blend path with premultiplied white masks or color glyphs.
 pub fn fragment(a: *memory.Arena) -> *Shader {
     let m = module(a, false)
     let color = load(m, V4, COLOR)
@@ -82,10 +82,9 @@ pub fn fragment(a: *memory.Arena) -> *Shader {
     let coverage = binary(m, FMUL, F32, saturate(m, alpha), clipped)
 
     let texel = binary(m, 87, V4, load(m, SAMPLED, ATLAS), load(m, V2, TEXCOORD))
-    let opacity = binary(m, FMUL, F32, component(m, color, 3), component(m, texel, 0))
-    let result = fresh(m)
-    op(m, 80, [V4, result, component(m, color, 0), component(m, color, 1), component(m, color, 2),
-               binary(m, FMUL, F32, opacity, coverage)])
-    store(m, PIXEL, result)
+    let opacity = binary(m, FMUL, F32, component(m, color, 3), coverage)
+    let tint = fresh(m)
+    op(m, 80, [V4, tint, component(m, color, 0), component(m, color, 1), component(m, color, 2), ONE])
+    store(m, PIXEL, binary(m, SCALE, V4, binary(m, FMUL, V4, tint, texel), opacity))
     finish(m)
 }

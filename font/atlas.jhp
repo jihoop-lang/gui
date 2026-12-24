@@ -14,7 +14,7 @@ pub struct Glyph {
 struct Shelf { y: i64, height: i64, right: i64, next: *Shelf }
 
 pub struct Atlas {
-    a: *memory.Arena, pixels: *u8, side: i64
+    a: *memory.Arena, pixels: *u32, side: i64
     buckets: **Glyph, shelves: *Shelf
     rows: i64, count: i64, serial: i64, full: bool
 }
@@ -25,8 +25,8 @@ pub fn atlas(a: *memory.Arena, side: i64) -> *Atlas {
     if side < 16 || side > 8192 || (side & (side - 1)) != 0 { return null }
     let sheet = memory.alloc_one(Atlas, a)
     sheet.a = a
-    sheet.pixels = memory.alloc(a, side * side)
-    sheet.pixels[0] = 255
+    sheet.pixels = memory.alloc_array(u32, a, side * side)
+    sheet.pixels[0] = 0xffffffffu32
     sheet.side = side
     sheet.buckets = memory.alloc_array(*Glyph, a, 4096)
     sheet.rows = 2
@@ -63,12 +63,24 @@ fn place(sheet: *Atlas, m: *Mask, g: *Glyph) -> bool {
     g.height = m.height
     g.left = m.left
     g.top = m.top
+    sheet.serial += 1
+    true
+}
+
+// Premultiplied BGRA. The caller caches the placement for this atlas.
+pub fn bitmap(sheet: *Atlas, pixels: *u32, side: i64, g: *Glyph) -> bool {
+    if sheet.full || pixels == null || side < 1 || side > sheet.side - 2 { return false }
+    var m = zeroed(Mask)
+    m.width = side
+    m.height = side
+    if !place(sheet, &m, g) { sheet.full = true; return false }
     var row = 0
-    while row < m.height {
-        copy_bytes(sheet.pixels + (g.y + row) * sheet.side + g.x, m.pixels + row * m.width, m.width)
+    while row < side {
+        let dst = sheet.pixels + (g.y + row) * sheet.side + g.x
+        copy_bytes(dst as *u8, (pixels + row * side) as *u8, side * 4)
         row += 1
     }
-    sheet.serial += 1
+    sheet.count += 1
     true
 }
 
@@ -86,6 +98,18 @@ pub fn glyph(sheet: *Atlas, f: *Face, id: i64, size: i64) -> *Glyph {
     var entry = zeroed(Glyph)
     let rendered = rasterize(scratch, f, id, size, &m)
     if rendered && !place(sheet, &m, &entry) { sheet.full = true }
+    if rendered && !sheet.full {
+        var y = 0
+        while y < m.height {
+            let dst = sheet.pixels + (entry.y + y) * sheet.side + entry.x
+            var x = 0
+            while x < m.width {
+                dst[x] = m.pixels[y * m.width + x] as u32 * 0x01010101u32
+                x += 1
+            }
+            y += 1
+        }
+    }
     memory.release(scratch)
     if !rendered || sheet.full { return null }
     entry.face = f

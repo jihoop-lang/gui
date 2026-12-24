@@ -1,0 +1,59 @@
+import "../mod.jhp" as ui
+import std.bytes { length }
+
+fn check(w: *ui.Window, entries: **u8) -> i64 {
+    var f = zeroed(ui.CellFont)
+    f.face = ui.bundled_font(w, entries, false)
+    f.pixels = 32
+    f.fallback[1] = ui.emoji_fallback(w)
+    if !ui.clear(w, 0) { return 2 }
+    let samples = ["😀", "👩‍💻", "❤️", "🇰🇷", "👍🏽", "😀"]
+    var i = 0
+    while i < 6 {
+        let s = samples[i]
+        if !ui.cell_text(w, f, ui.rect(i * 40, 0, 40, 40), s, length(s), 0) { return 3 }
+        i += 1
+    }
+    if !ui.present(w) { return 4 }
+    let p = ui.read_pixels(w) as *u32
+    if p == null { return 5 }
+    if w.sheet.count != 5 { return 6 }
+    i = 0
+    while i < 6 {
+        var colored = 0
+        var j = 0
+        while j < 1600 {
+            let x = j % 40
+            let y = j / 40
+            let pixel = p[y * 240 + i * 40 + x]
+            if i == 5 && pixel != p[y * 240 + x] { return 7 }
+            if (x < 4 || x >= 36 || y < 4 || y >= 36) && pixel != 0xff000000u32 { return 8 }
+            if (pixel & 255) != ((pixel >> 16) & 255) { colored += 1 }
+            j += 1
+        }
+        if colored < 20 { return 10 + i }
+        i += 1
+    }
+    // VS15 requests text even when the same face is cached in color.
+    if !ui.clear(w, 0) || !ui.cell_text(w, f, ui.rect(0, 0, 40, 40), "😀︎", 7, 0) ||
+       !ui.present(w) { return 17 }
+    let plain = ui.read_pixels(w) as *u32
+    if plain == null { return 18 }
+    i = 0
+    while i < 240 * 40 {
+        if plain[i] != 0xff000000u32 { return 19 }
+        i += 1
+    }
+    w.sheet.full = true
+    if !ui.clear(w, 0) || !ui.cell_text(w, f, ui.rect(0, 0, 40, 40), "😀", 4, 0) ||
+       w.sheet.count != 1 || !ui.present(w) { return 16 }
+    0
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    var w = zeroed(ui.Window)
+    if !ui.offscreen(&w, 240, 40) { return 1 }
+    let result = check(&w, argv + argc + 1)
+    ui.close(&w)
+    result
+}

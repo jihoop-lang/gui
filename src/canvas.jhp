@@ -1,3 +1,4 @@
+import "emoji.jhp" as emoji
 import "window.jhp" { Window }
 import "coords.jhp" { Rect, rect, physical, intersect, bounded }
 import "../vulkan/mod.jhp" as gpu
@@ -25,6 +26,7 @@ pub fn clear(w: *Window, rgb: i64) -> bool {
     w.rebuilt = w.sheet.full
     if w.rebuilt {
         let serial = w.sheet.serial
+        emoji.reset(&w.emoji)
         reset_arena(w.glyphs)
         w.sheet = font.atlas(w.glyphs, w.renderer.side)
         w.sheet.serial = serial + 1

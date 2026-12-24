@@ -18,6 +18,13 @@ group smoke "Offscreen Vulkan rendering and readback" optional {
     }
 }
 
+group emoji "PangoCairo and Noto Color Emoji with Vulkan" optional {
+    matrix "-O0" "-O3"
+    test clusters "Keep color, text selectors and cell bounds across atlas resets" {
+        exec "${jihoop}" "run" "${variant}" "tests/emoji.jhp" timeout 35
+    }
+}
+
 group dmabuf "Vulkan to EGL linear DMA-BUF import on a hardware GPU" optional {
     test stride "Read every pixel of narrow and fullscreen exports through an independent EGL importer" {
         exec "${jihoop}" "build" "-O3" "tests/dmabuf.jhp" "-o" "${tmp}/producer"

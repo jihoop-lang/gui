@@ -24,7 +24,7 @@ pub struct Frame {
     clear: f32x4
     quads: *Quad, count: i64
     batches: *Batch, groups: i64
-    atlas: *u8, rows: i64, serial: i64
+    atlas: *u32, rows: i64, serial: i64
 }
 
 struct Storage { handle: *vk.Buffer, memory: *vk.DeviceMemory, mapped: *u8, size: i64 }
@@ -47,7 +47,6 @@ pub struct Renderer {
 }
 
 const BGRA: i32 = 44
-const R8: i32 = 9
 const COLOR_ATTACHMENT: i32 = 2
 const SHADER_READ: i32 = 5
 const TRANSFER_SOURCE: i32 = 6
@@ -94,8 +93,8 @@ pub fn open(r: *Renderer, side: i64, allow_dma: bool) -> bool {
     let a = mem.arena()
     r.side = side
     let ok = vk.resolve(r.library, &r.d) && start(a, r, allow_dma) &&
-             texture(r, &r.atlas, side, side, R8, 6) &&
-             storage(r, &r.upload, side * side, 1, false) &&
+             texture(r, &r.atlas, side, side, BGRA, 6) &&
+             storage(r, &r.upload, side * side * 4, 1, false) &&
              descriptors(r) && render_pass(r) && pipeline(a, r)
     mem.release(a)
     if !ok { close(r) }

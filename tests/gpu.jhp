@@ -5,8 +5,8 @@ import std.io *
 fn check(r: *gpu.Renderer, out: *gpu.Output) -> i64 {
     if size_of(gpu.Quad) != 96 || gpu.prepare(r, out, 0, 64, false) { return 2 }
     if !gpu.prepare(r, out, 64, 64, false) { return 3 }
-    var tile = zeroed([256]u8)
-    tile[0] = 255
+    var tile = zeroed([256]u32)
+    tile[0] = 0xffffffffu32
     var frame = zeroed(gpu.Frame)
     frame.atlas = &tile[0]
     frame.serial = 1
