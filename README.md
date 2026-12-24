@@ -1,4 +1,4 @@
-# gui 0.4.0
+# gui 0.4.1
 
 [Manual](https://jihoop-lang.github.io/gui/) · [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp) · [Image viewer](examples/image.jhp)
 
@@ -8,10 +8,10 @@ rasterize a bundled Korean TrueType font. The framework loads
 `libvulkan.so.1` through `std.ffi`. Only the optional color emoji path
 uses Pango and Cairo.
 
-**New in 0.4.0** · Use [`ui.fit_image` and `ui.Playback`](#display-an-image)
+**Image playback** · Use [`ui.fit_image` and `ui.Playback`](#display-an-image)
 to fit pictures to a window and schedule GIF frames from a file or a memory buffer.
-The release uses [image 0.2.0](https://github.com/jihoop-lang/image)
-and [compress 0.1.0](https://github.com/jihoop-lang/compress/releases/tag/v0.1.0).
+Version 0.4.1 uses [image 0.2.1](https://github.com/jihoop-lang/image/releases/tag/v0.2.1)
+and [compress 0.1.1](https://github.com/jihoop-lang/compress/releases/tag/v0.1.1).
 
 **Upgrading from 0.1.0** · Windows now require Wayland. Offscreen rendering
 still works without a display. Remove the `entries` argument from
@@ -28,7 +28,7 @@ device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
-Use `jpm install gui --tag v0.4.0` to install the landscape example with its fonts.
+Use `jpm install gui --tag v0.4.1` to install the landscape example with its fonts.
 Run it with `gui`. For builds and tests in this checkout, use
 [jbuild](https://github.com/jihoop-lang/jbuild). Fetch the locked dependencies
 once before building offline. With sibling checkouts, you can use
@@ -63,7 +63,7 @@ is a smaller starting point. Run it from the checkout with
 Run `jpm deps add gui` in the project or select this release with Jihoop.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.4.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.4.1
 ```
 
 Commit `jihoop.jihoop` and `jihoop.lock` together. Import the

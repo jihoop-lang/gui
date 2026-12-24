@@ -1,4 +1,4 @@
-# gui 0.4.0
+# gui 0.4.1
 
 [사용 설명서](https://jihoop-lang.github.io/gui/ko/) · [English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp) · [이미지 뷰어](examples/image.jhp)
 
@@ -8,10 +8,10 @@ Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 프레임워크는 `std.ffi`로 `libvulkan.so.1`을 엽니다.
 선택 기능인 컬러 이모지를 그릴 때만 Pango와 Cairo를 사용합니다.
 
-**0.4.0의 변경 사항** · [`ui.fit_image`와 `ui.Playback`](#이미지-표시하기)으로
+**이미지 재생** · [`ui.fit_image`와 `ui.Playback`](#이미지-표시하기)으로
 창 크기에 맞게 그림을 배치하고 파일이나 메모리 버퍼에서 읽은 GIF를
-재생할 수 있습니다. [image 0.2.0](https://github.com/jihoop-lang/image)과
-[compress 0.1.0](https://github.com/jihoop-lang/compress/releases/tag/v0.1.0)을
+재생할 수 있습니다. 0.4.1은 [image 0.2.1](https://github.com/jihoop-lang/image/releases/tag/v0.2.1)과
+[compress 0.1.1](https://github.com/jihoop-lang/compress/releases/tag/v0.1.1)을
 사용합니다.
 
 **0.1.0에서 업데이트할 때** · 창을 열려면 Wayland가 필요합니다. 오프스크린
@@ -30,7 +30,7 @@ Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
 예제 실행에는 C 컴파일러, 셰이더 컴파일러, Vulkan SDK, 시스템 글꼴이 필요 없습니다.
 키보드 배열을 반영하는 입력 기능과 해당 검사에는 `libxkbcommon.so.0`도 필요합니다.
 
-`jpm install gui --tag v0.4.0`으로 풍경 예제와 글꼴을 설치하고 `gui`로 실행할 수 있습니다.
+`jpm install gui --tag v0.4.1`으로 풍경 예제와 글꼴을 설치하고 `gui`로 실행할 수 있습니다.
 저장소에서 빌드와 테스트를 할 때는 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
 먼저 잠금 파일에 기록된 의존성을 가져온 뒤 오프라인으로 빌드합니다.
 이웃 저장소가 있다면 첫 명령 대신
@@ -64,7 +64,7 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 프로젝트에서 `jpm deps add gui`를 실행하거나 Jihoop으로 이 버전을 지정하세요.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.4.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.4.1
 ```
 
 `jihoop.jihoop`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로

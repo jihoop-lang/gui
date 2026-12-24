@@ -11,7 +11,7 @@ device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
-Use `jpm install gui --tag v0.4.0` to install the landscape example with its fonts.
+Use `jpm install gui --tag v0.4.1` to install the landscape example with its fonts.
 Run it with `gui`. For builds and tests in this checkout, use
 [jbuild](https://github.com/jihoop-lang/jbuild). Fetch the locked dependencies
 once before building offline. With sibling checkouts, you can use
@@ -46,7 +46,7 @@ is a smaller starting point. Run it from the checkout with
 Run `jpm deps add gui` in the project or select this release with Jihoop.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.4.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.4.1
 ```
 
 Commit `jihoop.jihoop` and `jihoop.lock` together. Import the

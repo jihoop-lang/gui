@@ -19,23 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          path: gui
           persist-credentials: false
-      # The Wayland client uses std.socket_stream.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: jihoop-lang/jbuild@981f6fdf2502754bd3dd02288aada7c504cf0e4f # jbuild 0.2.0
         with:
-          repository: jihoop-lang/jihoop
-          ref: e1eae54a6c4b73e80dd5f22510fcfcc362139dfe
-          path: jihoop
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: jihoop-lang/jbuild
-          ref: f8b66222207d03b593244188f2f2ffb6c85239f8
-          path: jbuild
-          persist-credentials: false
-      - run: ./jbuild/bootstrap
-      - run: ../jihoop/out/jihoop fetch
-        working-directory: gui
-      - run: ./jbuild/out/jbuild -C gui test
+          script: 'false'
+      - run: jihoop fetch
+      - run: jbuild test
