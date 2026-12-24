@@ -1,4 +1,4 @@
-# gui 0.3.0
+# gui 0.4.0
 
 [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp) · [Image viewer](examples/image.jhp)
 
@@ -8,11 +8,10 @@ rasterize a bundled Korean TrueType font. The framework loads
 `libvulkan.so.1` through `std.ffi`. Only the optional color emoji path
 uses Pango and Cairo.
 
-**New in 0.3.0** · [Draw images](#display-an-image) from files or RGBA
-buffers, crop and scale them, and play animated GIFs in the viewer.
-The release uses [image 0.1.0](https://github.com/jihoop-lang/image/releases/tag/v0.1.0)
+**New in 0.4.0** · Use [`ui.fit_image` and `ui.Playback`](#display-an-image)
+to fit pictures to a window and schedule GIF frames from a file or a memory buffer.
+The release uses [image 0.2.0](https://github.com/jihoop-lang/image)
 and [compress 0.1.0](https://github.com/jihoop-lang/compress/releases/tag/v0.1.0).
-Fixed-width text cells can also display color emoji.
 
 **Upgrading from 0.1.0** · Windows now require Wayland. Offscreen rendering
 still works without a display. Remove the `entries` argument from
@@ -29,7 +28,7 @@ device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
-Use `jpm install gui --tag v0.3.0` to install the landscape example with its fonts.
+Use `jpm install gui --tag v0.4.0` to install the landscape example with its fonts.
 Run it with `gui`. For builds and tests in this checkout, use
 [jbuild](https://github.com/jihoop-lang/jbuild). Fetch the locked dependencies
 once before building offline. With sibling checkouts, you can use
@@ -64,7 +63,7 @@ is a smaller starting point. Run it from the checkout with
 Run `jpm deps add gui` in the project or select this release with Jihoop.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.3.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.4.0
 ```
 
 Commit `jihoop.jihoop` and `jihoop.lock` together. Import the
@@ -141,7 +140,7 @@ if !ok { return 2 }
   Queued draws survive until the next `clear`. Closing the window releases
   all remaining images, including those still in the last frame.
 
-On the main branch, `ui.fit_image(width, height, box)` centers an image
+`ui.fit_image(width, height, box)` centers an image
 inside a rectangle and preserves its proportions. For playback, see the
 [viewer](examples/image.jhp). Assign the result of `image.open(path)` or
 `image.open_bytes(data, bytes, max_pixels)` to `sequence` on a zeroed
