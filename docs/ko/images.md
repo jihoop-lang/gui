@@ -51,6 +51,29 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 정수 배율로 축소할 때 왼쪽 위 픽셀부터 샘플링합니다. 예를 들어 너비를
 절반으로 줄이면 0, 2, 4번째 열을 읽습니다. `ui.free_image(&w, img)`로 해제하세요.
 
+## 선형 DMA-BUF 공유하기
+
+canvas와 gui는 지원하는 Vulkan 드라이버에서 선형 XRGB8888과 미리 알파를
+곱한 ARGB8888 단일 평면을 사용할 수 있습니다. `ui.can_import_dmabuf(&w)`를
+확인하고 `ui.DmaBuf`에 `fd`, `width`, `height`, 바이트 단위 `stride`와
+`offset`, `alpha`를 지정하세요. XRGB라면 `alpha=false`입니다.
+`ui.import_dmabuf(&w, plane)`은 실패하면 크기가 0인 이미지를 반환합니다.
+fd는 호출자가 소유합니다. Linux의 `DMA_BUF_IOCTL_EXPORT_SYNC_FILE` 지원이 필요합니다.
+
+`ui.blit`이나 `ui.image`로 그리면 Vulkan이 매번 쓰기 완료를 확인하고
+같은 할당에서 직접 읽습니다. 출력과 다시 그리기가 끝날 때까지 버퍼 내용을
+유지한 뒤 `ui.free_image`로 해제하세요. 원본의 연속된 BGRA 복사본은
+`ui.read_dmabuf(&w, img, dst, bytes)`로 명시적으로 요청할 때만 만듭니다.
+가져온 이미지를 `ui.upload_bgra`로 덮어쓸 수는 없습니다.
+
+오프스크린 창에서 `ui.export_dmabuf(&w, slot)`으로 0번과 1번 슬롯에
+직접 그릴 XR24 출력 버퍼를 만듭니다. fd가 음수면 실패입니다. 반환된 fd와
+행 간격을 출력 장치에 전달하고 가져오기가 끝나면 자신의 fd를 닫으세요.
+`ui.clear`로 프레임을 시작하고 그린 뒤 `ui.present_dmabuf(&w, slot)`을
+호출합니다. 성공하면 GPU 작업이 끝난 상태입니다. 출력 장치가 슬롯을
+반환한 뒤 재사용하세요. 크기를 바꾸면 두 슬롯을 다시 내보내세요.
+장치가 선형 이미지에 직접 그릴 수 없으면 이 호출은 실패합니다.
+
 ## 크기 조절과 재생
 
 `ui.fit_image(width, height, box)`는 비율을 유지하면서

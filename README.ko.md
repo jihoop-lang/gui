@@ -67,6 +67,10 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 `import canvas as ui`로 불러오세요. 다른 Jihoop 패키지나 리소스가 필요 없습니다.
 글꼴 캐시를 만들지 않고 단색 그리기에 흰 픽셀 하나만 씁니다.
 
+canvas는 [DMA-BUF 이미지를 읽고 화면 출력 버퍼에 직접 그리기](docs/ko/images.md)도
+지원합니다. 컴포지터는 canvas만으로 Wayland 클라이언트나 DRM/KMS 출력과
+선형 이미지를 공유할 수 있습니다.
+
 글자, 이모지, 버튼, 이미지 파일과 GIF 재생은 전체 gui에서 지원합니다.
 같은 import를 유지하려면 경로만 `../gui`로 바꾸고 `jihoop fetch`를 실행하세요.
 기존 `import gui as ui`도 그대로 지원합니다. 이 분리 기능을 쓸 때는
@@ -247,9 +251,9 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   현대 한글 자모를 조합합니다. 복잡한 문자 조형, 양방향 조판, 힌팅,
   CFF와 텍스트 편집은 이 버전의 지원 범위 밖입니다.
 - [Wayland](canvas/wayland/mod.jhp) 코드는 소켓으로 xdg-shell, 선택적 창 장식,
-  소수 배율, 버퍼 반환을 처리합니다. 지원하는 환경에서는 Vulkan으로
-  색 이미지를 선형 XR24 DMA-BUF에 복사합니다. Vulkan과 컴포지터가 한 행의
-  간격을 똑같이 256바이트 배수로 올리고 화면에 표시할 너비는 그대로 유지합니다.
+  소수 배율, 버퍼 반환을 처리합니다. 지원하는 환경에서는 드라이버가 정한
+  행 간격으로 선형 XR24 DMA-BUF에 직접 그립니다. 선형 이미지에 직접
+  그릴 수 없으면 GPU가 행 간격을 256바이트 단위로 맞춘 버퍼에 복사합니다.
   컴포지터가 돌려주는 버퍼 두 개를 번갈아 씁니다. 가져오기나 할당이
   실패하면 매핑한 메모리로 결과를 읽어 `wl_shm`으로 전달합니다.
   Vulkan WSI 스왑체인 없이 버퍼를 컴포지터에 직접 제출합니다.
@@ -272,6 +276,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 | `jbuild test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
 | `jbuild test unit/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
 | `jbuild test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |
+| `jbuild test dmabuf/image dmabuf/alpha` | 한 선형 할당에 렌더링하고 두 번째 Vulkan 장치에서 XR24와 AR24로 읽어 봅니다. 호환 GPU가 필요합니다. |
 | `jbuild test headless/shm` | 전용 jway 화면에서 실제 창을 두 스냅샷과 비교하고 포인터, 키보드, 이동과 크기 변경을 검사합니다. Vulkan, Jihoop Script와 이웃한 jway 저장소가 필요합니다. |
 | `jbuild test headless/dma` | jway의 선택적 EGL 빌드로 같은 동작을 확인하고 크기를 바꾼 뒤에도 DMA-BUF를 쓰는지 검사합니다. |
 | `jbuild test dmabuf/stride` | 창 크기를 바꿔 가며 이웃한 jway 저장소의 EGL 코드로 가져온 모든 픽셀 비교. 작업 공간의 Jihoop Script, EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |

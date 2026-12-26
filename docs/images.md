@@ -51,6 +51,29 @@ drawing. `ui.blit(&w, img, dst)` samples from the top left at integer
 reductions. Halving the width samples columns 0, 2, 4 and so on.
 Release the texture with `ui.free_image(&w, img)`.
 
+## Share a linear DMA-BUF
+
+Canvas and gui support single-plane DRM linear XRGB8888 and premultiplied
+ARGB8888 on compatible Vulkan drivers. Check `ui.can_import_dmabuf(&w)`.
+Set `fd`, `width`, `height`, byte `stride`, byte `offset` and `alpha` in a
+`ui.DmaBuf`. Use `alpha=false` for XRGB. Import with
+`ui.import_dmabuf(&w, plane)`, which returns a zero-sized image on failure.
+The fd remains yours. Linux must support `DMA_BUF_IOCTL_EXPORT_SYNC_FILE`.
+
+Draw the image with `ui.blit` or `ui.image`. Vulkan samples the allocation
+directly and checks the implicit write fence on each use. Keep the contents
+stable through presentation and any replay. Use `ui.free_image` when done.
+Only `ui.read_dmabuf(&w, img, dst, bytes)` requests a packed BGRA copy of
+the source. Imported images cannot be overwritten by `ui.upload_bgra`.
+
+On an offscreen window, `ui.export_dmabuf(&w, slot)` creates a renderable
+XR24 target for slot 0 or 1. Check for a negative fd. Give the returned fd
+and stride to the display and close your fd after import. Start each frame
+with `ui.clear`, draw and finish with `ui.present_dmabuf(&w, slot)`. The GPU
+has finished when this succeeds. Wait for the display to release a slot
+before reusing it. Re-export both slots after resizing. These calls fail
+when the device cannot render directly into a suitable linear image.
+
 ## Fit and play
 
 `ui.fit_image(width, height, box)` centers an image

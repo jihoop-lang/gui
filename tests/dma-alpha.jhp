@@ -1,0 +1,34 @@
+// Share one actual GPU allocation with both DRM alpha interpretations.
+import "../canvas/mod.jhp" as ui
+import libjihoop.linux { os_close }
+import std.io { println }
+
+fn main() -> i64 {
+    var a = zeroed(ui.Window)
+    var b = zeroed(ui.Window)
+    if !ui.offscreen(&a, 3, 2) || !ui.offscreen(&b, 6, 2) { return 1 }
+    var p = ui.export_dmabuf(&a, 0)
+    if p.fd < 0 || !ui.clear(&a, 0) { return 2 }
+    // Supply a premultiplied, half-transparent clear to the render pass.
+    a.frame.clear = f32x4(0.25, 0.0, 0.0, 0.5)
+    if !ui.present_dmabuf(&a, 0) { return 3 }
+    let xrgb = ui.import_dmabuf(&b, p)
+    p.alpha = true
+    let argb = ui.import_dmabuf(&b, p)
+    os_close(p.fd)
+    if xrgb.id == 0 || argb.id == 0 || !ui.clear(&b, 0x0000ff) ||
+       !ui.blit(&b, xrgb, ui.rect(0, 0, 3, 2)) || !ui.blit(&b, argb, ui.rect(3, 0, 3, 2)) ||
+       !ui.present(&b) { return 4 }
+    let colors = ui.read_pixels(&b) as *u32
+    if colors == null || colors[0] != 0xff400000 || colors[5] != 0xff40007f ||
+       colors[6] != colors[0] || colors[11] != colors[5] { return 5 }
+    var capture = zeroed([6]u32)
+    if !ui.read_dmabuf(&b, xrgb, (&capture) as *u8, 24) || capture[0] != 0xff400000 ||
+       !ui.read_dmabuf(&b, argb, (&capture) as *u8, 24) || capture[0] != 0x80400000 { return 6 }
+    if !ui.free_image(&b, xrgb) || !ui.free_image(&b, argb) || !ui.clear(&b, 0) ||
+       ui.free_image(&b, argb) { return 7 }
+    println(ui.device(&b))
+    ui.close(&b)
+    ui.close(&a)
+    0
+}

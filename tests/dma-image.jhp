@@ -1,0 +1,77 @@
+// Exercise two separate Vulkan devices sharing a renderable linear image.
+// No EGL context, compositor, desktop socket or kernel display is used.
+import "../canvas/mod.jhp" as ui
+import libjihoop.linux { os_close, os_memfd, os_resize_file, os_fd_info }
+import std.io { println, put_int, put }
+
+fn frame(w: *ui.Window, slot: i64, base: i64) -> bool {
+    ui.clear(w, base) && ui.fill(w, ui.rect(4, 2, 65, 20), 0xff8844) && ui.present_dmabuf(w, slot)
+}
+
+fn check(a: *ui.Window, b: *ui.Window) -> i64 {
+    if !ui.can_import_dmabuf(b) { return 2 }
+    if ui.export_dmabuf(a, -1).fd != -1 || ui.export_dmabuf(a, 2).fd != -1 ||
+       !ui.clear(a, 0) || ui.present_dmabuf(a, 0) { return 3 }
+    var plane = ui.export_dmabuf(a, 0)
+    if plane.fd < 0 || plane.stride < 73 * 4 || plane.offset != 0 || plane.alpha ||
+       a.outputs[0].storage.handle != null { return 4 }
+    put(1, "linear pitch ")
+    put_int(1, plane.stride)
+    put(1, "\n")
+    if !frame(a, 0, 0x332244) || a.readback.storage.handle != null || a.renderer.target.framebuffer != null { return 5 }
+    var image = ui.import_dmabuf(b, plane)
+    if image.id == 0 || os_fd_info(plane.fd).size <= 0 { return 6 }
+    os_close(plane.fd)
+    var copy = zeroed([2117]u32)
+    if ui.read_dmabuf(b, image, (&copy) as *u8, size_of([2117]u32) - 1) ||
+       !ui.read_dmabuf(b, image, (&copy) as *u8, size_of([2117]u32)) ||
+       copy[0] != 0xff332244 || copy[150] != 0xffff8844 || copy[2116] != 0xff332244 { return 7 }
+    let upload = b.renderer.upload.handle
+    var n = 0
+    while n < 6 {
+        if !frame(a, 0, 0x121200 + n) || !ui.clear(b, 0x000001) ||
+           !ui.blit(b, image, ui.rect(-3, 1, 73, 29)) || !ui.blit(b, image, ui.rect(71, 1, 73, 29)) ||
+           !ui.present(b) || b.renderer.upload.handle != upload { return 8 }
+        let p = ui.read_pixels(b) as *u32
+        let edge = (0xff121200 + n) as u32
+        if p == null || p[0] != 0xff000001 || p[80] != edge || p[241] != 0xffff8844 ||
+           p[309] != edge || p[310] != 0xff000001 || p[311] != edge { return 9 }
+        n += 1
+    }
+    if !ui.clear(b, 0) || ui.upload_bgra(b, &image, 73, 29, (&copy) as *u8, size_of([2117]u32)) ||
+       !ui.free_image(b, image) || ui.read_dmabuf(b, image, (&copy) as *u8, size_of([2117]u32)) { return 10 }
+    if !ui.resize_offscreen(a, 67, 23, 120) || !ui.clear(a, 0) || ui.present_dmabuf(a, 0) { return 11 }
+    plane = ui.export_dmabuf(a, 1)
+    if plane.fd < 0 || !frame(a, 1, 0x334455) { return 12 }
+    plane.alpha = true
+    let resized = ui.import_dmabuf(b, plane)
+    os_close(plane.fd)
+    if resized.id == 0 || !ui.read_dmabuf(b, resized, (&copy) as *u8, size_of([2117]u32)) ||
+       copy[0] != 0xff334455 || copy[70] != 0xff334455 || copy[140] != 0xffff8844 { return 13 }
+    0
+}
+
+fn rejected(w: *ui.Window) -> bool {
+    let fd = os_memfd("ordinary file")
+    if fd < 0 || os_resize_file(fd, 65536) != 0 { return false }
+    var p = ui.DmaBuf { fd: fd, width: 73, height: 29, stride: 512, offset: 0, alpha: false }
+    var ok = ui.import_dmabuf(w, p).id == 0
+    p.stride = 291
+    ok = ok && ui.import_dmabuf(w, p).id == 0
+    p.offset = 9223372036854775807
+    p.stride = 512
+    ok = ok && ui.import_dmabuf(w, p).id == 0 && os_fd_info(fd).size == 65536
+    os_close(fd)
+    ok
+}
+
+fn main() -> i64 {
+    var a = zeroed(ui.Window)
+    var b = zeroed(ui.Window)
+    if !ui.offscreen(&a, 73, 29) || !ui.offscreen(&b, 80, 32) { return 1 }
+    println(ui.device(&a))
+    let status = if !rejected(&b) { 14 } else { check(&a, &b) }
+    ui.close(&b)
+    ui.close(&a)
+    status
+}

@@ -72,8 +72,10 @@ fn start(w: *Window, title: *u8, entries: **u8, side: i64) -> bool {
         let shm = env.get(entries, "JIHOOP_GUI_SHM")
         w.dma = w.wayland.linear && (shm == null || !equal(shm, "1"))
     }
-    if !gpu.open(&w.renderer, side, w.dma) { return false }
-    w.dma = w.dma && w.renderer.dma
+    // A compositor may sample client DMA-BUFs even when the parent only
+    // accepts SHM, or when rendering without a parent for KMS.
+    if !gpu.open(&w.renderer, side, true) { return false }
+    w.dma = w.dma && (w.renderer.dma || w.renderer.export_limit.width != 0)
     if side == 1 {
         w.frame.atlas = mem.alloc_one(u32, w.arena)
         w.frame.atlas[0] = 0xffffffffu32
@@ -197,12 +199,39 @@ fn upload(w: *Window, out: *gpu.Output) -> bool {
 }
 
 fn install_dma(w: *Window, index: i64, out: *gpu.Output) -> bool {
-    if !gpu.prepare(&w.renderer, out, w.pixels_w, w.pixels_h, true) { return false }
     if wl.matches(&w.wayland, index, w.pixels_w, w.pixels_h, true) { return true }
+    if !gpu.prepare_scanout(&w.renderer, out, w.pixels_w, w.pixels_h) &&
+       !gpu.prepare(&w.renderer, out, w.pixels_w, w.pixels_h, true) { return false }
     let fd = gpu.export_fd(&w.renderer, out)
     if fd < 0 { return false }
     let ok = wl.external(&w.wayland, index, out.width, out.height, out.stride, fd)
     os_close(fd)
+    ok
+}
+
+// Offscreen output has two independently reusable slots. The caller may
+// present to a slot only after its previous reader has returned it.
+pub fn export_dmabuf(w: *Window, index: i64) -> gpu.DmaBuf {
+    var p = zeroed(gpu.DmaBuf)
+    p.fd = -1
+    if w == null || w.arena == null || w.wayland.configured || index < 0 || index > 1 { return p }
+    let out = &w.outputs[index]
+    if !gpu.prepare_scanout(&w.renderer, out, w.pixels_w, w.pixels_h) { return p }
+    p.fd = gpu.export_fd(&w.renderer, out)
+    p.width = out.width
+    p.height = out.height
+    p.stride = out.stride
+    p
+}
+
+pub fn present_dmabuf(w: *Window, index: i64) -> bool {
+    if w == null || !w.drawing || w.depth != 0 || w.wayland.configured || index < 0 || index > 1 { return false }
+    let out = &w.outputs[index]
+    if out.scanout.framebuffer == null || out.width != w.pixels_w || out.height != w.pixels_h { return false }
+    let ok = upload(w, out)
+    w.drawing = false
+    w.ready = ok
+    w.refresh = ok && w.refresh
     ok
 }
 

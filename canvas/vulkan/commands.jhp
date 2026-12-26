@@ -75,7 +75,7 @@ fn rectangle(x: i64, y: i64, width: i64, height: i64) -> vk.Rect2D {
     }
 }
 
-fn draw(r: *Renderer, frame: *Frame) {
+fn draw(r: *Renderer, target: *Target, frame: *Frame) {
     let d = &r.d
     let cmd = r.commands
     let rgba = frame.clear
@@ -83,15 +83,15 @@ fn draw(r: *Renderer, frame: *Frame) {
     var pass = zeroed(vk.RenderPassBeginInfo)
     pass.sType = 43
     pass.renderPass = r.pass
-    pass.framebuffer = r.target.framebuffer
-    pass.renderArea = rectangle(0, 0, r.target.width, r.target.height)
+    pass.framebuffer = target.framebuffer
+    pass.renderArea = rectangle(0, 0, target.width, target.height)
     pass.clearValueCount = 1
     pass.pClearValues = &clear
     d.cmdBeginRenderPass(cmd, &pass, 0)
     if frame.count > 0 {
         var viewport = zeroed(vk.Viewport)
-        viewport.width = r.target.width as f32
-        viewport.height = r.target.height as f32
+        viewport.width = target.width as f32
+        viewport.height = target.height as f32
         viewport.maxDepth = 1.0
         var offset = 0u64
         d.cmdSetViewport(cmd, 0, 1, &viewport)
@@ -160,8 +160,17 @@ fn record(r: *Renderer, out: *Output, frame: *Frame) -> bool {
         copy_bytes(r.upload.mapped, frame.atlas as *u8, frame.rows * r.side * 4)
         transfer(r, &r.atlas, &r.upload, r.side, frame.rows)
     }
-    draw(r, frame)
-    present_copy(r, out)
+    external_samples(r, frame, true)
+    if out.scanout.framebuffer != null {
+        let image = out.scanout.color.image
+        if out.external { ownership(r, image, true, COLOR_ATTACHMENT, 0x400, 0x100) }
+        draw(r, &out.scanout, frame)
+        ownership(r, image, false, TRANSFER_SOURCE, 0x400, 0x100)
+    } else {
+        draw(r, &r.target, frame)
+        present_copy(r, out)
+    }
+    external_samples(r, frame, false)
     if !execute(r) { return false }
     r.serial = frame.serial
     out.external = out.dma

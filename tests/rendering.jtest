@@ -44,9 +44,18 @@ group outline "Vulkan and a system Noto Emoji or Symbola outline" optional {
     }
 }
 
-group dmabuf "Vulkan to EGL linear DMA-BUF import on a hardware GPU" optional {
+group dmabuf "Linear DMA-BUF exchange on a hardware GPU" optional {
+    matrix "-O0" "-O3"
+    test image "Render to a DMA-BUF and sample it on a second Vulkan device without a transfer buffer" {
+        exec "${jihoop}" "build" "--offline" "${variant}" "tests/dma-image.jhp" "-o" "${tmp}/dma-image"
+        exec "./testing/vulkan" "${tmp}/image.log" "${tmp}/dma-image" timeout 20
+    }
+    test alpha "Sample the same external plane with opaque XR24 and premultiplied AR24 blending" {
+        exec "${jihoop}" "build" "--offline" "${variant}" "tests/dma-alpha.jhp" "-o" "${tmp}/dma-alpha"
+        exec "./testing/vulkan" "${tmp}/alpha.log" "${tmp}/dma-alpha" timeout 20
+    }
     test stride "Read every pixel of narrow and fullscreen exports through an independent EGL importer" {
-        exec "${jihoop}" "build" "-O3" "tests/dmabuf.jhp" "-o" "${tmp}/producer"
+        exec "${jihoop}" "build" "${variant}" "tests/dmabuf.jhp" "-o" "${tmp}/producer"
         exec "${script}" "run" "--offline" "testing/dmabuf.jhps" "--" "${tmp}/producer" timeout 25
     }
 }

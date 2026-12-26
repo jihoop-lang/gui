@@ -3,7 +3,22 @@ import "window.jhp" { Window }
 import "canvas.jhp" { picture }
 import "coords.jhp" { Rect, rect, bounded, physical }
 
-pub import "../vulkan/mod.jhp" { Image }
+pub import "../vulkan/mod.jhp" { Image, DmaBuf }
+
+pub fn can_import_dmabuf(w: *Window) -> bool {
+    w != null && w.arena != null && w.renderer.import_limit.width > 0
+}
+
+// The descriptor remains owned by the caller. The producer must keep the
+// contents stable until the last presentation or explicit read completes.
+pub fn import_dmabuf(w: *Window, plane: DmaBuf) -> Image {
+    if !can_import_dmabuf(w) { return zeroed(Image) }
+    gpu.import_dmabuf(&w.renderer, plane)
+}
+
+pub fn read_dmabuf(w: *Window, img: Image, dst: *u8, bytes: i64) -> bool {
+    w != null && w.arena != null && gpu.read_dmabuf(&w.renderer, img, dst, bytes)
+}
 
 // The upload finishes before return. The input can be reused immediately.
 pub fn image_rgba(w: *Window, width: i64, height: i64, data: *u8, bytes: i64) -> Image {

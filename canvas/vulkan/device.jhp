@@ -68,19 +68,25 @@ fn choose(a: *mem.Arena, r: *Renderer) -> bool {
     true
 }
 
-fn supports_dma(a: *mem.Arena, r: *Renderer, names: **u8) -> bool {
+// The three base extensions support exporting buffers. Image sharing
+// additionally needs explicit DRM modifiers and image format lists on 1.1.
+fn dma_extensions(a: *mem.Arena, r: *Renderer, names: **u8) -> u32 {
     let list = r.d.enumerateDeviceExtensionProperties
     var count = 0u32
-    if list(r.gpu, null, &count, null) != 0 || count == 0 || count > 16384 { return false }
+    if list(r.gpu, null, &count, null) != 0 || count == 0 || count > 16384 { return 0 }
     let extensions = mem.alloc_array(vk.ExtensionProperties, a, count as i64)
-    if list(r.gpu, null, &count, extensions) != 0 { return false }
+    if list(r.gpu, null, &count, extensions) != 0 { return 0 }
     var i = 0
-    while i < 3 {
+    while i < 5 {
         var j = 0
         while j < count as i64 && !equal(&extensions[j].extensionName[0], names[i]) { j += 1 }
-        if j == count as i64 { return false }
+        if j == count as i64 { return if i >= 3 { 3 } else { 0 } }
         i += 1
     }
+    5
+}
+
+fn buffer_export(r: *Renderer) -> bool {
     var info = zeroed(vk.PhysicalDeviceExternalBufferInfo)
     info.sType = 1000071002
     info.usage = 2
@@ -112,13 +118,17 @@ fn start(a: *mem.Arena, r: *Renderer, allow_dma: bool) -> bool {
     device.sType = 3
     device.queueCreateInfoCount = 1
     device.pQueueCreateInfos = &queue
-    var names = ["VK_KHR_external_memory_fd", "VK_EXT_external_memory_dma_buf", "VK_EXT_queue_family_foreign"]
-    if allow_dma && supports_dma(a, r, &names[0]) {
-        device.enabledExtensionCount = 3
+    var names = ["VK_KHR_external_memory_fd", "VK_EXT_external_memory_dma_buf", "VK_EXT_queue_family_foreign",
+                 "VK_EXT_image_drm_format_modifier", "VK_KHR_image_format_list"]
+    if allow_dma {
+        device.enabledExtensionCount = dma_extensions(a, r, &names[0])
         device.ppEnabledExtensionNames = &names[0]
     }
     if !check(d.createDevice(r.gpu, &device, null, &r.device), "vkCreateDevice") { return false }
-    r.dma = device.enabledExtensionCount == 3 && vk.resolve_dma(d, r.device)
+    if device.enabledExtensionCount >= 3 && vk.resolve_dma(d, r.device) {
+        r.dma = buffer_export(r)
+        if device.enabledExtensionCount == 5 { image_limits(a, r) }
+    }
     d.getDeviceQueue(r.device, r.family, 0, &r.queue)
     var pool = vk.CommandPoolCreateInfo { sType: 39, pNext: null, flags: 1, queueFamilyIndex: r.family }
     if !check(d.createCommandPool(r.device, &pool, null, &r.pool), "vkCreateCommandPool") { return false }
