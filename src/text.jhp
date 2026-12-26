@@ -1,8 +1,8 @@
 import "emoji.jhp" as emoji
 import "../font/mod.jhp" as font
-import "window.jhp" { Window }
-import "coords.jhp" { Rect, rect, scaled, bounded, physical, intersect }
-import "canvas.jhp" { mask, solid, stroke }
+import "window.jhp" { Window, cache }
+import "../canvas/src/coords.jhp" { Rect, rect, scaled, bounded, physical, intersect }
+import "../canvas/src/canvas.jhp" { mask, solid, stroke }
 import std.arena as mem
 import std.bytes { length }
 import std.env
@@ -50,7 +50,8 @@ pub fn release(label: *Label) {
 }
 
 pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *u8) -> bool {
-    if w.arena == null || face == null || text == null || pixels < 1 || pixels > 512 { return false }
+    let t = cache(w)
+    if t == null || face == null || text == null || pixels < 1 || pixels > 512 { return false }
     let n = length(text)
     if n > 1048576 { return false }
     var next = zeroed(Label)
@@ -60,8 +61,8 @@ pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *
     next.size = pixels
     next.source = mem.substring(next.arena, text, n)
     next.scale = w.scale
-    next.generation = w.generation
-    if !font.layout(next.arena, w.sheet, face, scaled(pixels, w.scale), text, n, &next.run) {
+    next.generation = t.generation
+    if !font.layout(next.arena, t.sheet, face, scaled(pixels, w.scale), text, n, &next.run) {
         release(&next)
         return false
     }
@@ -75,8 +76,9 @@ pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *
 
 // Re-layout on a monitor scale change before reading the new logical size.
 pub fn measure(w: *Window, label: *Label) -> bool {
-    if label.owner != w || w.arena == null { return false }
-    (label.scale == w.scale && label.generation == w.generation) ||
+    let t = cache(w)
+    if label.owner != w || t == null { return false }
+    (label.scale == w.scale && label.generation == t.generation) ||
         prepare(w, label, label.face, label.size, label.source)
 }
 
@@ -98,19 +100,20 @@ pub fn text(w: *Window, label: *Label, x: i64, y: i64, rgb: i64) -> bool {
 // Enable color clusters for this window and return an optional outline
 // face for the caller's fallback list when system shaping is unavailable.
 pub fn emoji_fallback(w: *Window) -> *font.Face {
-    if w.arena == null { return null }
-    if !w.emoji.enabled {
-        w.emoji.enabled = true
+    let t = cache(w)
+    if t == null { return null }
+    if !t.emoji.enabled {
+        t.emoji.enabled = true
         let paths = ["/usr/share/fonts/google-noto-emoji-fonts/NotoEmoji-Regular.ttf",
                      "/usr/share/fonts/truetype/noto/NotoEmoji-Regular.ttf",
                      "/usr/share/fonts/gdouros-symbola/Symbola.ttf"]
         var i = 0
-        while i < 3 && w.emoji.outline == null {
-            w.emoji.outline = load_font(w, paths[i])
+        while i < 3 && t.emoji.outline == null {
+            t.emoji.outline = load_font(w, paths[i])
             i += 1
         }
     }
-    w.emoji.outline
+    t.emoji.outline
 }
 
 // One UTF-8 cluster in a fixed cell, as used by code editors and grids.
@@ -119,7 +122,8 @@ pub fn emoji_fallback(w: *Window) -> *font.Face {
 pub struct CellFont { face: *font.Face, fallback: [2]*font.Face, pixels: i64 }
 
 pub fn cell_text(w: *Window, style: CellFont, cell: Rect, data: *u8, bytes: i64, ink: i64) -> bool {
-    if !w.drawing || style.face == null || data == null || !bounded(cell) ||
+    let t = cache(w)
+    if t == null || !w.drawing || style.face == null || data == null || !bounded(cell) ||
        style.pixels < 1 || style.pixels > 512 || bytes < 0 || bytes > 1048576 { return false }
     let px = scaled(style.pixels, w.scale)
     if px < 1 || px > 512 { return false }
@@ -127,7 +131,7 @@ pub fn cell_text(w: *Window, style: CellFont, cell: Rect, data: *u8, bytes: i64,
     var side = px
     if area.width < side { side = area.width }
     if area.height < side { side = area.height }
-    let color = emoji.lookup(&w.emoji, w.sheet, data, bytes, side)
+    let color = emoji.lookup(&t.emoji, t.sheet, data, bytes, side)
     if color != null {
         let box = rect(area.x + (area.width - side) / 2, area.y + (area.height - side) / 2, side, side)
         return mask(w, box, color.x, color.y, solid(0xffffff))
@@ -151,7 +155,7 @@ pub fn cell_text(w: *Window, style: CellFont, cell: Rect, data: *u8, bytes: i64,
             }
             j += 1
         }
-        let glyph = font.glyph(w.sheet, f, id, px)
+        let glyph = font.glyph(t.sheet, f, id, px)
         if glyph == null {
             // Keep a bounded placeholder when an outline cannot fit. A
             // full atlas schedules a fresh layout on the next frame.

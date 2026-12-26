@@ -1,5 +1,16 @@
 group smoke "Offscreen Vulkan rendering and readback" optional {
     matrix "-O0" "-O3"
+    test canvas "Render from a detached canvas package and reuse texture staging without a font atlas" {
+        exec "cp" "-R" "canvas" "${tmp}/canvas"
+        exec "cp" "tests/canvas.jhp" "${tmp}/main.jhp"
+        write "${tmp}/jihoop.jihoop" `package "consumer" { entry "main.jhp" }
+dep canvas path "canvas"
+`
+        exec "${jihoop}" "run" "--offline" "${variant}" "${tmp}/main.jhp" timeout 15
+    }
+    test bgra "Stream premultiplied BGRA frames, sample the first texel and protect queued draws" {
+        native "tests/images.jhp" "bgra" "${variant}" stdout ""
+    }
     test counter "Draw the counter without a window" {
         exec "${jihoop}" "build" "${variant}" "examples/counter.jhp" "-o" "${tmp}/counter"
         exec "./testing/vulkan" "${tmp}/counter.log" "${tmp}/counter" "--offscreen" timeout 35

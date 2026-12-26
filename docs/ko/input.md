@@ -14,6 +14,10 @@ if choice == 1 { n += 1 }
 
 ## 입력 받기와 글자 그리기
 
+- 다른 Wayland 클라이언트로 물리 키를 전달하려면 창을 연 직후
+  `ui.enable_raw_keyboard(&w)`를 호출하세요. 제어 키도 누를 때와 뗄 때
+  모두 `Scan(code, down)`으로 옵니다. `ui.enable_keyboard`와 동시에
+  사용할 수 없습니다.
 - 창을 연 다음 `ui.enable_keyboard(&w)`를 호출하면 기본 `Key`, `Scan`
   이벤트 대신 키를 누르거나 반복할 때 `Stroke(code, mods)`를 받습니다.
   Wayland 컴포지터가 XKB 키맵과 반복 속도를 제공합니다.

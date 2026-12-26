@@ -14,6 +14,9 @@ if choice == 1 { n += 1 }
 
 ## Receive input and draw text
 
+- For physical key forwarding, call `ui.enable_raw_keyboard(&w)` just after
+  opening the window. Every press and release, including controls, arrives
+  as `Scan(code, down)`. This mode and `ui.enable_keyboard` are mutually exclusive.
 - Call `ui.enable_keyboard(&w)` after opening a window to receive
   `Stroke(code, mods)` for presses and repeats. This replaces the
   default `Key` and `Scan` events. Wayland supplies the XKB keymap and

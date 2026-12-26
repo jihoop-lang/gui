@@ -24,21 +24,23 @@ fn premultiply(dst: *u8, src: *u8, size: i64) {
     }
 }
 
-fn upload_image(r: *Renderer, dst: *Sample, width: i64, height: i64, data: *u8) -> bool {
+fn upload_image(r: *Renderer, dst: *Sample, width: i64, height: i64, data: *u8, bgra: bool) -> bool {
     let size = width * height * 4
-    var large = zeroed(Storage)
     var src = &r.upload
     if size > src.size {
+        // Keep staging storage for the next frame, including when the
+        // default white texture was the only allocation at startup.
+        var large = zeroed(Storage)
         if !storage(r, &large, size, 1, false) {
             release_storage(r, &large)
             return false
         }
-        src = &large
+        release_storage(r, src)
+        *src = large
     }
-    premultiply(src.mapped, data, size)
+    if bgra { copy_bytes(src.mapped, data, size) }
+    else { premultiply(src.mapped, data, size) }
     let ok = begin(r)
     if ok { transfer(r, dst, src, width, height) }
-    let done = ok && execute(r)
-    release_storage(r, &large)
-    done
+    ok && execute(r)
 }

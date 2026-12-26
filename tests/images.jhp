@@ -1,3 +1,4 @@
+import "../src/window.jhp" { cache }
 import "../mod.jhp" as ui
 import image as codec
 import std.arena as mem
@@ -64,6 +65,34 @@ pub fn rgba() -> i64 {
     0
 }
 
+pub fn bgra() -> i64 {
+    var w = zeroed(ui.Window)
+    var img = zeroed(ui.Image)
+    var data: [8]u32 = [0x80400000, 0xffffffff, 0xff214365, 0xffff0000,
+                         0xff00ff00, 0xffffffff, 0xffff0000, 0xffffffff]
+    let p = (&data) as *u8
+    if ui.upload_bgra(&w, &img, 4, 2, p, 32) || !ui.offscreen(&w, 5, 3) { return 1 }
+    if ui.upload_bgra(&w, null, 4, 2, p, 32) || ui.upload_bgra(&w, &img, 4, 2, p, 31) ||
+       ui.upload_bgra(&w, &img, 4, 2, null, 32) || ui.upload_bgra(&w, &img, 0, 1, p, 32) ||
+       ui.upload_bgra(&w, &img, 9223372036854775807, 2, p, 32) || img.width != 0 { return 2 }
+    let dst = ui.rect(1, 1, 2, 1)
+    if !ui.upload_bgra(&w, &img, 4, 2, p, 32) || !ui.clear(&w, 0x0000ff) ||
+       !ui.blit(&w, img, dst) { return 3 }
+    var first = img
+    data[0] = 0xff123456
+    if ui.upload_bgra(&w, &img, 4, 2, p, 32) || !ui.present(&w) ||
+       ui.upload_bgra(&w, &img, 1, 1, p, 4) || pixel(&w, 1, 1) != 0xff40007fu32 ||
+       pixel(&w, 2, 1) != 0xff214365u32 || pixel(&w, 3, 1) != 0xff0000ffu32 { return 4 }
+    if !ui.clear(&w, 0) || !ui.upload_bgra(&w, &img, 4, 2, p, 32) || img.id != first.id ||
+       !ui.blit(&w, img, dst) || !ui.present(&w) || pixel(&w, 1, 1) != 0xff123456u32 { return 5 }
+    if !ui.clear(&w, 0) || !ui.upload_bgra(&w, &img, 1, 1, p, 4) || img.id == first.id ||
+       ui.blit(&w, first, dst) || ui.upload_bgra(&w, &first, 4, 2, p, 32) ||
+       !ui.blit(&w, img, dst) || !ui.free_image(&w, img) ||
+       !ui.present(&w) || pixel(&w, 2, 1) != 0xff123456u32 { return 6 }
+    ui.close(&w)
+    0
+}
+
 pub fn crop() -> i64 {
     var w = zeroed(ui.Window)
     if !ui.offscreen(&w, 40, 24) { return 1 }
@@ -115,7 +144,7 @@ pub fn lifetime() -> i64 {
         i += 1
     }
     if !ui.present(&w) || pixel(&w, 3, 3) != 0xff0a141eu32 { return 5 }
-    w.sheet.full = true
+    cache(&w).sheet.full = true
     if !ui.clear(&w, 0) || !ui.image(&w, live[5], dst) || !ui.present(&w) ||
        pixel(&w, 4, 4) != 0xffff141eu32 { return 6 }
     let reused = ui.image_rgba(&w, 1, 1, &data[0], 4)

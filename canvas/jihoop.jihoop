@@ -1,0 +1,3 @@
+package "canvas" {
+    entry "mod.jhp"
+}

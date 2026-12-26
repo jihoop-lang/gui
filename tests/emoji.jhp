@@ -1,3 +1,4 @@
+import "../src/window.jhp" { cache }
 import "../mod.jhp" as ui
 import std.bytes { length }
 
@@ -17,7 +18,7 @@ fn check(w: *ui.Window, entries: **u8) -> i64 {
     if !ui.present(w) { return 4 }
     let p = ui.read_pixels(w) as *u32
     if p == null { return 5 }
-    if w.sheet.count != 5 { return 6 }
+    if cache(w).sheet.count != 5 { return 6 }
     i = 0
     while i < 6 {
         var colored = 0
@@ -44,9 +45,9 @@ fn check(w: *ui.Window, entries: **u8) -> i64 {
         if plain[i] != 0xff000000u32 { return 19 }
         i += 1
     }
-    w.sheet.full = true
+    cache(w).sheet.full = true
     if !ui.clear(w, 0) || !ui.cell_text(w, f, ui.rect(0, 0, 40, 40), "😀", 4, 0) ||
-       w.sheet.count != 1 || !ui.present(w) { return 16 }
+       cache(w).sheet.count != 1 || !ui.present(w) { return 16 }
     0
 }
 

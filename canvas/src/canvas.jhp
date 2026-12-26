@@ -1,9 +1,7 @@
-import "emoji.jhp" as emoji
 import "window.jhp" { Window }
 import "coords.jhp" { Rect, rect, physical, intersect, bounded }
 import "../vulkan/mod.jhp" as gpu
-import std.arena { reserve_array, reset_arena }
-import "../font/mod.jhp" as font
+import std.arena { reserve_array }
 
 struct Source { slot: i64, uv: f32x4, limits: f32x4 }
 
@@ -30,15 +28,7 @@ pub fn clear(w: *Window, rgb: i64) -> bool {
     if w.arena == null { return false }
     gpu.discard_frame(&w.renderer)
     w.refresh = false
-    w.rebuilt = w.sheet.full
-    if w.rebuilt {
-        let serial = w.sheet.serial
-        emoji.reset(&w.emoji)
-        reset_arena(w.glyphs)
-        w.sheet = font.atlas(w.glyphs, w.renderer.side)
-        w.sheet.serial = serial + 1
-        w.generation += 1
-    }
+    if w.masks.context != null { w.masks.reset(w.masks.context) }
     w.frame.clear = rgba(rgb, 1.0)
     w.frame.count = 0
     w.frame.groups = 0
@@ -131,7 +121,7 @@ fn push(w: *Window, basis: f32x4, extra: f32x4, source: Source, shape: f32x4, br
 }
 
 fn white(w: *Window) -> Source {
-    let texel = 0.5f32 / w.sheet.side as f32
+    let texel = 0.5f32 / w.renderer.side as f32
     atlas(f32x4(texel, texel, 0.0, 0.0))
 }
 
@@ -184,7 +174,7 @@ pub fn stroke(w: *Window, bounds: Rect, radius: i64, width: f32, rgb: i64) -> bo
 // Used by text layout. Bounds and atlas coordinates are already physical.
 pub fn mask(w: *Window, bounds: Rect, u: i64, v: i64, brush: Paint) -> bool {
     let uv = f32x4(u as f32, v as f32, bounds.width as f32, bounds.height as f32) /
-             f32x4(w.sheet.side as f32)
+             f32x4(w.renderer.side as f32)
     box(w, bounds, 0.0, atlas(uv), brush)
 }
 

@@ -58,6 +58,20 @@ is a smaller starting point. Run it from the checkout with
   The example finds its fonts next to the checkout's `out/` directory or
   in `./assets`. Set `JIHOOP_GUI_ASSETS` to move the assets.
 
+## Choose the lightweight canvas
+
+For a compositor or another program that needs only windows, shapes and
+textures, use the [canvas directory](canvas/mod.jhp) from this checkout.
+Add `dep canvas path "../gui/canvas"` to `jihoop.jihoop` and write
+`import canvas as ui`. You can copy the directory on its own. It has no
+other Jihoop dependencies or assets. It uses one white texel for solid
+geometry and allocates no glyph cache.
+
+The full gui adds text, emoji, controls, file decoding and GIF playback.
+To keep the import unchanged, point the same dependency at `../gui` and
+run `jihoop fetch`. Existing `import gui as ui` code still works. Use
+workspace sources newer than the `v0.4.1` tag for this split.
+
 ## Use in another project
 
 Run `jpm deps add gui` in the project or select this release with Jihoop.
@@ -152,8 +166,25 @@ You can skip hidden players. On a later frame error, playback stops
 and the previous image remains available. Call
 `ui.free_playback(&w, &player)` before closing the window.
 
+## Update a BGRA frame
+
+In either canvas or gui, start with `var img = zeroed(ui.Image)`.
+Pass tightly packed top-down BGRA8 bytes with premultiplied color channels
+to `ui.upload_bgra(&w, &img, width, height, data, bytes)`. You can reuse
+the input immediately after the call.
+
+An upload with matching dimensions updates the texture in place. Resizing
+replaces it. Stale handles, handles from a different window and images
+still used by a frame are rejected. Update after `ui.clear` and before
+drawing. `ui.blit(&w, img, dst)` samples from the top left at integer
+reductions. Halving the width samples columns 0, 2, 4 and so on.
+Release the texture with `ui.free_image(&w, img)`.
+
 ## Keyboard, clipboard and fixed cells
 
+- For physical key forwarding, call `ui.enable_raw_keyboard(&w)` just after
+  opening the window. Every press and release, including controls, arrives
+  as `Scan(code, down)`. This mode and `ui.enable_keyboard` are mutually exclusive.
 - Call `ui.enable_keyboard(&w)` after opening a window to receive
   `Stroke(code, mods)` for presses and repeats. This replaces the
   default `Key` and `Scan` events. Wayland supplies the XKB keymap and
@@ -200,9 +231,9 @@ and the previous image remains available. Call
 
 ## How a frame reaches the screen
 
-- [Vulkan](vulkan/mod.jhp) selects a graphics device, allocates images,
+- [Vulkan](canvas/vulkan/mod.jhp) selects a graphics device, allocates images,
   buffers and descriptors, and records and fences each frame.
-  [Jihoop shader code](vulkan/shaders.jhp) emits SPIR-V words for an
+  [Jihoop shader code](canvas/vulkan/shaders.jhp) emits SPIR-V words for an
   instanced triangle strip and an antialiased rounded-rectangle distance
   function. A premultiplied BGRA atlas holds white masks and color emoji.
 - [TrueType](font/mod.jhp) reads `glyf` outlines, simple and composite
@@ -213,7 +244,7 @@ and the previous image remains available. Call
   glyph may show a placeholder. A label that cannot fit can still fail
   preparation. Modern Hangul jamo are composed. Complex script shaping,
   bidi, hinting, CFF and text editing are outside this version.
-- [Wayland](wayland/mod.jhp) speaks the socket protocol, including
+- [Wayland](canvas/wayland/mod.jhp) speaks the socket protocol, including
   xdg-shell, optional decorations, fractional scale and buffer releases.
   A Vulkan transfer copies the color image into a linear XR24 DMA-BUF
   on compatible systems. Vulkan and the compositor use the same row
@@ -237,6 +268,7 @@ Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the gr
 | Command | What it checks |
 | --- | --- |
 | `jbuild test` | Input packets, focus, parsing both fonts, shader reproducibility, package import and native cross-builds. No display or GPU needed. |
+| `jbuild test smoke/canvas smoke/bgra input/raw` | Standalone canvas, BGRA updates and physical key forwarding. |
 | `jbuild test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
 | `jbuild test unit/text wayland/text` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
 | `jbuild test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |

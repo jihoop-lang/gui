@@ -37,6 +37,20 @@ if !ok { return 2 }
   Queued draws survive until the next `clear`. Closing the window releases
   all remaining images, including those still in the last frame.
 
+## Update a BGRA frame
+
+In either canvas or gui, start with `var img = zeroed(ui.Image)`.
+Pass tightly packed top-down BGRA8 bytes with premultiplied color channels
+to `ui.upload_bgra(&w, &img, width, height, data, bytes)`. You can reuse
+the input immediately after the call.
+
+An upload with matching dimensions updates the texture in place. Resizing
+replaces it. Stale handles, handles from a different window and images
+still used by a frame are rejected. Update after `ui.clear` and before
+drawing. `ui.blit(&w, img, dst)` samples from the top left at integer
+reductions. Halving the width samples columns 0, 2, 4 and so on.
+Release the texture with `ui.free_image(&w, img)`.
+
 ## Fit and play
 
 `ui.fit_image(width, height, box)` centers an image

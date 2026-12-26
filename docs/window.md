@@ -2,6 +2,20 @@
 
 ![Light landscape with two controls](@/light.png)
 
+## Choose the lightweight canvas
+
+For a compositor or another program that needs only windows, shapes and
+textures, use the [canvas directory](../canvas/mod.jhp) from this checkout.
+Add `dep canvas path "../gui/canvas"` to `jihoop.jihoop` and write
+`import canvas as ui`. You can copy the directory on its own. It has no
+other Jihoop dependencies or assets. It uses one white texel for solid
+geometry and allocates no glyph cache.
+
+The full gui adds text, emoji, controls, file decoding and GIF playback.
+To keep the import unchanged, point the same dependency at `../gui` and
+run `jihoop fetch`. Existing `import gui as ui` code still works. Use
+workspace sources newer than the `v0.4.1` tag for this split.
+
 ## Run the landscape
 
 Use the workspace Jihoop compiler and libraries with `std.socket_stream`,

@@ -39,6 +39,7 @@ group input "Wayland events and external descriptors over local sockets" {
     matrix "-O0" "-O3"
     each { native "tests/events.jhp" "${source}" "${variant}" expect }
     case wayland "Decode Wayland key, redraw, resize and close packets" "wayland"
+    case raw "Report both edges of a control key as physical scan codes for forwarding" "raw"
     case wake "Wake on an external descriptor without consuming bytes or losing display events" "wake"
 }
 

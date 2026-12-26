@@ -2,6 +2,19 @@
 
 ![버튼 두 개가 있는 밝은 풍경](@/light.png)
 
+## 경량 canvas 선택하기
+
+컴포지터처럼 창, 도형, 텍스처만 필요한 프로그램은 현재 소스의
+[canvas](../../canvas/mod.jhp) 디렉터리만 가져와 쓸 수 있습니다.
+`jihoop.jihoop`에 `dep canvas path "../gui/canvas"`를 추가하고
+`import canvas as ui`로 불러오세요. 다른 Jihoop 패키지나 리소스가 필요 없습니다.
+글꼴 캐시를 만들지 않고 단색 그리기에 흰 픽셀 하나만 씁니다.
+
+글자, 이모지, 버튼, 이미지 파일과 GIF 재생은 전체 gui에서 지원합니다.
+같은 import를 유지하려면 경로만 `../gui`로 바꾸고 `jihoop fetch`를 실행하세요.
+기존 `import gui as ui`도 그대로 지원합니다. 이 분리 기능을 쓸 때는
+`v0.4.1` 태그 이후의 작업 공간 소스를 사용하세요.
+
 ## 풍경 예제 실행
 
 `std.socket_stream`, `socket.receive_fds`와 `os_write_pipe`를 포함하는 작업 공간의 Jihoop

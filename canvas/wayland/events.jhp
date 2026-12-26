@@ -83,6 +83,10 @@ fn keyboard_event(s: *Display, code: i64, p: *u32, bytes: i64) -> bool {
         s.clip.serial = p[0] as i64
         let key = p[2] as i64
         let down = p[3] != 0
+        if s.raw_keyboard {
+            events.push(&s.events, events.Scan(key, down))
+            return true
+        }
         if s.keys.active {
             keys.press(&s.keys, &s.events, key + 8, down, os_millis())
             return true

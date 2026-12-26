@@ -1,7 +1,7 @@
 import "window.jhp" { Window }
-import "events.jhp" { Event, Click, Key, Motion, Release, Leave, Focus, BACK_TAB, LEFT, RIGHT, UP, DOWN, HOME, END }
-import "coords.jhp" { Rect, contains }
-import "canvas.jhp" { rounded, stroke }
+import "../canvas/src/events.jhp" { Event, Click, Key, Motion, Release, Leave, Focus, BACK_TAB, LEFT, RIGHT, UP, DOWN, HOME, END }
+import "../canvas/src/coords.jhp" { Rect, contains }
+import "../canvas/src/canvas.jhp" { rounded, stroke }
 import "text.jhp" { Label, text, measure }
 
 pub struct Button { bounds: Rect, focused: bool }

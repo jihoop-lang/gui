@@ -1,4 +1,4 @@
-import "../src/events.jhp" as e
+import "../canvas/src/events.jhp" as e
 import std.socket_stream as stream
 import "../wayland/mod.jhp" as wl
 import libjihoop.socket
@@ -83,6 +83,33 @@ pub fn wayland() -> i64 {
     if !sent(fd, &bad) || !failed(wl.wait(&s, 1)) { return 18 }
     wl.close(&s)
     os_close(fd)
+    0
+}
+
+pub fn raw() -> i64 {
+    var w = zeroed(ui.Window)
+    var fds = zeroed([2]i32)
+    if ui.enable_raw_keyboard(&w) || socket.pair(&fds) != 0 { return 1 }
+    w.arena = mem.arena()
+    let s = &w.wayland
+    s.arena = mem.arena()
+    s.configured = true
+    s.keyboard = 8
+    if !stream.attach(s.arena, &s.link, fds[0] as i64, 128) || !ui.enable_raw_keyboard(&w) ||
+       ui.enable_keyboard(&w) { return 2 }
+    var keys: [6]u32 = [8, 0x00180003, 8, 21, 57, 1]
+    var i = 0
+    while i < 2 {
+        keys[5] = (1 - i) as u32
+        if !sent(fds[1] as i64, &keys) { return 3 }
+        match wl.wait(s, 100) {
+            e.Scan(code, down) => { if code != 57 || down != (i == 0) { return 4 } }
+            _ => { return 5 }
+        }
+        i += 1
+    }
+    ui.close(&w)
+    os_close(fds[1] as i64)
     0
 }
 

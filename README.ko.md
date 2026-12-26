@@ -59,6 +59,19 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
   예제는 저장소의 `out/` 옆에 있는 `assets/`나 현재 디렉터리의 `./assets`에서
   글꼴을 찾습니다. 글꼴을 옮기면 `JIHOOP_GUI_ASSETS`로 위치를 알려 주세요.
 
+## 경량 canvas 선택하기
+
+컴포지터처럼 창, 도형, 텍스처만 필요한 프로그램은 현재 소스의
+[canvas](canvas/mod.jhp) 디렉터리만 가져와 쓸 수 있습니다.
+`jihoop.jihoop`에 `dep canvas path "../gui/canvas"`를 추가하고
+`import canvas as ui`로 불러오세요. 다른 Jihoop 패키지나 리소스가 필요 없습니다.
+글꼴 캐시를 만들지 않고 단색 그리기에 흰 픽셀 하나만 씁니다.
+
+글자, 이모지, 버튼, 이미지 파일과 GIF 재생은 전체 gui에서 지원합니다.
+같은 import를 유지하려면 경로만 `../gui`로 바꾸고 `jihoop fetch`를 실행하세요.
+기존 `import gui as ui`도 그대로 지원합니다. 이 분리 기능을 쓸 때는
+`v0.4.1` 태그 이후의 작업 공간 소스를 사용하세요.
+
 ## 다른 패키지에서 사용하기
 
 프로젝트에서 `jpm deps add gui`를 실행하거나 Jihoop으로 이 버전을 지정하세요.
@@ -156,8 +169,25 @@ if !ok { return 2 }
 `ui.free_playback(&w, &player)`로 정리하세요. `jbuild test images/player`로
 화면 없이 프레임 시간과 텍스처 재사용을 확인할 수 있습니다.
 
+## BGRA 프레임 갱신하기
+
+canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
+`ui.upload_bgra(&w, &img, width, height, data, bytes)`에는 위에서 아래로
+빈칸 없이 저장한 BGRA8을 넘기세요. 각 색상 채널에는 이미 알파를 곱한
+상태여야 합니다. 호출이 끝나면 입력을 재사용할 수 있습니다.
+
+크기가 같으면 텍스처를 갱신하고, 크기가 바뀌면 새 이미지로 교체합니다.
+이전 핸들, 다른 창의 핸들, 아직 프레임에 쓰이는 핸들은 거부합니다.
+`ui.clear` 다음에 갱신하고 그 뒤에 그리세요. `ui.blit(&w, img, dst)`는
+정수 배율로 축소할 때 왼쪽 위 픽셀부터 샘플링합니다. 예를 들어 너비를
+절반으로 줄이면 0, 2, 4번째 열을 읽습니다. `ui.free_image(&w, img)`로 해제하세요.
+
 ## 키보드, 클립보드와 고정 폭 글자
 
+- 다른 Wayland 클라이언트로 물리 키를 전달하려면 창을 연 직후
+  `ui.enable_raw_keyboard(&w)`를 호출하세요. 제어 키도 누를 때와 뗄 때
+  모두 `Scan(code, down)`으로 옵니다. `ui.enable_keyboard`와 동시에
+  사용할 수 없습니다.
 - 창을 연 다음 `ui.enable_keyboard(&w)`를 호출하면 기본 `Key`, `Scan`
   이벤트 대신 키를 누르거나 반복할 때 `Stroke(code, mods)`를 받습니다.
   Wayland 컴포지터가 XKB 키맵과 반복 속도를 제공합니다.
@@ -203,9 +233,9 @@ if !ok { return 2 }
 
 ## 한 프레임이 화면에 나오기까지
 
-- [Vulkan](vulkan/mod.jhp) 코드가 그래픽 장치를 고르고 이미지, 버퍼와
+- [Vulkan](canvas/vulkan/mod.jhp) 코드가 그래픽 장치를 고르고 이미지, 버퍼와
   디스크립터를 할당한 뒤 프레임마다 명령을 기록하고 펜스로 완료를 확인합니다.
-  [Jihoop 셰이더 코드](vulkan/shaders.jhp)가 인스턴스별 삼각형 스트립과
+  [Jihoop 셰이더 코드](canvas/vulkan/shaders.jhp)가 인스턴스별 삼각형 스트립과
   둥근 사각형의 거리 함수로 가장자리를 부드럽게 그리는 SPIR-V를 생성합니다.
   흰색 글자 마스크와 컬러 이모지는 알파를 미리 곱한 BGRA 아틀라스에서 읽습니다.
 - [TrueType](font/mod.jhp) 코드는 `glyf` 윤곽선, 단순 및 합성 글리프,
@@ -216,7 +246,7 @@ if !ok { return 2 }
   셀에 임시 표시가 나올 수 있고 공간이 부족하면 레이블 준비가 실패할 수 있습니다.
   현대 한글 자모를 조합합니다. 복잡한 문자 조형, 양방향 조판, 힌팅,
   CFF와 텍스트 편집은 이 버전의 지원 범위 밖입니다.
-- [Wayland](wayland/mod.jhp) 코드는 소켓으로 xdg-shell, 선택적 창 장식,
+- [Wayland](canvas/wayland/mod.jhp) 코드는 소켓으로 xdg-shell, 선택적 창 장식,
   소수 배율, 버퍼 반환을 처리합니다. 지원하는 환경에서는 Vulkan으로
   색 이미지를 선형 XR24 DMA-BUF에 복사합니다. Vulkan과 컴포지터가 한 행의
   간격을 똑같이 256바이트 배수로 올리고 화면에 표시할 너비는 그대로 유지합니다.
@@ -238,6 +268,7 @@ if !ok { return 2 }
 | 명령 | 검사하는 내용 |
 | --- | --- |
 | `jbuild test` | 입력 패킷, 포커스, 두 글꼴 읽기, 셰이더 재현성, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
+| `jbuild test smoke/canvas smoke/bgra input/raw` | 독립 canvas 빌드, BGRA 갱신과 물리 키 전달 검사. |
 | `jbuild test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
 | `jbuild test unit/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
 | `jbuild test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |
