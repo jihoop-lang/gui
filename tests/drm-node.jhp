@@ -11,7 +11,8 @@ fn main(argc: i64, argv: **u8) -> i64 {
     if file < 0 || ui.prefer_drm(&w, file) || ui.prefer_drm(&w, -1) ||
        ui.prefer_drm(null, file) || os_close(file) != 0 { return 1 }
     let node = env.get(argv + argc + 1, "JIHOOP_GUI_DRM_NODE")
-    let fd = os_open_flags(if node == null { "/dev/dri/renderD128" } else { node }, 0x80900, 0)
+    // O_PATH | O_CLOEXEC identifies the node without opening a DRM file.
+    let fd = os_open_flags(if node == null { "/dev/dri/renderD128" } else { node }, 0x280000, 0)
     if fd < 0 || !ui.prefer_drm(&w, fd) || os_fd_info(fd).status != 0 || os_close(fd) < 0 { return 2 }
     if !ui.offscreen(&w, 9, 7) || !ui.clear(&w, 0x234567) || !ui.present(&w) { return 3 }
     let r = &w.renderer
