@@ -84,6 +84,10 @@ fn bind_external(r: *Renderer, t: *Texture, fd: i64, opaque: bool) -> bool {
         sType: 1000074000, pNext: (&dedicated) as *u8, handleType: DMA_BUF, fd: -1
     }
     if fd >= 0 {
+        // The driver's image alignment may require more than the last
+        // visible texel. Never bind beyond the actual shared allocation.
+        let size = os_fd_info(fd).size
+        if size <= 0 || req.size > size as u64 { return false }
         var props = zeroed(vk.MemoryFdPropertiesKHR)
         props.sType = 1000074001
         if r.d.getMemoryFdPropertiesKHR(r.device, DMA_BUF, fd as i32, &props) != 0 { return false }

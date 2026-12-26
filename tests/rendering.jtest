@@ -46,6 +46,10 @@ group outline "Vulkan and a system Noto Emoji or Symbola outline" optional {
 
 group dmabuf "Linear DMA-BUF exchange on a hardware GPU" optional {
     matrix "-O0" "-O3"
+    test device "Select the Vulkan GPU belonging to a borrowed DRM node and render after closing the fd" {
+        exec "${jihoop}" "build" "--offline" "${variant}" "tests/drm-node.jhp" "-o" "${tmp}/device"
+        exec "./testing/vulkan" "${tmp}/device.log" "${tmp}/device" timeout 20
+    }
     test image "Render to a DMA-BUF and sample it on a second Vulkan device without a transfer buffer" {
         exec "${jihoop}" "build" "--offline" "${variant}" "tests/dma-image.jhp" "-o" "${tmp}/dma-image"
         exec "./testing/vulkan" "${tmp}/image.log" "${tmp}/dma-image" timeout 20

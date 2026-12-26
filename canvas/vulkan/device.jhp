@@ -37,6 +37,43 @@ fn formats(r: *Renderer, gpu: *vk.PhysicalDevice) -> bool {
     (fmt.optimalTilingFeatures & 0x9001) == 0x9001
 }
 
+// Linux statx has the same 256-byte layout on both targets. Jihoop
+// 0.18.1's FileInfo.device identifies the filesystem, not the DRM node.
+struct Statx {
+    fields: [16]u64, rdev_major: u32, rdev_minor: u32, rest: [15]u64
+}
+
+// Save the device identity while the caller still owns the fd. An
+// unmatched node (e.g. VKMS) keeps the ordinary Vulkan device ranking.
+fn select_node(r: *Renderer, fd: i64) -> bool {
+    if r == null || r.library != null || fd < 0 || fd > 0x7fffffff ||
+       os_fd_info(fd).kind != 0x2000 { return false }
+    let libc = ffi.open("libc.so.6")
+    if libc == null { return false }
+    let statx = ffi.symbol(libc, "statx") as cfn(i32, *u8, i32, u32, *Statx) -> i32
+    var info = zeroed(Statx)
+    let ok = statx != null && statx(fd as i32, "", 0x1000, 0x7ff, &info) == 0
+    ffi.close(libc)
+    if !ok || info.rdev_major != 226 { return false }
+    r.preferred_major = info.rdev_major as i64
+    r.preferred_minor = info.rdev_minor as i64
+    true
+}
+
+fn matches_drm(a: *mem.Arena, r: *Renderer, gpu: *vk.PhysicalDevice) -> bool {
+    if r.preferred_major == 0 { return false }
+    var names = ["VK_EXT_physical_device_drm"]
+    if supported(a, r, gpu, &names[0], 1) == 0 { return false }
+    var drm = zeroed(vk.PhysicalDeviceDrmPropertiesEXT)
+    drm.sType = 1000353000
+    var props = zeroed(vk.PhysicalDeviceProperties2)
+    props.sType = 1000059001
+    props.pNext = (&drm) as *u8
+    r.d.getPhysicalDeviceProperties2(gpu, &props)
+    (drm.hasPrimary != 0 && drm.primaryMajor == r.preferred_major && drm.primaryMinor == r.preferred_minor) ||
+    (drm.hasRender != 0 && drm.renderMajor == r.preferred_major && drm.renderMinor == r.preferred_minor)
+}
+
 fn choose(a: *mem.Arena, r: *Renderer) -> bool {
     var count = 0u32
     if !check(r.d.enumeratePhysicalDevices(r.instance, &count, null), "vkEnumeratePhysicalDevices") ||
@@ -56,6 +93,7 @@ fn choose(a: *mem.Arena, r: *Renderer) -> bool {
         var score = 1
         if props.deviceType == 1 { score = 2 }
         if props.deviceType == 2 { score = 3 }
+        if matches_drm(a, r, gpu) { score += 3 }
         if score > best {
             best = score
             r.gpu = gpu
@@ -68,22 +106,21 @@ fn choose(a: *mem.Arena, r: *Renderer) -> bool {
     true
 }
 
-// The three base extensions support exporting buffers. Image sharing
-// additionally needs explicit DRM modifiers and image format lists on 1.1.
-fn dma_extensions(a: *mem.Arena, r: *Renderer, names: **u8) -> u32 {
+// Count the supported prefix of a list ordered by dependency.
+fn supported(a: *mem.Arena, r: *Renderer, gpu: *vk.PhysicalDevice, names: **u8, n: i64) -> i64 {
     let list = r.d.enumerateDeviceExtensionProperties
     var count = 0u32
-    if list(r.gpu, null, &count, null) != 0 || count == 0 || count > 16384 { return 0 }
+    if list(gpu, null, &count, null) != 0 || count == 0 || count > 16384 { return 0 }
     let extensions = mem.alloc_array(vk.ExtensionProperties, a, count as i64)
-    if list(r.gpu, null, &count, extensions) != 0 { return 0 }
+    if list(gpu, null, &count, extensions) != 0 { return 0 }
     var i = 0
-    while i < 5 {
+    while i < n {
         var j = 0
         while j < count as i64 && !equal(&extensions[j].extensionName[0], names[i]) { j += 1 }
-        if j == count as i64 { return if i >= 3 { 3 } else { 0 } }
+        if j == count as i64 { return i }
         i += 1
     }
-    5
+    n
 }
 
 fn buffer_export(r: *Renderer) -> bool {
@@ -121,7 +158,9 @@ fn start(a: *mem.Arena, r: *Renderer, allow_dma: bool) -> bool {
     var names = ["VK_KHR_external_memory_fd", "VK_EXT_external_memory_dma_buf", "VK_EXT_queue_family_foreign",
                  "VK_EXT_image_drm_format_modifier", "VK_KHR_image_format_list"]
     if allow_dma {
-        device.enabledExtensionCount = dma_extensions(a, r, &names[0])
+        // Three extensions for buffers, plus two for modifier images.
+        let count = supported(a, r, r.gpu, &names[0], 5)
+        if count >= 3 { device.enabledExtensionCount = if count == 5 { 5 } else { 3 } }
         device.ppEnabledExtensionNames = &names[0]
     }
     if !check(d.createDevice(r.gpu, &device, null, &r.device), "vkCreateDevice") { return false }

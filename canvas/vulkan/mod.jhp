@@ -58,6 +58,7 @@ pub struct Image {
 pub struct Renderer {
     library: *u8, d: vk.Dispatch, instance: *vk.Instance
     gpu: *vk.PhysicalDevice, properties: vk.PhysicalDeviceProperties
+    preferred_major: i64, preferred_minor: i64
     memory: vk.PhysicalDeviceMemoryProperties, device: *vk.Device, dma: bool
     import_limit: vk.Extent3D, export_limit: vk.Extent3D
     family: u32, queue: *vk.Queue, pool: *vk.CommandPool, commands: *vk.CommandBuffer
@@ -115,6 +116,8 @@ pub fn close(r: *Renderer) {
     *r = zeroed(Renderer)
     r.next_id = next_id
 }
+
+pub fn prefer_drm(r: *Renderer, fd: i64) -> bool { select_node(r, fd) }
 
 pub fn open(r: *Renderer, side: i64, allow_dma: bool) -> bool {
     if r == null || r.library != null || (side != 1 && side < 16) || side > 8192 { return false }

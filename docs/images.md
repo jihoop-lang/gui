@@ -53,6 +53,14 @@ Release the texture with `ui.free_image(&w, img)`.
 
 ## Share a linear DMA-BUF
 
+To favor the GPU connected to an output, call `ui.prefer_drm(&w, fd)` on
+a zeroed window before `ui.open` or `ui.offscreen`. Pass a DRM card,
+lease or render node descriptor. The call records its device numbers and
+leaves the descriptor with you. A true result means the node was identified.
+The renderer checks [Vulkan DRM device properties](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceDrmPropertiesEXT.html)
+and falls back to the usual device ranking if no visible GPU matches.
+Check `ui.device(&w)` after opening.
+
 Canvas and gui support single-plane DRM linear XRGB8888 and premultiplied
 ARGB8888 on compatible Vulkan drivers. Check `ui.can_import_dmabuf(&w)`.
 Set `fd`, `width`, `height`, byte `stride`, byte `offset` and `alpha` in a

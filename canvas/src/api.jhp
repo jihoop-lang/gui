@@ -1,5 +1,5 @@
 // Vulkan drawing and Wayland windows without file codecs or playback.
-pub import "window.jhp" { Window, close, resize_offscreen, minimum, device, backend, enable_keyboard,
+pub import "window.jhp" { Window, close, resize_offscreen, minimum, device, prefer_drm, backend, enable_keyboard,
                           enable_raw_keyboard, enable_text_input, text_cursor, modifiers, copy_text,
                           request_paste, poll_with_fds, poll, wait, begin_move, read_pixels, present,
                           export_dmabuf, present_dmabuf }

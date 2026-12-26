@@ -70,6 +70,8 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 canvas는 [DMA-BUF 이미지를 읽고 화면 출력 버퍼에 직접 그리기](docs/ko/images.md)도
 지원합니다. 컴포지터는 canvas만으로 Wayland 클라이언트나 DRM/KMS 출력과
 선형 이미지를 공유할 수 있습니다.
+GPU가 여러 개일 때는 창을 열기 전에 `ui.prefer_drm(&w, fd)`를 호출해
+지정한 DRM 카드나 렌더 노드에 연결된 GPU를 우선할 수 있습니다.
 
 글자, 이모지, 버튼, 이미지 파일과 GIF 재생은 전체 gui에서 지원합니다.
 같은 import를 유지하려면 경로만 `../gui`로 바꾸고 `jihoop fetch`를 실행하세요.
@@ -277,6 +279,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 | `jbuild test unit/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
 | `jbuild test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |
 | `jbuild test dmabuf/image dmabuf/alpha` | 한 선형 할당에 렌더링하고 두 번째 Vulkan 장치에서 XR24와 AR24로 읽어 봅니다. 호환 GPU가 필요합니다. |
+| `jbuild test dmabuf/device` | `JIHOOP_GUI_DRM_NODE`(기본값 `/dev/dri/renderD128`)에 연결된 Vulkan GPU를 선택하고 fd를 닫은 뒤 렌더링합니다. |
 | `jbuild test headless/shm` | 전용 jway 화면에서 실제 창을 두 스냅샷과 비교하고 포인터, 키보드, 이동과 크기 변경을 검사합니다. Vulkan, Jihoop Script와 이웃한 jway 저장소가 필요합니다. |
 | `jbuild test headless/dma` | jway의 선택적 EGL 빌드로 같은 동작을 확인하고 크기를 바꾼 뒤에도 DMA-BUF를 쓰는지 검사합니다. |
 | `jbuild test dmabuf/stride` | 창 크기를 바꿔 가며 이웃한 jway 저장소의 EGL 코드로 가져온 모든 픽셀 비교. 작업 공간의 Jihoop Script, EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |

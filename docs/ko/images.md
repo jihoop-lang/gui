@@ -53,6 +53,14 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 
 ## 선형 DMA-BUF 공유하기
 
+출력에 연결된 GPU를 우선하려면 0으로 초기화한 창에 `ui.open` 또는
+`ui.offscreen`을 호출하기 전에 `ui.prefer_drm(&w, fd)`를 호출하세요.
+DRM 카드, 리스 또는 렌더 노드의 디스크립터를 넘기면 장치 번호를
+기록합니다. 디스크립터는 호출자가 계속 소유합니다. 참을 반환하면 노드를
+식별한 것입니다. 렌더러는 [Vulkan DRM 장치 속성](https://docs.vulkan.org/refpages/latest/refpages/source/VkPhysicalDeviceDrmPropertiesEXT.html)을
+확인하고 일치하는 GPU가 없으면 기본 우선순위를 따릅니다. 창을 연 뒤
+`ui.device(&w)`로 실제 장치를 확인하세요.
+
 canvas와 gui는 지원하는 Vulkan 드라이버에서 선형 XRGB8888과 미리 알파를
 곱한 ARGB8888 단일 평면을 사용할 수 있습니다. `ui.can_import_dmabuf(&w)`를
 확인하고 `ui.DmaBuf`에 `fd`, `width`, `height`, 바이트 단위 `stride`와

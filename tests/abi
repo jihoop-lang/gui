@@ -3,35 +3,36 @@
 # Vulkan headers and a C compiler are only used by this check.
 set -eu
 dir=$JBUILD_TMP
-api=$(realpath --relative-to="$dir" vulkan/api.jhp)
+source=canvas/vulkan/api.jhp
+api=$(realpath --relative-to="$dir" "$source")
 awk -v c="$dir/layout.c" -v j="$dir/layout.jhp" -v api="$api" '
 BEGIN {
     print "#include <vulkan/vulkan.h>\n#include <stddef.h>\n#include <stdio.h>\nint main(void) {" > c
     print "import \"" api "\" as vk\nimport std.io *\nfn show(n: i64) { print_int(n); print(\"\\n\") }\nfn main() {" > j
 }
 /^pub struct Dispatch/ { exit }
-/^pub (struct|union) [A-Za-z0-9]+ \{$/ {
+/^pub (struct|union) [A-Za-z0-9]+ \{/ && !/\{\}/ {
     name = $3
     print "printf(\"%zu\\n%zu\\n\", sizeof(Vk" name "), _Alignof(Vk" name "));" > c
     print "show(size_of(vk." name "))\nshow(align_of(vk." name "))" > j
-    next
 }
-/^}/ { name = ""; next }
 name != "" {
     while (match($0, /[A-Za-z0-9_]+:/)) {
         member = substr($0, RSTART, RLENGTH - 1)
         field = member
         if (name == "DescriptorPoolSize" && member == "descriptorType") field = "type"
+        if (name == "PhysicalDeviceImageFormatInfo2" && member == "imageType") field = "type"
         print "printf(\"%zu\\n\", offsetof(Vk" name ", " field "));" > c
         print "show(offset_of(vk." name ", " member "))" > j
         $0 = substr($0, RSTART + RLENGTH)
     }
+    if (index($0, "}")) name = ""
 }
 END { print "}" > c; print "}" > j }
-' vulkan/api.jhp
+' "$source"
 "${CC:-cc}" -std=c11 "$dir/layout.c" -o "$dir/layout"
 "$dir/layout" >"$dir/c"
 "$JIHOOP" run "$dir/layout.jhp" >"$dir/jihoop"
-test -s "$dir/c"
+test -s "$dir/c" || { echo "No Vulkan layouts found in $source" >&2; exit 1; }
 diff -u "$dir/c" "$dir/jihoop"
 echo "$(wc -l <"$dir/c") Vulkan sizes, alignments and member offsets match"

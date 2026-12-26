@@ -103,6 +103,12 @@ pub fn minimum(w: *Window, width: i64, height: i64) -> bool {
 }
 
 pub fn device(w: *Window) -> *u8 { gpu.name(&w.renderer) }
+
+// Call before open or offscreen. The renderer borrows the fd for this
+// call only and can use a different GPU if the node has no Vulkan driver.
+pub fn prefer_drm(w: *Window, fd: i64) -> bool {
+    w != null && w.arena == null && gpu.prefer_drm(&w.renderer, fd)
+}
 pub fn backend(w: *Window) -> *u8 {
     if w.wayland.configured { "wayland" } else { "offscreen" }
 }

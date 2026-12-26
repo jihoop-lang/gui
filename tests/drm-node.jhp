@@ -1,0 +1,32 @@
+// Select a GPU using either of its DRM nodes. Never request a modeset.
+import "../canvas/mod.jhp" as ui
+import "../canvas/vulkan/api.jhp" as vk
+import libjihoop.linux { os_open_flags, os_close, os_fd_info, os_memfd }
+import std.io { println }
+import std.env
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    var w = zeroed(ui.Window)
+    let file = os_memfd("not a DRM device")
+    if file < 0 || ui.prefer_drm(&w, file) || ui.prefer_drm(&w, -1) ||
+       ui.prefer_drm(null, file) || os_close(file) != 0 { return 1 }
+    let node = env.get(argv + argc + 1, "JIHOOP_GUI_DRM_NODE")
+    let fd = os_open_flags(if node == null { "/dev/dri/renderD128" } else { node }, 0x80900, 0)
+    if fd < 0 || !ui.prefer_drm(&w, fd) || os_fd_info(fd).status != 0 || os_close(fd) < 0 { return 2 }
+    if !ui.offscreen(&w, 9, 7) || !ui.clear(&w, 0x234567) || !ui.present(&w) { return 3 }
+    let r = &w.renderer
+    var drm = zeroed(vk.PhysicalDeviceDrmPropertiesEXT)
+    drm.sType = 1000353000
+    var props = zeroed(vk.PhysicalDeviceProperties2)
+    props.sType = 1000059001
+    props.pNext = (&drm) as *u8
+    r.d.getPhysicalDeviceProperties2(r.gpu, &props)
+    let primary = drm.hasPrimary != 0 && drm.primaryMajor == r.preferred_major && drm.primaryMinor == r.preferred_minor
+    let render = drm.hasRender != 0 && drm.renderMajor == r.preferred_major && drm.renderMinor == r.preferred_minor
+    println(ui.device(&w))
+    let pixels = ui.read_pixels(&w) as *u32
+    if (!primary && !render) || pixels == null || pixels[62] != 0xff234567 { return 4 }
+    ui.close(&w)
+    if r.preferred_major != 0 { return 5 }
+    0
+}

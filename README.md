@@ -70,6 +70,8 @@ geometry and allocates no glyph cache.
 Canvas can also [sample DMA-BUF images and render to scanout buffers](docs/images.md).
 These optional paths share linear images with Wayland clients or a DRM/KMS
 display. A compositor can use them without loading the rest of gui.
+On a multi-GPU system, call `ui.prefer_drm(&w, fd)` before opening the
+window to favor the GPU attached to a DRM card or render node.
 
 The full gui adds text, emoji, controls, file decoding and GIF playback.
 To keep the import unchanged, point the same dependency at `../gui` and
@@ -277,6 +279,7 @@ Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the gr
 | `jbuild test unit/text wayland/text` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
 | `jbuild test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |
 | `jbuild test dmabuf/image dmabuf/alpha` | Render to one linear allocation, sample it on a second Vulkan device, check XR24 and AR24. Requires a compatible GPU. |
+| `jbuild test dmabuf/device` | Match a Vulkan GPU to `JIHOOP_GUI_DRM_NODE` (default `/dev/dri/renderD128`) and render after closing the fd. |
 | `jbuild test headless/shm` | Run the window on a private jway output. Compare actual frames with both snapshots and replay pointer, keyboard, move and resize operations. Requires Vulkan, Jihoop Script and the sibling jway repository. |
 | `jbuild test headless/dma` | Repeat the interaction through the optional EGL build of jway and require DMA-BUF presentation after every resize. |
 | `jbuild test dmabuf/stride` | Compare every exported pixel across resizes using the EGL importer in the sibling jway checkout. Requires the workspace Jihoop Script, EGL, GLES 2 and a GPU with linear DMA-BUF support. |

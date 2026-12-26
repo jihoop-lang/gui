@@ -43,6 +43,13 @@ pub struct PhysicalDeviceProperties {
     deviceName: [256]u8, pipelineCacheUUID: [16]u8, limits: PhysicalDeviceLimits
     sparseProperties: PhysicalDeviceSparseProperties
 }
+pub struct PhysicalDeviceProperties2 {
+    sType: i32, pNext: *u8, properties: PhysicalDeviceProperties
+}
+pub struct PhysicalDeviceDrmPropertiesEXT {
+    sType: i32, pNext: *u8, hasPrimary: u32, hasRender: u32
+    primaryMajor: i64, primaryMinor: i64, renderMajor: i64, renderMinor: i64
+}
 pub struct PhysicalDeviceLimits {
     maxImageDimension1D: u32, maxImageDimension2D: u32, maxImageDimension3D: u32
     maxImageDimensionCube: u32, maxImageArrayLayers: u32, maxTexelBufferElements: u32
@@ -426,6 +433,7 @@ pub struct Dispatch {
     destroyInstance: cfn(*Instance, *AllocationCallbacks)
     enumeratePhysicalDevices: cfn(*Instance, *u32, **PhysicalDevice) -> i32
     getPhysicalDeviceProperties: cfn(*PhysicalDevice, *PhysicalDeviceProperties)
+    getPhysicalDeviceProperties2: cfn(*PhysicalDevice, *PhysicalDeviceProperties2)
     getPhysicalDeviceQueueFamilyProperties: cfn(*PhysicalDevice, *u32, *QueueFamilyProperties)
     getPhysicalDeviceMemoryProperties: cfn(*PhysicalDevice, *PhysicalDeviceMemoryProperties)
     getPhysicalDeviceFormatProperties: cfn(*PhysicalDevice, i32, *FormatProperties)
@@ -511,6 +519,7 @@ pub fn resolve(library: *u8, d: *Dispatch) -> bool {
     if !require(library, "vkDestroyInstance", &d.destroyInstance) { return false }
     if !require(library, "vkEnumeratePhysicalDevices", &d.enumeratePhysicalDevices) { return false }
     if !require(library, "vkGetPhysicalDeviceProperties", &d.getPhysicalDeviceProperties) { return false }
+    if !require(library, "vkGetPhysicalDeviceProperties2", &d.getPhysicalDeviceProperties2) { return false }
     if !require(library, "vkGetPhysicalDeviceQueueFamilyProperties", &d.getPhysicalDeviceQueueFamilyProperties) { return false }
     if !require(library, "vkGetPhysicalDeviceMemoryProperties", &d.getPhysicalDeviceMemoryProperties) { return false }
     if !require(library, "vkGetPhysicalDeviceFormatProperties", &d.getPhysicalDeviceFormatProperties) { return false }
