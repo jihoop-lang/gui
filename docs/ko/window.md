@@ -12,19 +12,20 @@
 
 글자, 이모지, 버튼, 이미지 파일과 GIF 재생은 전체 gui에서 지원합니다.
 같은 import를 유지하려면 경로만 `../gui`로 바꾸고 `jihoop fetch`를 실행하세요.
-기존 `import gui as ui`도 그대로 지원합니다. 이 분리 기능을 쓸 때는
-`v0.4.1` 태그 이후의 작업 공간 소스를 사용하세요.
+기존 `import gui as ui`도 그대로 지원합니다. 독립 `canvas` 패키지는
+`v0.5.0`부터 제공합니다.
 
 ## 풍경 예제 실행
 
-`std.socket_stream`, `socket.receive_fds`와 `os_write_pipe`를 포함하는 작업 공간의 Jihoop
+Linux 패키지는 Jihoop 0.18.1을 사용합니다.
+`std.socket_stream`, `socket.receive_fds`와 `os_write_pipe`를 포함하는 Jihoop
 컴파일러와 라이브러리를 사용하세요. 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
 예제 실행에는 C 컴파일러, 셰이더 컴파일러, Vulkan SDK, 시스템 글꼴이 필요 없습니다.
 키보드 배열을 반영하는 입력 기능과 해당 검사에는 `libxkbcommon.so.0`도 필요합니다.
 
-`jpm install gui --tag v0.4.1`으로 풍경 예제와 글꼴을 설치하고 `gui`로 실행할 수 있습니다.
+`jpm install gui --tag v0.5.0`으로 풍경 예제와 글꼴을 설치하고 `gui`로 실행할 수 있습니다.
 저장소에서 빌드와 테스트를 할 때는 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
 먼저 잠금 파일에 기록된 의존성을 가져온 뒤 오프라인으로 빌드합니다.
 이웃 저장소가 있다면 첫 명령 대신
@@ -58,7 +59,7 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 프로젝트에서 `jpm deps add gui`를 실행하거나 Jihoop으로 이 버전을 지정하세요.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.4.1
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.0
 ```
 
 `jihoop.jihoop`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로

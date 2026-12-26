@@ -13,19 +13,19 @@ geometry and allocates no glyph cache.
 
 The full gui adds text, emoji, controls, file decoding and GIF playback.
 To keep the import unchanged, point the same dependency at `../gui` and
-run `jihoop fetch`. Existing `import gui as ui` code still works. Use
-workspace sources newer than the `v0.4.1` tag for this split.
+run `jihoop fetch`. Existing `import gui as ui` code still works. The standalone
+`canvas` package is available from `v0.5.0`.
 
 ## Run the landscape
 
-Use the workspace Jihoop compiler and libraries with `std.socket_stream`,
+The Linux packages use Jihoop 0.18.1. Use a compiler and libraries with `std.socket_stream`,
 `socket.receive_fds` and `os_write_pipe`. The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
-Use `jpm install gui --tag v0.4.1` to install the landscape example with its fonts.
+Use `jpm install gui --tag v0.5.0` to install the landscape example with its fonts.
 Run it with `gui`. For builds and tests in this checkout, use
 [jbuild](https://github.com/jihoop-lang/jbuild). Fetch the locked dependencies
 once before building offline. With sibling checkouts, you can use
@@ -60,7 +60,7 @@ is a smaller starting point. Run it from the checkout with
 Run `jpm deps add gui` in the project or select this release with Jihoop.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.4.1
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.0
 ```
 
 Commit `jihoop.jihoop` and `jihoop.lock` together. Import the

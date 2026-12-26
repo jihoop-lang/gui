@@ -1,5 +1,5 @@
 package "gui" {
-    version "0.4.1"
+    version "0.5.0"
     entry "examples/hello.jhp"
 }
 dep compress git "https://github.com/jihoop-lang/compress.git" tag "v0.1.1"

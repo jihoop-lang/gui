@@ -1,4 +1,4 @@
-# gui 0.4.1
+# gui 0.5.0
 
 [Manual](https://jihoop-lang.github.io/gui/) · [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp) · [Image viewer](examples/image.jhp)
 
@@ -8,9 +8,13 @@ rasterize a bundled Korean TrueType font. The framework loads
 `libvulkan.so.1` through `std.ffi`. Only the optional color emoji path
 uses Pango and Cairo.
 
+**New in 0.5.0** · Build a compositor with the standalone [canvas](canvas/mod.jhp)
+package. Share Vulkan images through DMA-BUF, select a GPU by DRM node
+and forward physical keys. See the [image guide](docs/images.md).
+
 **Image playback** · Use [`ui.fit_image` and `ui.Playback`](#display-an-image)
 to fit pictures to a window and schedule GIF frames from a file or a memory buffer.
-Version 0.4.1 uses [image 0.2.1](https://github.com/jihoop-lang/image/releases/tag/v0.2.1)
+Version 0.5.0 uses [image 0.2.1](https://github.com/jihoop-lang/image/releases/tag/v0.2.1)
 and [compress 0.1.1](https://github.com/jihoop-lang/compress/releases/tag/v0.1.1).
 
 **Upgrading from 0.1.0** · Windows now require Wayland. Offscreen rendering
@@ -21,14 +25,14 @@ still works without a display. Remove the `entries` argument from
 
 ## Run
 
-Use the workspace Jihoop compiler and libraries with `std.socket_stream`,
+The Linux packages use Jihoop 0.18.1. Use a compiler and libraries with `std.socket_stream`,
 `socket.receive_fds` and `os_write_pipe`. The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
-Use `jpm install gui --tag v0.4.1` to install the landscape example with its fonts.
+Use `jpm install gui --tag v0.5.0` to install the landscape example with its fonts.
 Run it with `gui`. For builds and tests in this checkout, use
 [jbuild](https://github.com/jihoop-lang/jbuild). Fetch the locked dependencies
 once before building offline. With sibling checkouts, you can use
@@ -75,15 +79,15 @@ window to favor the GPU attached to a DRM card or render node.
 
 The full gui adds text, emoji, controls, file decoding and GIF playback.
 To keep the import unchanged, point the same dependency at `../gui` and
-run `jihoop fetch`. Existing `import gui as ui` code still works. Use
-workspace sources newer than the `v0.4.1` tag for this split.
+run `jihoop fetch`. Existing `import gui as ui` code still works. The standalone
+`canvas` package is available from `v0.5.0`.
 
 ## Use in another project
 
 Run `jpm deps add gui` in the project or select this release with Jihoop.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.4.1
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.0
 ```
 
 Commit `jihoop.jihoop` and `jihoop.lock` together. Import the
