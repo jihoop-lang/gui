@@ -24,7 +24,7 @@ Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
 예제 실행에는 C 컴파일러, 셰이더 컴파일러, Vulkan SDK, 시스템 글꼴이 필요 없습니다.
 키보드 배열을 반영하는 입력 기능과 해당 검사에는 `libxkbcommon.so.0`도 필요합니다.
 
-`jpm install gui --tag v0.5.1`으로 풍경 예제와 글꼴을 설치하고 `gui`로 실행할 수 있습니다.
+`jpm install gui --tag v0.5.1` 명령으로 풍경 예제와 글꼴을 설치하고 `gui`로 실행할 수 있습니다.
 저장소에서 빌드와 테스트를 할 때는 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
 먼저 잠금 파일에 기록된 의존성을 가져온 뒤 오프라인으로 빌드합니다.
 이웃 저장소가 있다면 첫 명령 대신
