@@ -173,8 +173,10 @@ inside a rectangle and preserves its proportions. For playback, see the
 `ui.play_frame(&w, &player, now)` before drawing `player.current`.
 Use monotonic milliseconds. `ui.frame_wait(&player, now)` returns the
 delay until the next frame, zero when due, or −1 for a still image.
-You can skip hidden players. On a later frame error, playback stops
-and the previous image remains available. Call
+You can skip hidden players. If a later frame fails, `ui.play_frame`
+returns false and stops playback. You can still draw `player.current`.
+The viewer prints a warning and lets you crop or resize the last good
+image until you close the window. It then exits with status 3. Call
 `ui.free_playback(&w, &player)` before closing the window.
 
 ## Update a BGRA frame

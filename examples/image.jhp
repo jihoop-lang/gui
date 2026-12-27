@@ -14,20 +14,26 @@ fn draw(w: *ui.Window, img: ui.Image, crop: bool) -> bool {
 fn show(w: *ui.Window, player: *ui.Playback) -> i64 {
     var crop = false
     var redraw = true
+    var status = 0
     while true {
         let now = os_millis()
         if redraw || ui.frame_wait(player, now) == 0 {
-            if !ui.play_frame(w, player, now) || !draw(w, player.current, crop) || !ui.present(w) { return 3 }
+            if !ui.play_frame(w, player, now) {
+                if player.current.width == 0 { return 3 }
+                put(2, "could not display the next frame, keeping the last image\n")
+                status = 3
+            }
+            if !draw(w, player.current, crop) || !ui.present(w) { return 3 }
             redraw = false
         }
         let wait = ui.frame_wait(player, os_millis())
         match ui.poll(w, wait) {
             ui.Redraw => { redraw = true }
             ui.Key(key) => {
-                if key == 27 { return 0 }
+                if key == 27 { return status }
                 if key == 32 { crop = !crop; redraw = true }
             }
-            ui.Quit => { return 0 }
+            ui.Quit => { return status }
             ui.Failed => { return 4 }
             _ => {}
         }

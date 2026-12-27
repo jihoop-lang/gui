@@ -2,7 +2,17 @@ import libjihoop.linux { os_symlink }
 import std.build { Context, executable, jihoop, output, read, set_env, unset_env, write }
 import std.string { to_c }
 import std.testing { expect_equal, fail }
-import std.text { contains, replace }
+import std.text { contains, join, replace }
+
+// Keep the frame descriptors and first image valid, then damage the
+// first LZW code in the final six-byte data block.
+pub fn broken_gif(ctx: *Context) -> str {
+    let gif = read(ctx, "tests/data/first.gif")
+    let start = gif.len - 8
+    let path = format(ctx.mem, f"{ctx.tmp}/broken.gif")
+    write(ctx, path, join(ctx.mem, [gif[..start], "\xff", gif[start + 1..]], ""))
+    path
+}
 
 pub fn compile(ctx: *Context, source: str) -> str {
     let bin = format(ctx.mem, f"{ctx.tmp}/client")

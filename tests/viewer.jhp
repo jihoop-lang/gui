@@ -1,14 +1,17 @@
-import "../testing/fixture.jhp" { compile, private_display, validate }
+import "../testing/fixture.jhp" { broken_gif, compile, private_display, validate }
 import std.task { Context }
 
-fn sample(ctx: *Context, image: str) {
+fn sample(ctx: *Context, image: str, mode: str) {
     private_display(ctx, false)
     let client = compile(ctx, "examples/image.jhp")
-    validate(ctx, [ctx.compiler, "run", "--offline", ctx.opt, "testing/viewer.jhp", "--", client, image])
+    validate(ctx, [ctx.compiler, "run", "--offline", ctx.opt, "testing/viewer.jhp", "--", client, image, mode])
 }
 
 // Toggle PNG fitting and cropping across a window resize.
-pub fn test_resize(ctx: *Context) { sample(ctx, "tests/data/rgba.png") }
+pub fn test_resize(ctx: *Context) { sample(ctx, "tests/data/rgba.png", "resize") }
 
 // Animate GIF frames during a crop change and resize.
-pub fn test_playback(ctx: *Context) { sample(ctx, "tests/data/first.gif") }
+pub fn test_playback(ctx: *Context) { sample(ctx, "tests/data/first.gif", "playback") }
+
+// Keep cropping and resizing after a bad second GIF frame, then report failure on close.
+pub fn test_late_error(ctx: *Context) { sample(ctx, broken_gif(ctx), "late-error") }

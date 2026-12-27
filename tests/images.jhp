@@ -3,6 +3,9 @@ import "../mod.jhp" as ui
 import image as codec
 import std.arena as mem
 import std.testing { expect, expect_equal }
+import std.task { Context }
+import std.string { to_c }
+import "../testing/fixture.jhp" { broken_gif }
 
 fn pixel(w: *ui.Window, x: i64, y: i64) -> u32 {
     let data = ui.read_pixels(w) as *u32
@@ -38,6 +41,23 @@ pub fn test_player() -> i64 {
     ui.free_playback(&w, &player)
     ui.close(&w)
     0
+}
+
+// Stop a damaged animation but keep its last good frame available for redraw.
+pub fn test_late_error(ctx: *Context) {
+    var w = zeroed(ui.Window)
+    var player = zeroed(ui.Playback)
+    player.sequence = codec.open(to_c(ctx.mem, broken_gif(ctx)))
+    expect(ui.offscreen(&w, 16, 16))
+    expect(ui.play_frame(&w, &player, 100) && ui.frame_wait(&player, 100) == 30)
+    let first = player.current
+    expect(!ui.play_frame(&w, &player, 130))
+    expect(player.sequence == null && ui.frame_wait(&player, 130) == -1)
+    expect(ui.play_frame(&w, &player, 200) && player.current.id == first.id)
+    expect(ui.clear(&w, 0) && ui.image(&w, first, ui.rect(0, 0, 16, 16)) && ui.present(&w))
+    expect_equal(pixel(&w, 0, 0), 0xffff0000u32)
+    ui.free_playback(&w, &player)
+    ui.close(&w)
 }
 
 // Copy RGBA bytes, composite alpha and preserve order across texture switches.
