@@ -9,6 +9,9 @@ The standalone [image package](https://jihoop-lang.github.io/image/) decodes
 PNG, JPEG, BMP, QOI, GIF and lossless WebP in Jihoop. No system image
 codecs are needed. The viewer plays animated GIFs with a minimum delay of
 10 ms per frame. Try `jihoop run examples/image.jhp -- tests/data/first.gif`.
+Press **Enter** to pause or resume. **Right Arrow** advances one frame
+and pauses. You can crop or resize the window while inspecting that frame.
+
 `ui.load_image` returns just the first frame.
 Load once after opening the window and reuse the handle across redraws.
 

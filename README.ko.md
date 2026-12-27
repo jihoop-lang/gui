@@ -138,6 +138,10 @@ jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.6.0
 QOI, GIF와 무손실 WebP를 Jihoop으로 읽습니다. 시스템 이미지 코덱을 설치할
 필요가 없습니다. 뷰어는 움직이는 GIF를 프레임당 최소 10밀리초 간격으로
 재생합니다. `jihoop run examples/image.jhp -- tests/data/first.gif`로 확인하세요.
+**Enter**로 일시 정지하거나 재생을 이어 가세요. **오른쪽 방향키**를 누르면
+한 프레임 앞으로 이동한 뒤 멈춥니다. 같은 프레임을 보면서 화면 채우기 모드를
+전환하거나 창 크기를 바꿀 수 있습니다.
+
 `ui.load_image`는 첫 프레임만 반환합니다.
 창을 연 뒤 이미지를 한 번 읽고 다시 그릴 때마다 같은 핸들을 사용하세요.
 
@@ -295,6 +299,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 | `jihoop -C ../image test decoder/invalid codecs` | 이웃 image 저장소에서 파일 및 메모리 디코딩 확인. |
 | `jihoop test images` | Vulkan으로 RGBA, 크기 조절, 자르기, 수명과 파일 픽셀 검사. |
 | `jihoop test viewer/playback` | jway에서 자르기와 창 크기를 바꾸며 GIF 프레임을 비교합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
+| `jihoop test viewer/inspect viewer/late_error` | jway에서 GIF 일시 정지와 한 프레임 이동을 검사하고 디코딩 오류 뒤에도 마지막 이미지가 유지되는지 확인합니다. |
 | `jihoop test viewer/resize` | jway에서 PNG를 열고 창 크기와 자르기 모드를 바꿔 검사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
 | `jihoop test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
 | `jihoop test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |

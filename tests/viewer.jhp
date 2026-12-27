@@ -13,5 +13,8 @@ pub fn test_resize(ctx: *Context) { sample(ctx, "tests/data/rgba.png", "resize")
 // Animate GIF frames during a crop change and resize.
 pub fn test_playback(ctx: *Context) { sample(ctx, "tests/data/first.gif", "playback") }
 
+// Pause, advance exactly one GIF frame, resize and resume automatic playback.
+pub fn test_inspect(ctx: *Context) { sample(ctx, "tests/data/first.gif", "inspect") }
+
 // Keep cropping and resizing after a bad second GIF frame, then report failure on close.
 pub fn test_late_error(ctx: *Context) { sample(ctx, broken_gif(ctx), "late-error") }

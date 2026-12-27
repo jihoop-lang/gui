@@ -1,4 +1,5 @@
-// Space switches between fitting the whole picture and filling the window.
+// Space switches between fitting and filling. Enter pauses a GIF and
+// Right advances one frame at a time.
 import "../mod.jhp" as ui
 import std.io { put }
 import image as codec
@@ -15,23 +16,41 @@ fn show(w: *ui.Window, player: *ui.Playback) -> i64 {
     var crop = false
     var redraw = true
     var status = 0
+    // Give the player a clock that can stop or jump to the next frame.
+    // Both frame_wait and play_frame must read the same timeline.
+    var offset = 0
+    var frozen = 0
+    var paused = false
+    var step = false
     while true {
-        let now = os_millis()
-        if redraw || ui.frame_wait(player, now) == 0 {
-            if !ui.play_frame(w, player, now) {
+        let now = if paused { frozen } else { os_millis() - offset }
+        let advance = step || (!paused && ui.frame_wait(player, now) == 0)
+        if redraw || advance {
+            if advance && !ui.play_frame(w, player, now) {
                 if player.current.width == 0 { return 3 }
                 put(2, "could not display the next frame, keeping the last image\n")
                 status = 3
             }
             if !draw(w, player.current, crop) || !ui.present(w) { return 3 }
+            step = false
             redraw = false
         }
-        let wait = ui.frame_wait(player, os_millis())
+        let wait = if paused { -1 } else { ui.frame_wait(player, os_millis() - offset) }
         match ui.poll(w, wait) {
             ui.Redraw => { redraw = true }
             ui.Key(key) => {
                 if key == 27 { return status }
                 if key == 32 { crop = !crop; redraw = true }
+                if key == 13 && player.sequence != null {
+                    if paused { offset = os_millis() - frozen }
+                    else { frozen = os_millis() - offset }
+                    paused = !paused
+                }
+                if key == ui.RIGHT && player.sequence != null {
+                    frozen = now + ui.frame_wait(player, now)
+                    paused = true
+                    step = true
+                }
             }
             ui.Quit => { return status }
             ui.Failed => { return 4 }

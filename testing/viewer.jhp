@@ -2,6 +2,39 @@ import "../../jway/automation.jhp" as way
 import std.task { context }
 import std.testing { expect, expect_equal }
 
+// The fixture changes every 30 ms. A paused viewer should not even
+// redraw the same pixels while no input or resize is pending.
+fn held(w: *way.Window) {
+    let frame = way.info(w).frame
+    expect(!way.poll(w.app, 150))
+    expect_equal(way.info(w).frame, frame)
+}
+
+fn inspect_frames(w: *way.Window) {
+    let white: str = "\xff\xff\xff\xff"
+    let red: str = "\0\0\xff\xff"
+    way.key(w, "Return")
+    way.key(w, "Space")
+    // Either frame may have been visible when Enter reached the viewer.
+    let first = way.wait_pixels(w, fn img => img[..4] == red || img[..4] == white)[..4]
+    let second = if first == red { white } else { red }
+    held(w)
+    way.key(w, "Right")
+    way.wait_pixels(w, fn img => img[..4] == second)
+    way.resize(w, 320, 480)
+    expect_equal(way.pixels(w)[..4], second)
+    way.key(w, "Right")
+    way.wait_pixels(w, fn img => img[..4] == first)
+    held(w)
+    way.key(w, "Return")
+    way.wait_pixels(w, fn img => img[..4] == second)
+    // Right can also start frame inspection directly during playback.
+    way.key(w, "Right")
+    way.key(w, "Space")
+    way.wait_pixels(w, fn img => img[..4] == "\x1f\x13\x11\xff")
+    held(w)
+}
+
 fn main(argc: i64, argv: **u8) {
     let ctx = context(argc, argv)
     let d = way.session(ctx, 1280, 960)
@@ -9,7 +42,9 @@ fn main(argc: i64, argv: **u8) {
     let w = way.window(d, "Jihoop Image", app)
     let red: str = "\0\0\xff\xff"
     let mode = ctx.args[2]
-    if mode == "late-error" {
+    if mode == "inspect" {
+        inspect_frames(w)
+    } else if mode == "late-error" {
         way.wait_pixels(w, fn img => img[400..404] == red)
         // The next frame is due in 30 ms. It must not close the viewer.
         expect(!way.poll(app, 150))
@@ -29,6 +64,8 @@ fn main(argc: i64, argv: **u8) {
         let background: str = "\x1f\x13\x11\xff"
         let initial = way.pixels(w)
         expect(initial[..4] == background && initial[400..404] == red)
+        way.key(w, "Return")
+        way.key(w, "Right")
         way.key(w, "Space")
         // A centered crop of this 2x2 picture still shows both rows and
         // columns. Rounding the source to a whole texel loses a corner.

@@ -136,6 +136,9 @@ The standalone [image package](https://github.com/jihoop-lang/image) decodes
 PNG, JPEG, BMP, QOI, GIF and lossless WebP in Jihoop. No system image
 codecs are needed. The viewer plays animated GIFs with a minimum delay of
 10 ms per frame. Try `jihoop run examples/image.jhp -- tests/data/first.gif`.
+Press **Enter** to pause or resume. **Right Arrow** advances one frame
+and pauses. You can crop or resize the window while inspecting that frame.
+
 `ui.load_image` returns just the first frame.
 Load once after opening the window and reuse the handle across redraws.
 
@@ -295,6 +298,7 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 | `jihoop test images` | Check RGBA, scaling, crops, lifetime and file pixels with Vulkan. |
 | `jihoop test images/player` | Check frame timing and texture reuse without a display. |
 | `jihoop test viewer/playback` | Compare GIF frames while cropping and resizing on jway. Requires Vulkan and a sibling jway checkout. |
+| `jihoop test viewer/inspect viewer/late_error` | Hold and step through GIF frames on jway and keep the last good image after a decoding error. |
 | `jihoop test viewer/resize` | Open a PNG and toggle cropping across a resize on jway. Requires Vulkan and a sibling jway checkout. |
 | `jihoop test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
 | `jihoop test snapshots` | Reproduce both themes at both optimization levels. |
