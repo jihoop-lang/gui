@@ -2,4 +2,4 @@
 lock 1
 pin "compress" git "https://github.com/jihoop-lang/compress.git" tag "v0.1.2" commit "7e80001e0f530627394cb0777fc7ee21cd66c1d9"
 pin "image" git "https://github.com/jihoop-lang/image.git" tag "v0.2.2" commit "a0e504a5c063323bd23232c774e476027a027761"
-pin "image/compress" git "https://github.com/jihoop-lang/compress.git" tag "v0.1.2" commit "499e797f4368072ee47cd623abfabd5d28f8316b"
+pin "image/compress" git "https://github.com/jihoop-lang/compress.git" tag "v0.1.2" commit "7e80001e0f530627394cb0777fc7ee21cd66c1d9"
