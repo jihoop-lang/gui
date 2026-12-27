@@ -19,8 +19,8 @@ Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 **이미지 재생** · [`ui.fit_image`와 `ui.Playback`](#이미지-표시하기)으로
 창 크기에 맞게 그림을 배치하고 파일이나 메모리 버퍼에서 읽은 GIF를
 재생할 수 있습니다. 0.5.1에서 사용하는 패키지는
-[image 0.2.1](https://github.com/jihoop-lang/image/releases/tag/v0.2.1) 및
-[compress 0.1.1](https://github.com/jihoop-lang/compress/releases/tag/v0.1.1)입니다.
+[image 0.2.2](https://github.com/jihoop-lang/image/releases/tag/v0.2.2) 및
+[compress 0.1.2](https://github.com/jihoop-lang/compress/releases/tag/v0.1.2)입니다.
 
 **0.1.0에서 업데이트할 때** · 창을 열려면 Wayland가 필요합니다. 오프스크린
 렌더링은 디스플레이 없이도 사용할 수 있습니다. `ui.enable_text_input`을

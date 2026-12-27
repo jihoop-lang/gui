@@ -18,8 +18,8 @@ and forward physical keys. See the [image guide](docs/images.md).
 
 **Image playback** · Use [`ui.fit_image` and `ui.Playback`](#display-an-image)
 to fit pictures to a window and schedule GIF frames from a file or a memory buffer.
-Version 0.5.1 uses [image 0.2.1](https://github.com/jihoop-lang/image/releases/tag/v0.2.1)
-and [compress 0.1.1](https://github.com/jihoop-lang/compress/releases/tag/v0.1.1).
+Version 0.5.1 uses [image 0.2.2](https://github.com/jihoop-lang/image/releases/tag/v0.2.2)
+and [compress 0.1.2](https://github.com/jihoop-lang/compress/releases/tag/v0.1.2).
 
 **Upgrading from 0.1.0** · Windows now require Wayland. Offscreen rendering
 still works without a display. Remove the `entries` argument from
