@@ -31,22 +31,31 @@ Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 
 ## 실행
 
-Jihoop 0.18.1 이상과 `std.socket_stream`, `socket.receive_fds`, `os_write_pipe`를
-제공하는 라이브러리를 사용하세요. 실행에는 x86-64 또는 AArch64 Linux,
+[Jihoop main 브랜치](https://github.com/jihoop-lang/jihoop/tree/main)에서 빌드한 컴파일러와
+Git을 준비하세요. 카탈로그와 프로젝트 작업은 `v0.19.0` 태그 이후에 추가됐습니다.
+실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
 예제 실행에는 C 컴파일러, 셰이더 컴파일러, Vulkan SDK, 시스템 글꼴이 필요 없습니다.
 키보드 배열을 반영하는 입력 기능과 해당 검사에는 `libxkbcommon.so.0`도 필요합니다.
 
-`jpm install gui --tag v0.5.1` 명령으로 풍경 예제와 글꼴을 설치하고 `gui`로 실행할 수 있습니다.
-저장소에서 빌드와 테스트를 할 때는 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
-먼저 잠금 파일에 기록된 의존성을 가져온 뒤 오프라인으로 빌드합니다.
+다음 명령으로 풍경 예제와 글꼴을 설치하고 Wayland에서 실행하세요.
+
+```sh
+jihoop install gui
+jihoop tool run gui
+```
+
+카탈로그로 설치하는 첫 명령은 `jihoop install https://github.com/jihoop-lang/gui.git --branch main`과 같습니다.
+로컬 소스를 설치하려면 gui 저장소에서 `jihoop install .`을 실행하세요.
+
+로컬에서 빌드할 때는 먼저 잠금 파일에 기록된 의존성을 가져온 뒤 오프라인으로 빌드합니다.
 이웃 저장소가 있다면 첫 명령 대신
 `jihoop fetch --local compress ../compress --local image ../image`를 실행해도 됩니다.
 
 ```sh
 jihoop fetch
-jbuild build
+jihoop build --offline
 out/hello
 ```
 
@@ -54,10 +63,10 @@ out/hello
 Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 [밝은 테마](examples/light.png)와 세 가지 풍경 색상도 같은 그리기 함수로
 만듭니다. 더 작은 [카운터 예제](examples/counter.jhp)는 저장소 루트에서
-`jbuild run examples/counter.jhp`로 실행합니다.
+`jihoop run examples/counter.jhp`로 실행합니다.
 
-- jbuild는 `../jihoop/out/jihoop`을 먼저 찾고 없으면 PATH에서 찾습니다.
-  다른 컴파일러는 `JIHOOP` 환경 변수에 절대 경로로 지정하세요.
+- `jihoop build --list`로 풍경, 카운터, 이미지 뷰어 대상 목록을 확인하세요.
+  `jihoop ci --offline`은 두 최적화 수준에서 기본 검사를 실행합니다.
 - 창을 열려면 Wayland 컴포지터가 필요합니다. `WAYLAND_DISPLAY`의 기본값은
   `wayland-0`입니다. 상대 경로는 `XDG_RUNTIME_DIR`에서 찾습니다.
   `JIHOOP_GUI_SHM=1`로 공유 메모리 출력을 강제할 수 있습니다.
@@ -71,7 +80,7 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 
 컴포지터처럼 창, 도형, 텍스처만 필요한 프로그램은 현재 소스의
 [canvas](canvas/mod.jhp) 디렉터리만 가져와 쓸 수 있습니다.
-`jihoop.jihoop`에 `dep canvas path "../gui/canvas"`를 추가하고
+`jihoop add canvas path ../gui/canvas`를 실행하고
 `import canvas as ui`로 불러오세요. 다른 Jihoop 패키지나 리소스가 필요 없습니다.
 글꼴 캐시를 만들지 않고 단색 그리기에 흰 픽셀 하나만 씁니다.
 
@@ -88,16 +97,17 @@ GPU가 여러 개일 때는 창을 열기 전에 `ui.prefer_drm(&w, fd)`를 호�
 
 ## 다른 패키지에서 사용하기
 
-프로젝트에서 `jpm deps add gui`를 실행하거나 Jihoop으로 이 버전을 지정하세요.
+프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
+출시된 `v0.5.1` 태그를 쓰려면 대신 다음 명령을 실행하세요.
 
 ```sh
 jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.1
 ```
 
-`jihoop.jihoop`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
+`project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
 [모듈](mod.jhp)을 가져옵니다. `ui.bundled_font`를 쓰면 프로그램의
-`release.jbuild`에 `tree "@gui/assets" "assets"`를 추가하세요.
-jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글꼴을 포함합니다.
+`project.jhp`에 `pub fn resources() = [tree("@gui/assets", "assets")]`를 추가하세요.
+`jihoop stage`와 `jihoop install`이 고정된 gui 커밋에서 글꼴을 복사합니다.
 개발용 빌드에서는 프로젝트 디렉터리에서
 `export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"`를 실행하세요.
 
@@ -135,15 +145,15 @@ jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글�
 
 ## 이미지 표시하기
 
-저장소 루트에서 `jbuild run examples/image.jhp`를 실행하면 포함된 PNG가
-열립니다. 다른 파일을 열려면 `jbuild run examples/image.jhp -- photo.jpg`로
+저장소 루트에서 `jihoop run examples/image.jhp`를 실행하면 포함된 PNG가
+열립니다. 다른 파일을 열려면 `jihoop run examples/image.jhp -- photo.jpg`로
 경로를 넘기세요. 스페이스로 전체 보기와 가운데를 잘라 창에 채우기를
 전환하고 Esc로 닫습니다.
 
 독립 [image 패키지](https://github.com/jihoop-lang/image)가 PNG, JPEG, BMP,
 QOI, GIF와 무손실 WebP를 Jihoop으로 읽습니다. 시스템 이미지 코덱을 설치할
 필요가 없습니다. 뷰어는 움직이는 GIF를 프레임당 최소 10밀리초 간격으로
-재생합니다. `jbuild run examples/image.jhp -- tests/data/first.gif`로 확인하세요.
+재생합니다. `jihoop run examples/image.jhp -- tests/data/first.gif`로 확인하세요.
 `ui.load_image`는 첫 프레임만 반환합니다.
 창을 연 뒤 이미지를 한 번 읽고 다시 그릴 때마다 같은 핸들을 사용하세요.
 
@@ -180,7 +190,7 @@ if !ok { return 2 }
 다음 프레임까지 남은 밀리초를 반환합니다. 바로 그릴 때는 0, 정지 이미지는
 −1입니다. 숨겨진 동안에는 호출을 건너뛰어도 됩니다. 재생 중 오류가 나면
 마지막으로 그린 이미지를 유지하고 재생을 멈춥니다. 창을 닫기 전에
-`ui.free_playback(&w, &player)`로 정리하세요. `jbuild test images/player`로
+`ui.free_playback(&w, &player)`로 정리하세요. `jihoop test images/player`로
 화면 없이 프레임 시간과 텍스처 재사용을 확인할 수 있습니다.
 
 ## BGRA 프레임 갱신하기
@@ -242,7 +252,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   `style.fallback[1] = ui.emoji_fallback(&w)`로 이 창의 셀에서 컬러 이모지를
   켜고 설치된 흑백 대체 글꼴을 불러옵니다. 컬러 표시에는 Noto Color Emoji 같은
   호환 글꼴과 `libpangocairo-1.0.so.0`이 필요합니다.
-  `jbuild test emoji/clusters`로 두 가지를 함께 확인할 수 있습니다.
+  `jihoop test emoji/clusters`로 두 가지를 함께 확인할 수 있습니다.
   [셀 렌더링 검사](tests/cells.jhp)에서 사용 예를 볼 수 있습니다.
 
 ## 한 프레임이 화면에 나오기까지
@@ -275,33 +285,33 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 
 ## 검증
 
-[테스트 계획](build.jbuild)에 등록된 검사와 파일 위치는 `jbuild test --list`로 확인합니다.
-`jbuild test --show unit/focus`로 준비 과정과 기대 결과를 읽은 뒤
-`jbuild test unit/focus`로 한 항목을, `jbuild test unit`로 묶음을 실행하세요.
+[기본 검사](tests/main.jhp)와 [선택 검사](tests/optional.jhp)에 등록된 검사와 파일 위치는 `jihoop test --list`로 확인합니다.
+`jihoop test --show unit/focus`로 준비 과정과 기대 결과를 읽은 뒤
+`jihoop test unit/focus`로 한 항목을, `jihoop test unit`로 묶음을 실행하세요.
 
 | 명령 | 검사하는 내용 |
 | --- | --- |
-| `jbuild test` | 입력 패킷, 포커스, 두 글꼴 읽기, 셰이더 재현성, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
-| `jbuild test smoke/canvas smoke/bgra input/raw` | 독립 canvas 빌드, BGRA 갱신과 물리 키 전달 검사. |
-| `jbuild test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
-| `jbuild test unit/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
-| `jbuild test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |
-| `jbuild test dmabuf/image dmabuf/alpha` | 한 선형 할당에 렌더링하고 두 번째 Vulkan 장치에서 XR24와 AR24로 읽어 봅니다. 호환 GPU가 필요합니다. |
-| `jbuild test dmabuf/device` | `JIHOOP_GUI_DRM_NODE`(기본값 `/dev/dri/renderD128`)에 연결된 Vulkan GPU를 선택하고 fd를 닫은 뒤 렌더링합니다. |
-| `jbuild test headless/shm` | 전용 jway 화면에서 실제 창을 두 스냅샷과 비교하고 포인터, 키보드, 이동과 크기 변경을 검사합니다. Vulkan, Jihoop Script와 이웃한 jway 저장소가 필요합니다. |
-| `jbuild test headless/dma` | jway의 선택적 EGL 빌드로 같은 동작을 확인하고 크기를 바꾼 뒤에도 DMA-BUF를 쓰는지 검사합니다. |
-| `jbuild test dmabuf/stride` | 창 크기를 바꿔 가며 이웃한 jway 저장소의 EGL 코드로 가져온 모든 픽셀 비교. 작업 공간의 Jihoop Script, EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |
-| `jbuild test selection/utf8` | 전용 jway 화면의 두 Wayland 창에서 한글과 256 KiB 선택 영역을 서로 복사합니다. Vulkan과 Jihoop Script가 필요합니다. |
-| `jbuild -C ../image test decoder/invalid codecs` | 이웃 image 저장소에서 파일 및 메모리 디코딩 확인. |
-| `jbuild test images` | Vulkan으로 RGBA, 크기 조절, 자르기, 수명과 파일 픽셀 검사. |
-| `jbuild test viewer/playback` | jway에서 자르기와 창 크기를 바꾸며 GIF 프레임을 비교합니다. Vulkan과 Jihoop Script가 필요합니다. |
-| `jbuild test viewer/resize` | jway에서 PNG를 열고 창 크기와 자르기 모드를 바꿔 검사합니다. Vulkan과 Jihoop Script가 필요합니다. |
-| `jbuild test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
-| `jbuild test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |
-| `jbuild test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`으로 검사합니다. |
-| `jbuild test shaders` | SPIRV-Tools의 `spirv-val`로 두 모듈 검사. |
-| `jbuild test abi` | 설치된 C 헤더와 Vulkan 크기, 정렬, 필드 오프셋 비교. 이 검사에만 `cc`와 Vulkan 헤더가 필요합니다. |
+| `jihoop test` | 입력 패킷, 포커스, 두 글꼴 읽기, 셰이더 재현성, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
+| `jihoop test smoke/canvas smoke/bgra input/raw` | 독립 canvas 빌드, BGRA 갱신과 물리 키 전달 검사. |
+| `jihoop test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
+| `jihoop test unit/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
+| `jihoop test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |
+| `jihoop test dmabuf/image dmabuf/alpha` | 한 선형 할당에 렌더링하고 두 번째 Vulkan 장치에서 XR24와 AR24로 읽어 봅니다. 호환 GPU가 필요합니다. |
+| `jihoop test dmabuf/device` | `JIHOOP_GUI_DRM_NODE`(기본값 `/dev/dri/renderD128`)에 연결된 Vulkan GPU를 선택하고 fd를 닫은 뒤 렌더링합니다. |
+| `jihoop test headless/shm` | 전용 jway 화면에서 실제 창을 두 스냅샷과 비교하고 포인터, 키보드, 이동과 크기 변경을 검사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
+| `jihoop test headless/dma` | jway의 선택적 EGL 빌드로 같은 동작을 확인하고 크기를 바꾼 뒤에도 DMA-BUF를 쓰는지 검사합니다. |
+| `jihoop test dmabuf/stride` | 창 크기를 바꿔 가며 이웃한 jway 저장소의 EGL 코드로 가져온 모든 픽셀 비교. EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |
+| `jihoop test selection/utf8` | 전용 jway 화면의 두 Wayland 창에서 한글과 256 KiB 선택 영역을 서로 복사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
+| `jihoop -C ../image test decoder/invalid codecs` | 이웃 image 저장소에서 파일 및 메모리 디코딩 확인. |
+| `jihoop test images` | Vulkan으로 RGBA, 크기 조절, 자르기, 수명과 파일 픽셀 검사. |
+| `jihoop test viewer/playback` | jway에서 자르기와 창 크기를 바꾸며 GIF 프레임을 비교합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
+| `jihoop test viewer/resize` | jway에서 PNG를 열고 창 크기와 자르기 모드를 바꿔 검사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
+| `jihoop test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
+| `jihoop test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |
+| `jihoop test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`으로 검사합니다. |
+| `jihoop test shaders` | SPIRV-Tools의 `spirv-val`로 두 모듈 검사. |
+| `jihoop test abi` | 설치된 C 헤더와 Vulkan 크기, 정렬, 필드 오프셋 비교. 이 검사에만 `cc`와 Vulkan 헤더가 필요합니다. |
 
 Khronos 검증 레이어를 설치하고 `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`을
-설정하면 `jbuild test smoke`에서 Vulkan 호출을 검사할 수 있습니다.
+설정하면 `jihoop test smoke`에서 Vulkan 호출을 검사할 수 있습니다.
 드라이버를 지정하려면 `VK_DRIVER_FILES`에 ICD JSON 파일 경로를 넣으세요.

@@ -1,0 +1,19 @@
+import "../testing/fixture.jhp" { compile, private_display, validate }
+import std.build { Context, cd, mkdir }
+
+fn drive(ctx: *Context, dma: bool) {
+    private_display(ctx, dma)
+    let client = compile(ctx, "examples/hello.jhp")
+    cd(ctx, ctx.tmp)
+    mkdir(ctx, "out")
+    validate(ctx, [client, "--snapshot"])
+    let source = format(ctx.mem, f"{ctx.root}/testing/hello.jhp")
+    let mode: str = if dma { "dma" } else { "shm" }
+    validate(ctx, [ctx.compiler, "run", "--offline", ctx.opt, source, "--", client, mode])
+}
+
+// Compare shared-memory frames after pointer, keyboard, move and resize events.
+pub fn test_shm(ctx: *Context) { drive(ctx, false) }
+
+// Compare DMA-BUF frames through the same controls and resize operations.
+pub fn test_dma(ctx: *Context) { drive(ctx, true) }

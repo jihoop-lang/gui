@@ -1,0 +1,37 @@
+import "../testing/fixture.jhp" { consumer, shaders }
+import std.build { stage }
+import std.task { Context, jihoop, read }
+import std.testing { expect_equal, expect_dynamic_image }
+
+// Compare both SPIR-V modules byte for byte at -O0 and -O3.
+pub fn test_shaders(ctx: *Context) {
+    shaders(ctx, "-O0", "debug-")
+    shaders(ctx, "-O3", "optimized-")
+    for name in ["vertex.spv", "fragment.spv"] {
+        let debug = read(ctx, format(ctx.mem, f"{ctx.tmp}/debug-{name}"))
+        let optimized = read(ctx, format(ctx.mem, f"{ctx.tmp}/optimized-{name}"))
+        expect_equal(debug, optimized)
+    }
+}
+
+// Inspect the window example for both Linux architectures.
+pub fn test_linux(ctx: *Context) {
+    for target in ["aarch64", "x86_64"] {
+        let path = format(ctx.mem, f"{ctx.tmp}/hello-{target}")
+        jihoop(ctx, ["build", "--offline", "-O3", "--target", target, "examples/hello.jhp", "-o", path])
+        expect_dynamic_image(path, target)
+    }
+}
+
+// Import the public module from an independent path dependency.
+pub fn test_import(ctx: *Context) { consumer(ctx, false) }
+
+// Include both bundled fonts and their license in the installed layout.
+pub fn test_assets(ctx: *Context) {
+    let dest = format(ctx.mem, f"{ctx.tmp}/stage")
+    stage(ctx, dest)
+    for name in ["NanumGothic-Regular.ttf", "NanumGothic-Bold.ttf", "OFL.txt"] {
+        let source = format(ctx.mem, f"assets/{name}")
+        expect_equal(read(ctx, format(ctx.mem, f"{dest}/{source}")), read(ctx, source))
+    }
+}

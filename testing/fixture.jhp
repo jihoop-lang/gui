@@ -1,0 +1,61 @@
+import libjihoop.linux { os_symlink }
+import std.build { Context, executable, jihoop, output, read, set_env, unset_env, write }
+import std.string { to_c }
+import std.testing { expect_equal, fail }
+import std.text { contains, replace }
+
+pub fn compile(ctx: *Context, source: str) -> str {
+    let bin = format(ctx.mem, f"{ctx.tmp}/client")
+    executable(ctx, source, bin)
+    bin
+}
+
+// Fail the case on a validation-layer error even if the driver returned success.
+pub fn validate(ctx: *Context, args: []str) {
+    ctx.timeout_ms = 35000
+    let result = output(ctx, args)
+    let log = format(ctx.mem, f"{result.stdout}{result.stderr}")
+    if result.code != 0 || contains(log, "Validation Error") || contains(log, "VUID-") || contains(log, "SYNC-HAZARD") {
+        fail(format(ctx.mem, f"Vulkan command exited with status {result.code}\n{log}"))
+    }
+}
+
+pub fn verify(ctx: *Context, source: str) { validate(ctx, [compile(ctx, source)]) }
+
+pub fn shaders(ctx: *Context, opt: str, stem: str) {
+    let prefix = format(ctx.mem, f"{ctx.tmp}/{stem}")
+    jihoop(ctx, ["run", "--offline", opt, "tests/shaders.jhp", "--",
+            format(ctx.mem, f"{prefix}vertex.spv"), format(ctx.mem, f"{prefix}fragment.spv")])
+}
+
+pub fn private_display(ctx: *Context, dma: bool) {
+    for key in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "JIHOOP_GUI_SHM"] { unset_env(ctx, key) }
+    let source: str = if dma { "examples/egl.jhp" } else { "examples/headless.jhp" }
+    let bin = format(ctx.mem, f"{ctx.tmp}/server")
+    jihoop(ctx, ["-C", "../jway", "build", "--offline", ctx.opt, source, "-o", bin])
+    set_env(ctx, if dma { "JWAY_EGL" } else { "JWAY" }, bin)
+    set_env(ctx, "JIHOOP_GUI_ASSETS", format(ctx.mem, f"{ctx.root}/assets"))
+}
+
+fn link(ctx: *Context, src: str, dst: str) {
+    expect_equal(os_symlink(to_c(ctx.mem, src), to_c(ctx.mem, dst)), 0)
+}
+
+// The root manifest remains independent of this project's test dependencies.
+pub fn consumer(ctx: *Context, canvas: bool) {
+    let tmp = ctx.tmp
+    let name: str = if canvas { "canvas" } else { "gui" }
+    if !canvas {
+        link(ctx, ctx.root, format(ctx.mem, f"{tmp}/gui"))
+        link(ctx, format(ctx.mem, f"{ctx.root}/.jihoop"), format(ctx.mem, f"{tmp}/.jihoop"))
+        let pins = replace(ctx.mem, read(ctx, "jihoop.lock"), "pin \"", "pin \"gui/")
+        write(ctx, format(ctx.mem, f"{tmp}/jihoop.lock"), pins)
+    }
+    let decl = "import std.package *\npub fn project() = Package { name: \"consumer\", version: \"0.1.0\", entry: \"main.jhp\" }\n"
+    let deps = format(ctx.mem, f"pub fn dependencies() = [path(\"{name}\", \"{name}\")]\n")
+    let source: str = if canvas { "tests/canvas.jhp" } else { "tests/consumer.jhp" }
+    write(ctx, format(ctx.mem, f"{tmp}/project.jhp"), format(ctx.mem, f"{decl}{deps}"))
+    write(ctx, format(ctx.mem, f"{tmp}/main.jhp"), read(ctx, source))
+    let opt: str = if canvas { ctx.opt } else { "-O3" }
+    jihoop(ctx, ["-C", tmp, "run", "--offline", opt, "main.jhp"])
+}

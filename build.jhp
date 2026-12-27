@@ -1,0 +1,16 @@
+import std.build { Context, executable, jihoop }
+
+// Build the landscape example.
+pub fn build(ctx: *Context) { executable(ctx, "examples/hello.jhp", "out/hello") }
+
+// Build the counter example.
+pub fn counter(ctx: *Context) { executable(ctx, "examples/counter.jhp", "out/counter") }
+
+// Build the image viewer.
+pub fn image(ctx: *Context) { executable(ctx, "examples/image.jhp", "out/image") }
+
+// Build the sibling compositor for a private Wayland session.
+pub fn compositor(ctx: *Context) { jihoop(ctx, ["-C", "../jway", "build", "--offline", ctx.opt]) }
+
+// Build the private compositor with EGL import.
+pub fn egl(ctx: *Context) { jihoop(ctx, ["-C", "../jway", "build", "--offline", "egl", ctx.opt]) }

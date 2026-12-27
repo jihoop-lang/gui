@@ -1,6 +1,6 @@
 // Check the actual visible pixels independently of the Vulkan producer.
-import "@jway/output/egl.jhp" as egl
-import "@jway/output/mod.jhp" { Plane }
+import "../../jway/output/egl.jhp" as egl
+import "../../jway/output/mod.jhp" { Plane }
 import libjihoop.linux { os_map, os_unmap }
 
 fn compare(pixels: *u32, w: i64, h: i64) -> i64 {

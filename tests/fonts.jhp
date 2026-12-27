@@ -1,0 +1,17 @@
+import std.task { Context, jihoop }
+import std.testing { expect_command, includes, AnyOutput }
+
+// Map glyphs and reject truncated or corrupt font tables.
+pub fn test_parser(ctx: *Context) { jihoop(ctx, ["run", "--offline", ctx.opt, "tests/font.jhp"]) }
+
+// Walk every simple and composite outline in Nanum Gothic Regular.
+pub fn test_regular(ctx: *Context) {
+    expect_command(ctx, [ctx.compiler, "run", "--offline", ctx.opt, "tests/outlines.jhp"],
+        0, includes("composites"), AnyOutput)
+}
+
+// Check the composite outlines in the bundled bold face.
+pub fn test_bold(ctx: *Context) {
+    expect_command(ctx, [ctx.compiler, "run", "--offline", ctx.opt, "tests/outlines.jhp", "--",
+            "assets/NanumGothic-Bold.ttf"], 0, includes("composites"), AnyOutput)
+}

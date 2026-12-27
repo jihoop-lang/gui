@@ -1,0 +1,38 @@
+import "../../jway/automation.jhp" as way
+import "../testing/fixture.jhp" { compile, private_display }
+import std.task { Context }
+import std.testing { expect_equal }
+
+fn client(d: *way.Display, bin: str, title: str) -> *way.Window {
+    way.window(d, title, way.launch(d, [bin, title]))
+}
+
+fn action(w: *way.Window, key: str) {
+    let frame = way.info(w).frame
+    way.key(w, key)
+    way.after(w, frame);
+}
+
+// Exchange Korean text and test an empty owner and the largest supported selection.
+pub fn test_utf8(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "tests/selection.jhp")
+    let d = way.session(ctx, 1280, 960)
+    let first = client(d, bin, "first")
+    action(first, "BackSpace")
+    action(first, "Space")
+    expect_equal(way.clipboard_get(d), "한글")
+    action(first, "Return")
+    let second = client(d, bin, "second")
+    action(second, "Return")
+    action(second, "Tab")
+    expect_equal(way.clipboard_get(d).len, 256 * 1024)
+    action(second, "Return")
+    way.focus(first)
+    action(first, "Return")
+    for w in [first, second] {
+        way.request_close(w)
+        expect_equal(way.wait(w.app), 0)
+    }
+    way.close(d)
+}

@@ -29,22 +29,31 @@ still works without a display. Remove the `entries` argument from
 
 ## Run
 
-Use Jihoop 0.18.1 or later with libraries that provide `std.socket_stream`,
-`socket.receive_fds` and `os_write_pipe`. The runtime requires x86-64 or AArch64 Linux with
+Use Git and a [Jihoop build from main](https://github.com/jihoop-lang/jihoop/tree/main).
+The catalog and project tasks were added after the `v0.19.0` tag.
+The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
-Use `jpm install gui --tag v0.5.1` to install the landscape example with its fonts.
-Run it with `gui`. For builds and tests in this checkout, use
-[jbuild](https://github.com/jihoop-lang/jbuild). Fetch the locked dependencies
-once before building offline. With sibling checkouts, you can use
+To install the landscape example with its fonts and run it on Wayland, use
+
+```sh
+jihoop install gui
+jihoop tool run gui
+```
+
+The catalog selects `jihoop install https://github.com/jihoop-lang/gui.git --branch main`.
+To install your own checkout, run `jihoop install .` in it.
+
+For a local build, fetch the locked dependencies once before building
+offline. With sibling checkouts, you can use
 `jihoop fetch --local compress ../compress --local image ../image` instead.
 
 ```sh
 jihoop fetch
-jbuild build
+jihoop build --offline
 out/hello
 ```
 
@@ -53,10 +62,11 @@ Space and Enter activate the focused control. Esc closes the window. The
 [light theme](examples/light.png) and three landscape palettes are drawn
 from the same Jihoop primitives. The [counter](examples/counter.jhp)
 is a smaller starting point. Run it from the checkout with
-`jbuild run examples/counter.jhp`.
+`jihoop run examples/counter.jhp`.
 
-- jbuild uses `../jihoop/out/jihoop` or the command on PATH. Set
-  `JIHOOP` to an absolute path to choose a compiler.
+- Run `jihoop build --list` for the landscape, counter and image viewer
+  targets. Use `jihoop ci --offline` to check the default suite at both
+  optimization levels.
 - Opening a window requires a Wayland compositor. `WAYLAND_DISPLAY` defaults to
   `wayland-0`. Relative socket paths resolve under `XDG_RUNTIME_DIR`.
   Set `JIHOOP_GUI_SHM=1` to force shared-memory presentation.
@@ -70,7 +80,7 @@ is a smaller starting point. Run it from the checkout with
 
 For a compositor or another program that needs only windows, shapes and
 textures, use the [canvas directory](canvas/mod.jhp) from this checkout.
-Add `dep canvas path "../gui/canvas"` to `jihoop.jihoop` and write
+Run `jihoop add canvas path ../gui/canvas` and write
 `import canvas as ui`. You can copy the directory on its own. It has no
 other Jihoop dependencies or assets. It uses one white texel for solid
 geometry and allocates no glyph cache.
@@ -88,17 +98,18 @@ run `jihoop fetch`. Existing `import gui as ui` code still works. The standalone
 
 ## Use in another project
 
-Run `jpm deps add gui` in the project or select this release with Jihoop.
+Run `jihoop add gui` in your project to lock a commit from `main`.
+To use the published `v0.5.1` tag instead, run
 
 ```sh
 jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.1
 ```
 
-Commit `jihoop.jihoop` and `jihoop.lock` together. Import the
+Commit `project.jhp` and `jihoop.lock` together. Import the
 [module](mod.jhp) with `import gui as ui`. If your application uses
-`ui.bundled_font`, add `tree "@gui/assets" "assets"` to its
-`release.jbuild`. jbuild then includes the fonts from the locked gui commit
-in GitHub releases and jpm source installations. For a local build, run
+`ui.bundled_font`, add `pub fn resources() = [tree("@gui/assets", "assets")]`
+to `project.jhp`. Both `jihoop stage` and `jihoop install` copy fonts
+from the locked gui commit. For a local build, run
 `export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"` in the project.
 
 Keep a zeroed `ui.Window` at a stable address on one
@@ -133,15 +144,15 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
 
 ## Display an image
 
-Run `jbuild run examples/image.jhp` in this checkout to open the bundled
-PNG. Pass a file with `jbuild run examples/image.jhp -- photo.jpg`.
+Run `jihoop run examples/image.jhp` in this checkout to open the bundled
+PNG. Pass a file with `jihoop run examples/image.jhp -- photo.jpg`.
 Space switches between fitting the whole image and cropping the center
 to fill the window. Esc closes it.
 
 The standalone [image package](https://github.com/jihoop-lang/image) decodes
 PNG, JPEG, BMP, QOI, GIF and lossless WebP in Jihoop. No system image
 codecs are needed. The viewer plays animated GIFs with a minimum delay of
-10 ms per frame. Try `jbuild run examples/image.jhp -- tests/data/first.gif`.
+10 ms per frame. Try `jihoop run examples/image.jhp -- tests/data/first.gif`.
 `ui.load_image` returns just the first frame.
 Load once after opening the window and reuse the handle across redraws.
 
@@ -240,7 +251,7 @@ Release the texture with `ui.free_image(&w, img)`.
   Set `style.fallback[1] = ui.emoji_fallback(&w)` to enable color emoji
   for cells in this window and load a monochrome fallback when available.
   Color requires a compatible system font such as Noto Color Emoji and
-  `libpangocairo-1.0.so.0`. Run `jbuild test emoji/clusters` to check both.
+  `libpangocairo-1.0.so.0`. Run `jihoop test emoji/clusters` to check both.
   See [the cell rendering test](tests/cells.jhp).
 
 ## How a frame reaches the screen
@@ -275,34 +286,34 @@ copyright NHN Corporation, under the [SIL Open Font License](assets/OFL.txt).
 
 ## Verify
 
-Use `jbuild test --list` to see every case and its location in the [test plan](build.jbuild).
-Read the setup and expectations with `jbuild test --show unit/focus`.
-Run `jbuild test unit/focus` for just that case or `jbuild test unit` for the group.
+Use `jihoop test --list` to see every case and its location in the [default](tests/main.jhp) and [optional](tests/optional.jhp) groups.
+Read the setup and expectations with `jihoop test --show unit/focus`.
+Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the group.
 
 | Command | What it checks |
 | --- | --- |
-| `jbuild test` | Input packets, focus, parsing both fonts, shader reproducibility, package import and native cross-builds. No display or GPU needed. |
-| `jbuild test smoke/canvas smoke/bgra input/raw` | Standalone canvas, BGRA updates and physical key forwarding. |
-| `jbuild test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
-| `jbuild test unit/text wayland/text` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
-| `jbuild test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |
-| `jbuild test dmabuf/image dmabuf/alpha` | Render to one linear allocation, sample it on a second Vulkan device, check XR24 and AR24. Requires a compatible GPU. |
-| `jbuild test dmabuf/device` | Match a Vulkan GPU to `JIHOOP_GUI_DRM_NODE` (default `/dev/dri/renderD128`) and render after closing the fd. |
-| `jbuild test headless/shm` | Run the window on a private jway output. Compare actual frames with both snapshots and replay pointer, keyboard, move and resize operations. Requires Vulkan, Jihoop Script and the sibling jway repository. |
-| `jbuild test headless/dma` | Repeat the interaction through the optional EGL build of jway and require DMA-BUF presentation after every resize. |
-| `jbuild test dmabuf/stride` | Compare every exported pixel across resizes using the EGL importer in the sibling jway checkout. Requires the workspace Jihoop Script, EGL, GLES 2 and a GPU with linear DMA-BUF support. |
-| `jbuild test selection/utf8` | Exchange Korean text and a 256 KiB selection between two Wayland windows on jway. Requires Vulkan and Jihoop Script. |
-| `jbuild -C ../image test decoder/invalid codecs` | Check file and memory decoding in the sibling image repository. |
-| `jbuild test images` | Check RGBA, scaling, crops, lifetime and file pixels with Vulkan. |
-| `jbuild test images/player` | Check frame timing and texture reuse without a display. |
-| `jbuild test viewer/playback` | Compare GIF frames while cropping and resizing on jway. Requires Vulkan and Jihoop Script. |
-| `jbuild test viewer/resize` | Open a PNG and toggle cropping across a resize on jway. Requires Vulkan and Jihoop Script. |
-| `jbuild test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
-| `jbuild test snapshots` | Reproduce both themes at both optimization levels. |
-| `jbuild test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory. |
-| `jbuild test shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |
-| `jbuild test abi` | Vulkan sizes, alignments and field offsets against the installed C headers. Requires `cc` and Vulkan headers for this test only. |
+| `jihoop test` | Input packets, focus, parsing both fonts, shader reproducibility, package import and native cross-builds. No display or GPU needed. |
+| `jihoop test smoke/canvas smoke/bgra input/raw` | Standalone canvas, BGRA updates and physical key forwarding. |
+| `jihoop test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
+| `jihoop test unit/text wayland/text` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
+| `jihoop test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |
+| `jihoop test dmabuf/image dmabuf/alpha` | Render to one linear allocation, sample it on a second Vulkan device, check XR24 and AR24. Requires a compatible GPU. |
+| `jihoop test dmabuf/device` | Match a Vulkan GPU to `JIHOOP_GUI_DRM_NODE` (default `/dev/dri/renderD128`) and render after closing the fd. |
+| `jihoop test headless/shm` | Run the window on a private jway output. Compare actual frames with both snapshots and replay pointer, keyboard, move and resize operations. Requires Vulkan and the sibling jway repository. |
+| `jihoop test headless/dma` | Repeat the interaction through the optional EGL build of jway and require DMA-BUF presentation after every resize. |
+| `jihoop test dmabuf/stride` | Compare every exported pixel across resizes using the EGL importer in the sibling jway checkout. Requires EGL, GLES 2 and a GPU with linear DMA-BUF support. |
+| `jihoop test selection/utf8` | Exchange Korean text and a 256 KiB selection between two Wayland windows on jway. Requires Vulkan and a sibling jway checkout. |
+| `jihoop -C ../image test decoder/invalid codecs` | Check file and memory decoding in the sibling image repository. |
+| `jihoop test images` | Check RGBA, scaling, crops, lifetime and file pixels with Vulkan. |
+| `jihoop test images/player` | Check frame timing and texture reuse without a display. |
+| `jihoop test viewer/playback` | Compare GIF frames while cropping and resizing on jway. Requires Vulkan and a sibling jway checkout. |
+| `jihoop test viewer/resize` | Open a PNG and toggle cropping across a resize on jway. Requires Vulkan and a sibling jway checkout. |
+| `jihoop test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
+| `jihoop test snapshots` | Reproduce both themes at both optimization levels. |
+| `jihoop test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory. |
+| `jihoop test shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |
+| `jihoop test abi` | Vulkan sizes, alignments and field offsets against the installed C headers. Requires `cc` and Vulkan headers for this test only. |
 
 Set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` with the layer
-installed to check API usage during `jbuild test smoke`. Set `VK_DRIVER_FILES`
+installed to check API usage during `jihoop test smoke`. Set `VK_DRIVER_FILES`
 to a driver's ICD JSON file to test a specific implementation.

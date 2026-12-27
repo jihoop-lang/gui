@@ -6,7 +6,7 @@
 
 For a compositor or another program that needs only windows, shapes and
 textures, use the [canvas directory](../canvas/mod.jhp) from this checkout.
-Add `dep canvas path "../gui/canvas"` to `jihoop.jihoop` and write
+Run `jihoop add canvas path ../gui/canvas` and write
 `import canvas as ui`. You can copy the directory on its own. It has no
 other Jihoop dependencies or assets. It uses one white texel for solid
 geometry and allocates no glyph cache.
@@ -18,22 +18,31 @@ run `jihoop fetch`. Existing `import gui as ui` code still works. The standalone
 
 ## Run the landscape
 
-Use Jihoop 0.18.1 or later with libraries that provide `std.socket_stream`,
-`socket.receive_fds` and `os_write_pipe`. The runtime requires x86-64 or AArch64 Linux with
+Use Git and a [Jihoop build from main](https://github.com/jihoop-lang/jihoop/tree/main).
+The catalog and project tasks were added after the `v0.19.0` tag.
+The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
-Use `jpm install gui --tag v0.5.1` to install the landscape example with its fonts.
-Run it with `gui`. For builds and tests in this checkout, use
-[jbuild](https://github.com/jihoop-lang/jbuild). Fetch the locked dependencies
-once before building offline. With sibling checkouts, you can use
+To install the landscape example with its fonts and run it on Wayland, use
+
+```sh
+jihoop install gui
+jihoop tool run gui
+```
+
+The catalog selects `jihoop install https://github.com/jihoop-lang/gui.git --branch main`.
+To install your own checkout, run `jihoop install .` in it.
+
+For a local build, fetch the locked dependencies once before building
+offline. With sibling checkouts, you can use
 `jihoop fetch --local compress ../compress --local image ../image` instead.
 
 ```sh
 jihoop fetch
-jbuild build
+jihoop build --offline
 out/hello
 ```
 
@@ -42,10 +51,11 @@ Space and Enter activate the focused control. Esc closes the window. The
 [light theme](../examples/light.png) and three landscape palettes are drawn
 from the same Jihoop primitives. The [counter](../examples/counter.jhp)
 is a smaller starting point. Run it from the checkout with
-`jbuild run examples/counter.jhp`.
+`jihoop run examples/counter.jhp`.
 
-- jbuild uses `../jihoop/out/jihoop` or the command on PATH. Set
-  `JIHOOP` to an absolute path to choose a compiler.
+- Run `jihoop build --list` for the landscape, counter and image viewer
+  targets. Use `jihoop ci --offline` to check the default suite at both
+  optimization levels.
 - Opening a window requires a Wayland compositor. `WAYLAND_DISPLAY` defaults to
   `wayland-0`. Relative socket paths resolve under `XDG_RUNTIME_DIR`.
   Set `JIHOOP_GUI_SHM=1` to force shared-memory presentation.
@@ -57,17 +67,18 @@ is a smaller starting point. Run it from the checkout with
 
 ## Draw in your own project
 
-Run `jpm deps add gui` in the project or select this release with Jihoop.
+Run `jihoop add gui` in your project to lock a commit from `main`.
+To use the published `v0.5.1` tag instead, run
 
 ```sh
 jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.1
 ```
 
-Commit `jihoop.jihoop` and `jihoop.lock` together. Import the
+Commit `project.jhp` and `jihoop.lock` together. Import the
 [module](../mod.jhp) with `import gui as ui`. If your application uses
-`ui.bundled_font`, add `tree "@gui/assets" "assets"` to its
-`release.jbuild`. jbuild then includes the fonts from the locked gui commit
-in GitHub releases and jpm source installations. For a local build, run
+`ui.bundled_font`, add `pub fn resources() = [tree("@gui/assets", "assets")]`
+to `project.jhp`. Both `jihoop stage` and `jihoop install` copy fonts
+from the locked gui commit. For a local build, run
 `export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"` in the project.
 
 ## Frame lifecycle

@@ -1,6 +1,6 @@
 # 포커스, 키보드와 클립보드
 
-gui 저장소에서 `jbuild run examples/counter.jhp`를 실행하세요. Enter로 **더하기**를 누르면 0이 1이 됩니다. Tab으로 **빼기**로 이동하고 Enter를 누르면 다시 0이 됩니다. Esc로 창을 닫습니다.
+gui 저장소에서 `jihoop run examples/counter.jhp`를 실행하세요. Enter로 **더하기**를 누르면 0이 1이 됩니다. Tab으로 **빼기**로 이동하고 Enter를 누르면 다시 0이 됩니다. Esc로 창을 닫습니다.
 
 ## 버튼 처리
 
@@ -64,5 +64,5 @@ if choice == 1 { n += 1 }
   `style.fallback[1] = ui.emoji_fallback(&w)`로 이 창의 셀에서 컬러 이모지를
   켜고 설치된 흑백 대체 글꼴을 불러옵니다. 컬러 표시에는 Noto Color Emoji 같은
   호환 글꼴과 `libpangocairo-1.0.so.0`이 필요합니다.
-  `jbuild test emoji/clusters`로 두 가지를 함께 확인할 수 있습니다.
+  `jihoop test emoji/clusters`로 두 가지를 함께 확인할 수 있습니다.
   [셀 렌더링 검사](../../tests/cells.jhp)에서 사용 예를 볼 수 있습니다.

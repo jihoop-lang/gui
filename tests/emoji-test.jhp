@@ -1,0 +1,7 @@
+import std.task { Context, jihoop }
+
+// Keep color, text selectors and cell bounds across atlas resets.
+pub fn test_clusters(ctx: *Context) {
+    ctx.timeout_ms = 35000
+    jihoop(ctx, ["run", "--offline", ctx.opt, "tests/emoji.jhp"])
+}

@@ -1,0 +1,27 @@
+import "../testing/fixture.jhp" { compile }
+import std.task { Context, set_env, unset_env }
+import std.testing { expect_command, AnyOutput, includes }
+
+// Report a missing Wayland socket before creating the window.
+pub fn test_invalid(ctx: *Context) {
+    let bin = compile(ctx, "examples/hello.jhp")
+    set_env(ctx, "WAYLAND_DISPLAY", format(ctx.mem, f"{ctx.tmp}/missing"))
+    unset_env(ctx, "WAYLAND_SOCKET")
+    unset_env(ctx, "DISPLAY")
+    expect_command(ctx, [bin], 1, AnyOutput, includes("could not initialize Wayland or Vulkan"))
+}
+
+// Compile the counter example.
+pub fn test_counter(ctx: *Context) { compile(ctx, "examples/counter.jhp"); }
+
+// Compile the viewer with Jihoop image decoders.
+pub fn test_image(ctx: *Context) { compile(ctx, "examples/image.jhp"); }
+
+// Compile the UTF-8 samples without opening a display or loading emoji fonts.
+pub fn test_emoji(ctx: *Context) { compile(ctx, "tests/emoji.jhp"); }
+
+// Compile the Vulkan readback client.
+pub fn test_gpu(ctx: *Context) { compile(ctx, "tests/gpu.jhp"); }
+
+// Compile the pixel comparison client.
+pub fn test_render(ctx: *Context) { compile(ctx, "tests/render.jhp"); }

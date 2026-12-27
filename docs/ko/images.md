@@ -1,14 +1,14 @@
 # 이미지 불러오기와 GIF 재생
 
-저장소 루트에서 `jbuild run examples/image.jhp`를 실행하면 포함된 PNG가
-열립니다. 다른 파일을 열려면 `jbuild run examples/image.jhp -- photo.jpg`로
+저장소 루트에서 `jihoop run examples/image.jhp`를 실행하면 포함된 PNG가
+열립니다. 다른 파일을 열려면 `jihoop run examples/image.jhp -- photo.jpg`로
 경로를 넘기세요. 스페이스로 전체 보기와 가운데를 잘라 창에 채우기를
 전환하고 Esc로 닫습니다.
 
 독립 [image 패키지](https://jihoop-lang.github.io/image/ko/)가 PNG, JPEG, BMP,
 QOI, GIF와 무손실 WebP를 Jihoop으로 읽습니다. 시스템 이미지 코덱을 설치할
 필요가 없습니다. 뷰어는 움직이는 GIF를 프레임당 최소 10밀리초 간격으로
-재생합니다. `jbuild run examples/image.jhp -- tests/data/first.gif`로 확인하세요.
+재생합니다. `jihoop run examples/image.jhp -- tests/data/first.gif`로 확인하세요.
 `ui.load_image`는 첫 프레임만 반환합니다.
 창을 연 뒤 이미지를 한 번 읽고 다시 그릴 때마다 같은 핸들을 사용하세요.
 
@@ -93,5 +93,5 @@ fd는 호출자가 소유합니다. Linux의 `DMA_BUF_IOCTL_EXPORT_SYNC_FILE` �
 다음 프레임까지 남은 밀리초를 반환합니다. 바로 그릴 때는 0, 정지 이미지는
 −1입니다. 숨겨진 동안에는 호출을 건너뛰어도 됩니다. 재생 중 오류가 나면
 마지막으로 그린 이미지를 유지하고 재생을 멈춥니다. 창을 닫기 전에
-`ui.free_playback(&w, &player)`로 정리하세요. `jbuild test images/player`로
+`ui.free_playback(&w, &player)`로 정리하세요. `jihoop test images/player`로
 화면 없이 프레임 시간과 텍스처 재사용을 확인할 수 있습니다.

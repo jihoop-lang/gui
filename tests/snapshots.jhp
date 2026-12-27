@@ -1,0 +1,23 @@
+import "../testing/fixture.jhp" { validate }
+import std.build { Context, cd, jihoop, mkdir, read, set_env }
+import std.testing { expect, expect_equal }
+
+// Distinguish both themes and reproduce them at both optimization levels.
+pub fn test_themes(ctx: *Context) {
+    let debug = format(ctx.mem, f"{ctx.tmp}/debug")
+    let optimized = format(ctx.mem, f"{ctx.tmp}/optimized")
+    jihoop(ctx, ["build", "--offline", "-O0", "examples/hello.jhp", "-o", debug])
+    jihoop(ctx, ["build", "--offline", "-O3", "examples/hello.jhp", "-o", optimized])
+    set_env(ctx, "JIHOOP_GUI_ASSETS", format(ctx.mem, f"{ctx.root}/assets"))
+    cd(ctx, ctx.tmp)
+    mkdir(ctx, "out")
+    validate(ctx, [debug, "--snapshot"])
+    let dark = read(ctx, "out/dark.bmp")
+    let light = read(ctx, "out/light.bmp")
+    expect(dark.len > 54 && light.len > 54 && dark != light)
+    mkdir(ctx, "optimized-images/out")
+    cd(ctx, "optimized-images")
+    validate(ctx, [optimized, "--snapshot"])
+    expect_equal(dark, read(ctx, "out/dark.bmp"))
+    expect_equal(light, read(ctx, "out/light.bmp"))
+}

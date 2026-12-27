@@ -1,0 +1,44 @@
+import "egl.jhp" { check_frame }
+import libjihoop.linux { os_close, os_read, os_wait_fd, POLLIN }
+import libjihoop.socket { pair, receive, send_all }
+import std.process
+import std.task { Context, command, context }
+import std.testing { expect, expect_equal, fail }
+
+fn frame(ctx: *Context, socket: i64) {
+    var meta = zeroed([3]i64)
+    let data = (&meta) as *u8
+    var fd = -1
+    expect_equal(os_wait_fd(socket, POLLIN, 5000), 1)
+    var n = receive(socket, data, 24, &fd)
+    expect(n > 0 && fd >= 0)
+    while n < 24 {
+        expect_equal(os_wait_fd(socket, POLLIN, 2000), 1)
+        let size = os_read(socket, data + n, 24 - n)
+        expect(size > 0)
+        n += size
+    }
+    let bad = check_frame(fd, meta[0], meta[1], meta[2])
+    os_close(fd)
+    if bad != 0 { fail(format(ctx.mem, f"EGL import {meta[0]} x {meta[1]}, stride {meta[2]}, result {bad}")) }
+    expect_equal(send_all(socket, "!", 1, -1), 1)
+}
+
+// Validate six exported frames independently and acknowledge each before reuse.
+fn main(argc: i64, argv: **u8) {
+    let ctx = context(argc, argv)
+    let producer = ctx.args[0]
+    var fds = zeroed([2]i32)
+    expect_equal(pair(&fds), 0)
+    var cmd = command(ctx, [producer])
+    cmd.stdout = fds[1] as i64
+    var child = zeroed(process.Child)
+    expect_equal(process.start(ctx.mem, &cmd, &child), 0)
+    os_close(cmd.stdout)
+    let socket = fds[0] as i64
+    for i in 0..6 { frame(ctx, socket) }
+    os_close(socket)
+    var status = zeroed(process.Exit)
+    expect_equal(process.wait(&child, 5000, &status), 1)
+    expect(status.code == 0 && status.signal == 0)
+}

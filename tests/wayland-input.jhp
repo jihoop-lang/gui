@@ -74,7 +74,8 @@ fn stroke(w: *ui.Window, fd: i64, key: u32, mask: u32, code: i64, flags: i64) ->
     }
 }
 
-pub fn strokes() -> i64 {
+// Translate Hangul, navigation keys and modifiers without an input method.
+pub fn test_strokes() -> i64 {
     var w = zeroed(ui.Window)
     let fd = setup(&w)
     if fd < 0 || !keymap(&w, fd) { return 1 }
@@ -90,7 +91,8 @@ pub fn strokes() -> i64 {
     0
 }
 
-pub fn keyboard() -> i64 {
+// Use a compositor keymap and repeat only while a key is held.
+pub fn test_keyboard() -> i64 {
     var w = zeroed(ui.Window)
     let fd = setup(&w)
     if fd < 0 || !keymap(&w, fd) { return 1 }
@@ -116,7 +118,8 @@ pub fn keyboard() -> i64 {
     0
 }
 
-pub fn clipboard() -> i64 {
+// Transfer UTF-8 both ways and handle split writes, abandoned reads and oversized offers.
+pub fn test_clipboard() -> i64 {
     var w = zeroed(ui.Window)
     let fd = setup(&w)
     if fd < 0 || ui.request_paste(&w) || ui.copy_text(&w, "early", 5) { return 1 }
@@ -186,7 +189,8 @@ pub fn clipboard() -> i64 {
     0
 }
 
-pub fn text_input() -> i64 {
+// Apply a Wayland IM batch at done and send the terminal caret without surrounding text.
+pub fn test_text() -> i64 {
     var w = zeroed(ui.Window)
     let fd = setup(&w)
     let s = &w.wayland
@@ -241,7 +245,8 @@ pub fn text_input() -> i64 {
     0
 }
 
-pub fn stride() -> i64 {
+// Advertise the padded DMA-BUF stride while keeping the visible terminal dimensions.
+pub fn test_stride() -> i64 {
     var w = zeroed(ui.Window)
     let fd = setup(&w)
     if fd < 0 { return 1 }

@@ -31,7 +31,7 @@ Switch themes with the focused button or inspect `out/light.bmp`. [Your first fr
 
 ```sh
 jihoop fetch
-jbuild run examples/counter.jhp
+jihoop run examples/counter.jhp
 ```
 
 Run from the gui checkout in a Wayland session. [Controls and input →](input.md)

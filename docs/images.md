@@ -1,14 +1,14 @@
 # Load images and play GIFs
 
-Run `jbuild run examples/image.jhp` in this checkout to open the bundled
-PNG. Pass a file with `jbuild run examples/image.jhp -- photo.jpg`.
+Run `jihoop run examples/image.jhp` in this checkout to open the bundled
+PNG. Pass a file with `jihoop run examples/image.jhp -- photo.jpg`.
 Space switches between fitting the whole image and cropping the center
 to fill the window. Esc closes it.
 
 The standalone [image package](https://jihoop-lang.github.io/image/) decodes
 PNG, JPEG, BMP, QOI, GIF and lossless WebP in Jihoop. No system image
 codecs are needed. The viewer plays animated GIFs with a minimum delay of
-10 ms per frame. Try `jbuild run examples/image.jhp -- tests/data/first.gif`.
+10 ms per frame. Try `jihoop run examples/image.jhp -- tests/data/first.gif`.
 `ui.load_image` returns just the first frame.
 Load once after opening the window and reuse the handle across redraws.
 

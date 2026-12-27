@@ -1,0 +1,10 @@
+import std.task { Context, jihoop, set_env, write }
+
+// Tint the outline when no system color font is visible.
+pub fn test_fallback(ctx: *Context) {
+    let config = format(ctx.mem, f"{ctx.tmp}/fonts.conf")
+    write(ctx, config, "<fontconfig></fontconfig>")
+    set_env(ctx, "FONTCONFIG_FILE", config)
+    ctx.timeout_ms = 35000
+    jihoop(ctx, ["run", "--offline", ctx.opt, "tests/outline_emoji.jhp"])
+}

@@ -1,0 +1,16 @@
+import "../testing/fixture.jhp" { compile, validate }
+import std.task { Context, set_env }
+
+fn live(ctx: *Context) {
+    set_env(ctx, "JIHOOP_GUI_ASSETS", format(ctx.mem, f"{ctx.root}/assets"))
+    validate(ctx, [compile(ctx, "examples/hello.jhp"), "--smoke"])
+}
+
+// Resize and redraw through the current Wayland compositor.
+pub fn test_wayland(ctx: *Context) { live(ctx) }
+
+// Force shared-memory presentation.
+pub fn test_shm(ctx: *Context) {
+    set_env(ctx, "JIHOOP_GUI_SHM", "1")
+    live(ctx)
+}

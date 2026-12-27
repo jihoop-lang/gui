@@ -1,0 +1,36 @@
+import "../../jway/automation.jhp" as way
+import std.task { context }
+import std.testing { expect, expect_equal }
+import std.text { ends_with }
+
+fn main(argc: i64, argv: **u8) {
+    let ctx = context(argc, argv)
+    let d = way.session(ctx, 1280, 960)
+    let app = way.launch(d, ctx.args)
+    let w = way.window(d, "Jihoop Image", app)
+    let red: str = "\0\0\xff\xff"
+    if ends_with(ctx.args[1], ".gif") {
+        let white: str = "\xff\xff\xff\xff"
+        way.wait_pixels(w, fn img => img[400..404] == white)
+        way.wait_pixels(w, fn img => img[400..404] == red)
+        way.key(w, "Space")
+        way.wait_pixels(w, fn img => img[..4] == white)
+        way.resize(w, 320, 480)
+        way.wait_pixels(w, fn img => img[..4] == red);
+    } else {
+        let background: str = "\x1f\x13\x11\xff"
+        let initial = way.pixels(w)
+        expect(initial[..4] == background && initial[400..404] == red)
+        way.key(w, "Space")
+        way.wait_pixels(w, fn img => img[..4] == red)
+        way.resize(w, 320, 480)
+        expect_equal(way.pixels(w)[..4], red)
+        way.key(w, "Space")
+        let fit = way.wait_pixels(w, fn img => img[..4] == background)
+        let start = 320 * 80 * 4
+        expect_equal(fit[start..start + 4], red)
+    }
+    way.key(w, "Escape")
+    expect_equal(way.wait(app), 0)
+    way.close(d)
+}

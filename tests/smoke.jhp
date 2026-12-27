@@ -1,0 +1,25 @@
+import "images.jhp" { bgra }
+import "../testing/fixture.jhp" { compile, consumer, validate, verify }
+import std.task { Context, run }
+
+// Reuse staging in a detached canvas package without a font atlas.
+pub fn test_canvas(ctx: *Context) {
+    run(ctx, ["cp", "-R", "canvas", format(ctx.mem, f"{ctx.tmp}/canvas")])
+    ctx.timeout_ms = 15000
+    consumer(ctx, true)
+}
+
+// Stream premultiplied frames, sample the first texel and protect queued draws.
+pub fn test_bgra() -> i64 { bgra() }
+
+// Draw the counter without a window.
+pub fn test_counter(ctx: *Context) { validate(ctx, [compile(ctx, "examples/counter.jhp"), "--offscreen"]) }
+
+// Verify GPU batching, DMA-BUF export and mapped fallback.
+pub fn test_gpu(ctx: *Context) { verify(ctx, "tests/gpu.jhp") }
+
+// Compare colors, labels, clipping and fractional scaling.
+pub fn test_pixels(ctx: *Context) { verify(ctx, "tests/render.jhp") }
+
+// Clip fixed-width glyphs and rebuild a full atlas with live labels.
+pub fn test_cells(ctx: *Context) { verify(ctx, "tests/cells.jhp") }

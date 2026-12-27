@@ -1,6 +1,6 @@
 # Focus, keyboard and clipboard
 
-Run `jbuild run examples/counter.jhp` in the gui checkout. Enter activates **더하기** and changes 0 to 1. Press Tab then Enter to subtract one. Escape closes the window.
+Run `jihoop run examples/counter.jhp` in the gui checkout. Enter activates **더하기** and changes 0 to 1. Press Tab then Enter to subtract one. Escape closes the window.
 
 ## Handle a button
 
@@ -64,5 +64,5 @@ if choice == 1 { n += 1 }
   Set `style.fallback[1] = ui.emoji_fallback(&w)` to enable color emoji
   for cells in this window and load a monochrome fallback when available.
   Color requires a compatible system font such as Noto Color Emoji and
-  `libpangocairo-1.0.so.0`. Run `jbuild test emoji/clusters` to check both.
+  `libpangocairo-1.0.so.0`. Run `jihoop test emoji/clusters` to check both.
   See [the cell rendering test](../tests/cells.jhp).

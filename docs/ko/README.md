@@ -31,7 +31,7 @@ Jihoop으로 Wayland 창을 열고 Vulkan으로 도형과 한글, 이미지를 �
 
 ```sh
 jihoop fetch
-jbuild run examples/counter.jhp
+jihoop run examples/counter.jhp
 ```
 
 Wayland 세션에서 gui 저장소로 이동해 실행합니다. [컨트롤과 입력 →](input.md)

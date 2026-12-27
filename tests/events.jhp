@@ -16,7 +16,8 @@ fn failed(event: e.Event) -> bool { match event { e.Failed => true, _ => false }
 fn quit(event: e.Event) -> bool { match event { e.Quit => true, _ => false } }
 fn key(event: e.Event, code: i64) -> bool { match event { e.Key(n) => n == code, _ => false } }
 
-pub fn wayland() -> i64 {
+// Decode Wayland key, redraw, resize and close packets.
+pub fn test_wayland() -> i64 {
     var fds = zeroed([2]i32)
     if socket.pair(&fds) != 0 { return 1 }
     let fd = fds[1] as i64
@@ -86,7 +87,8 @@ pub fn wayland() -> i64 {
     0
 }
 
-pub fn close_request() -> i64 {
+// Keep both presentation slots usable after a client declines a close request.
+pub fn test_close() -> i64 {
     var fds = zeroed([2]i32)
     if socket.pair(&fds) != 0 { return 1 }
     let fd = fds[1] as i64
@@ -116,7 +118,8 @@ pub fn close_request() -> i64 {
     0
 }
 
-pub fn raw() -> i64 {
+// Report both edges of a control key as physical scan codes for forwarding.
+pub fn test_raw() -> i64 {
     var w = zeroed(ui.Window)
     var fds = zeroed([2]i32)
     if ui.enable_raw_keyboard(&w) || socket.pair(&fds) != 0 { return 1 }
@@ -143,7 +146,8 @@ pub fn raw() -> i64 {
     0
 }
 
-pub fn wake() -> i64 {
+// Wake on an external descriptor without consuming bytes or losing display events.
+pub fn test_wake() -> i64 {
     var w = zeroed(ui.Window)
     var fds = zeroed([2]i32)
     var extra = zeroed([2]i32)

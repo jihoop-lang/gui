@@ -17,21 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: jihoop-lang/jihoop
-          ref: f1218168fa66f16bfad0f51919e2744f6dc16a45 # Jihoop 0.19.0
-          path: out/compiler
-          persist-credentials: false
-      - name: Build the same compiler as the jway compositor
-        working-directory: out/compiler
-        run: |
-          mkdir -p out
-          bootstrap/stage1 "$(uname -m)" out
-          test "$(out/stage1 --version)" = "jihoop 0.19.0"
-      - uses: jihoop-lang/jbuild@88bc0334a31855481d5ed6b1b39bb37d06fb0d45 # jbuild 0.3.0
-        env:
-          JIHOOP: ${{ github.workspace }}/out/compiler/out/stage1
+      - uses: jihoop-lang/jihoop@b9a68984e96556fa2d6088d0cdaad391cea2563b # Jihoop
         with:
           release: 'true'

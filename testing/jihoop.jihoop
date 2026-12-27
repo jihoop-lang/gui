@@ -1,4 +1,0 @@
-package "gui-tests" {
-    entry "dmabuf.jhps"
-}
-dep jway path "../../jway"

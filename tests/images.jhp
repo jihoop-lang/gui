@@ -9,7 +9,8 @@ fn pixel(w: *ui.Window, x: i64, y: i64) -> u32 {
     data[y * w.pixels_w + x]
 }
 
-pub fn player() -> i64 {
+// Fit and reuse images, advance only at a GIF deadline and release a queued frame.
+pub fn test_player() -> i64 {
     let area = ui.rect(3, 4, 12, 8)
     let fit = ui.fit_image(2, 2, area)
     if fit.x != 5 || fit.y != 4 || fit.width != 8 || fit.height != 8 ||
@@ -38,7 +39,8 @@ pub fn player() -> i64 {
     0
 }
 
-pub fn rgba() -> i64 {
+// Copy RGBA bytes, composite alpha and preserve order across texture switches.
+pub fn test_rgba() -> i64 {
     var w = zeroed(ui.Window)
     var data: [16]u8 = [255,0,0,255, 0,255,0,128, 0,0,255,0, 30,60,90,255]
     let p = &data[0]
@@ -93,7 +95,8 @@ pub fn bgra() -> i64 {
     0
 }
 
-pub fn crop() -> i64 {
+// Clamp cropped samples and apply nested clips at fractional scale.
+pub fn test_crop() -> i64 {
     var w = zeroed(ui.Window)
     if !ui.offscreen(&w, 40, 24) { return 1 }
     var data: [12]u8 = [255,0,0,255, 0,255,0,255, 0,0,255,0]
@@ -123,7 +126,8 @@ pub fn crop() -> i64 {
     0
 }
 
-pub fn lifetime() -> i64 {
+// Reject stale and foreign handles while keeping queued draws alive.
+pub fn test_lifetime() -> i64 {
     var w = zeroed(ui.Window)
     var other = zeroed(ui.Window)
     var data: [4]u8 = [10,20,30,255]
@@ -159,7 +163,8 @@ pub fn lifetime() -> i64 {
     0
 }
 
-pub fn large() -> i64 {
+// Display the final texel beyond the size of the glyph staging buffer.
+pub fn test_large() -> i64 {
     var w = zeroed(ui.Window)
     if !ui.offscreen(&w, 8, 8) { return 1 }
     let a = mem.arena()
@@ -175,7 +180,8 @@ pub fn large() -> i64 {
     0
 }
 
-pub fn files() -> i64 {
+// Render PNG and JPEG files.
+pub fn test_files() -> i64 {
     var w = zeroed(ui.Window)
     if !ui.offscreen(&w, 16, 16) { return 1 }
     let png = ui.load_image(&w, "tests/data/rgba.png")
@@ -191,7 +197,8 @@ pub fn files() -> i64 {
     0
 }
 
-pub fn formats() -> i64 {
+// Render BMP, GIF, QOI and lossless WebP together and compare all pixels.
+pub fn test_formats() -> i64 {
     var w = zeroed(ui.Window)
     if !ui.offscreen(&w, 8, 2) { return 1 }
     var paths: [4]*u8 = ["tests/data/padding.bmp", "tests/data/first.gif",

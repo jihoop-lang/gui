@@ -1,0 +1,18 @@
+import "../testing/fixture.jhp" { compile, verify }
+import std.task { Context, jihoop }
+
+// Select the GPU for a borrowed DRM node and render after closing the fd.
+pub fn test_device(ctx: *Context) { verify(ctx, "tests/drm-node.jhp") }
+
+// Render to a DMA-BUF and sample it on a second device without a transfer buffer.
+pub fn test_image(ctx: *Context) { verify(ctx, "tests/dma-image.jhp") }
+
+// Sample one plane with opaque XR24 and premultiplied AR24 blending.
+pub fn test_alpha(ctx: *Context) { verify(ctx, "tests/dma-alpha.jhp") }
+
+// Read narrow and fullscreen exports through an independent EGL importer.
+pub fn test_stride(ctx: *Context) {
+    let producer = compile(ctx, "tests/dmabuf.jhp")
+    ctx.timeout_ms = 25000
+    jihoop(ctx, ["run", "--offline", ctx.opt, "testing/stride.jhp", "--", producer])
+}

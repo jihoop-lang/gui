@@ -1,0 +1,14 @@
+import "../testing/fixture.jhp" { compile, private_display, validate }
+import std.task { Context }
+
+fn sample(ctx: *Context, image: str) {
+    private_display(ctx, false)
+    let client = compile(ctx, "examples/image.jhp")
+    validate(ctx, [ctx.compiler, "run", "--offline", ctx.opt, "testing/viewer.jhp", "--", client, image])
+}
+
+// Toggle PNG fitting and cropping across a window resize.
+pub fn test_resize(ctx: *Context) { sample(ctx, "tests/data/rgba.png") }
+
+// Animate GIF frames during a crop change and resize.
+pub fn test_playback(ctx: *Context) { sample(ctx, "tests/data/first.gif") }

@@ -6,7 +6,7 @@
 
 컴포지터처럼 창, 도형, 텍스처만 필요한 프로그램은 현재 소스의
 [canvas](../../canvas/mod.jhp) 디렉터리만 가져와 쓸 수 있습니다.
-`jihoop.jihoop`에 `dep canvas path "../gui/canvas"`를 추가하고
+`jihoop add canvas path ../gui/canvas`를 실행하고
 `import canvas as ui`로 불러오세요. 다른 Jihoop 패키지나 리소스가 필요 없습니다.
 글꼴 캐시를 만들지 않고 단색 그리기에 흰 픽셀 하나만 씁니다.
 
@@ -17,22 +17,31 @@
 
 ## 풍경 예제 실행
 
-Jihoop 0.18.1 이상과 `std.socket_stream`, `socket.receive_fds`, `os_write_pipe`를
-제공하는 라이브러리를 사용하세요. 실행에는 x86-64 또는 AArch64 Linux,
+[Jihoop main 브랜치](https://github.com/jihoop-lang/jihoop/tree/main)에서 빌드한 컴파일러와
+Git을 준비하세요. 카탈로그와 프로젝트 작업은 `v0.19.0` 태그 이후에 추가됐습니다.
+실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
 예제 실행에는 C 컴파일러, 셰이더 컴파일러, Vulkan SDK, 시스템 글꼴이 필요 없습니다.
 키보드 배열을 반영하는 입력 기능과 해당 검사에는 `libxkbcommon.so.0`도 필요합니다.
 
-`jpm install gui --tag v0.5.1` 명령으로 풍경 예제와 글꼴을 설치하고 `gui`로 실행할 수 있습니다.
-저장소에서 빌드와 테스트를 할 때는 [jbuild](https://github.com/jihoop-lang/jbuild)를 사용합니다.
-먼저 잠금 파일에 기록된 의존성을 가져온 뒤 오프라인으로 빌드합니다.
+다음 명령으로 풍경 예제와 글꼴을 설치하고 Wayland에서 실행하세요.
+
+```sh
+jihoop install gui
+jihoop tool run gui
+```
+
+카탈로그로 설치하는 첫 명령은 `jihoop install https://github.com/jihoop-lang/gui.git --branch main`과 같습니다.
+로컬 소스를 설치하려면 gui 저장소에서 `jihoop install .`을 실행하세요.
+
+로컬에서 빌드할 때는 먼저 잠금 파일에 기록된 의존성을 가져온 뒤 오프라인으로 빌드합니다.
 이웃 저장소가 있다면 첫 명령 대신
 `jihoop fetch --local compress ../compress --local image ../image`를 실행해도 됩니다.
 
 ```sh
 jihoop fetch
-jbuild build
+jihoop build --offline
 out/hello
 ```
 
@@ -40,10 +49,10 @@ out/hello
 Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 [밝은 테마](../../examples/light.png)와 세 가지 풍경 색상도 같은 그리기 함수로
 만듭니다. 더 작은 [카운터 예제](../../examples/counter.jhp)는 저장소 루트에서
-`jbuild run examples/counter.jhp`로 실행합니다.
+`jihoop run examples/counter.jhp`로 실행합니다.
 
-- jbuild는 `../jihoop/out/jihoop`을 먼저 찾고 없으면 PATH에서 찾습니다.
-  다른 컴파일러는 `JIHOOP` 환경 변수에 절대 경로로 지정하세요.
+- `jihoop build --list`로 풍경, 카운터, 이미지 뷰어 대상 목록을 확인하세요.
+  `jihoop ci --offline`은 두 최적화 수준에서 기본 검사를 실행합니다.
 - 창을 열려면 Wayland 컴포지터가 필요합니다. `WAYLAND_DISPLAY`의 기본값은
   `wayland-0`입니다. 상대 경로는 `XDG_RUNTIME_DIR`에서 찾습니다.
   `JIHOOP_GUI_SHM=1`로 공유 메모리 출력을 강제할 수 있습니다.
@@ -55,16 +64,17 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 
 ## 내 프로젝트에서 그리기
 
-프로젝트에서 `jpm deps add gui`를 실행하거나 Jihoop으로 이 버전을 지정하세요.
+프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
+출시된 `v0.5.1` 태그를 쓰려면 대신 다음 명령을 실행하세요.
 
 ```sh
 jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.1
 ```
 
-`jihoop.jihoop`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
+`project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
 [모듈](../../mod.jhp)을 가져옵니다. `ui.bundled_font`를 쓰면 프로그램의
-`release.jbuild`에 `tree "@gui/assets" "assets"`를 추가하세요.
-jbuild가 GitHub 릴리스와 jpm 소스 설치에 고정된 gui 커밋의 글꼴을 포함합니다.
+`project.jhp`에 `pub fn resources() = [tree("@gui/assets", "assets")]`를 추가하세요.
+`jihoop stage`와 `jihoop install`이 고정된 gui 커밋에서 글꼴을 복사합니다.
 개발용 빌드에서는 프로젝트 디렉터리에서
 `export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"`를 실행하세요.
 

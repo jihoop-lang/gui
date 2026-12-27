@@ -4,7 +4,8 @@ import "../mod.jhp" as ui
 import "../canvas/src/coords.jhp" as coords
 import "../canvas/src/events.jhp" as events
 
-pub fn geometry() -> i64 {
+// Clip rectangles and round negative coordinates at 150% scale.
+pub fn test_geometry() -> i64 {
     let first = ui.rect(-2, 4, 8, 10)
     if !ui.contains(first, -2, 4) || !ui.contains(first, 5, 13) ||
         ui.contains(first, 6, 5) || ui.contains(first, 0, 14) { return 1 }
@@ -19,7 +20,8 @@ pub fn geometry() -> i64 {
     0
 }
 
-pub fn buttons() -> i64 {
+// Activate focused buttons with Enter or Space and check click bounds.
+pub fn test_buttons() -> i64 {
     let first = ui.rect(-2, 4, 8, 10)
     var button = ui.Button { bounds: first, focused: false }
     if ui.activated(button, ui.Key(32)) || !ui.activated(button, ui.Click(0, 4)) ||
@@ -30,7 +32,8 @@ pub fn buttons() -> i64 {
     0
 }
 
-pub fn focus() -> i64 {
+// Wrap keyboard focus and cancel presses on release outside or lost focus.
+pub fn test_focus() -> i64 {
     let first = ui.rect(-2, 4, 8, 10)
     var c = zeroed(ui.Controls)
     var list = [first, ui.rect(6, 4, 8, 10), ui.rect(14, 4, 8, 10)]
@@ -52,7 +55,8 @@ pub fn focus() -> i64 {
     0
 }
 
-pub fn closed() -> i64 {
+// Reject invalid dimensions and operations on an unopened window.
+pub fn test_closed() -> i64 {
     let first = ui.rect(-2, 4, 8, 10)
     var w = zeroed(ui.Window)
     if ui.offscreen(&w, -1, 20) || ui.open(&w, null, 10, 20, null) { return 17 }
@@ -65,7 +69,8 @@ pub fn closed() -> i64 {
     0
 }
 
-pub fn queue() -> i64 {
+// Coalesce consecutive motion and redraw events.
+pub fn test_queue() -> i64 {
     var q = zeroed(events.Queue)
     events.push(&q, ui.Motion(4, 1))
     events.push(&q, ui.Motion(5, 4))
@@ -76,7 +81,8 @@ pub fn queue() -> i64 {
     0
 }
 
-pub fn text_events() -> i64 {
+// Keep independent UTF-8 commits and preedits and reject invalid cursor boundaries.
+pub fn test_text() -> i64 {
     let a = mem.arena()
     var q = zeroed(events.Queue)
     var text = [0xeau8, 0xb0u8, 0x80u8]
