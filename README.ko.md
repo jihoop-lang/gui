@@ -31,8 +31,7 @@ Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 
 ## 실행
 
-[Jihoop main 브랜치](https://github.com/jihoop-lang/jihoop/tree/main)에서 빌드한 컴파일러와
-Git을 준비하세요. 카탈로그와 프로젝트 작업은 `v0.19.0` 태그 이후에 추가됐습니다.
+Git과 [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.

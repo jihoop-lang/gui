@@ -18,8 +18,7 @@ run `jihoop fetch`. Existing `import gui as ui` code still works. The standalone
 
 ## Run the landscape
 
-Use Git and a [Jihoop build from main](https://github.com/jihoop-lang/jihoop/tree/main).
-The catalog and project tasks were added after the `v0.19.0` tag.
+Use Git and [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) or later.
 The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
