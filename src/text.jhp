@@ -104,9 +104,9 @@ pub fn emoji_fallback(w: *Window) -> *font.Face {
     if t == null { return null }
     if !t.emoji.enabled {
         t.emoji.enabled = true
-        let paths = ["/usr/share/fonts/google-noto-emoji-fonts/NotoEmoji-Regular.ttf",
-                     "/usr/share/fonts/truetype/noto/NotoEmoji-Regular.ttf",
-                     "/usr/share/fonts/gdouros-symbola/Symbola.ttf"]
+        let paths: [3]*u8 = ["/usr/share/fonts/google-noto-emoji-fonts/NotoEmoji-Regular.ttf",
+                             "/usr/share/fonts/truetype/noto/NotoEmoji-Regular.ttf",
+                             "/usr/share/fonts/gdouros-symbola/Symbola.ttf"]
         var i = 0
         while i < 3 && t.emoji.outline == null {
             t.emoji.outline = load_font(w, paths[i])

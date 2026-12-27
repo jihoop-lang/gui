@@ -70,7 +70,7 @@ fn bind(s: *Display, key: i64, name: *u8, version: i64, dest: *i64) {
     string(s, name)
     push(s, version)
     push(s, *dest)
-    finish(s, -1)
+    finish(s, -1);
 }
 
 fn global(s: *Display, words: *u32, size: i64) -> bool {

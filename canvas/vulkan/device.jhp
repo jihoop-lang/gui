@@ -62,7 +62,7 @@ fn select_node(r: *Renderer, fd: i64) -> bool {
 
 fn matches_drm(a: *mem.Arena, r: *Renderer, gpu: *vk.PhysicalDevice) -> bool {
     if r.preferred_major == 0 { return false }
-    var names = ["VK_EXT_physical_device_drm"]
+    var names: [1]*u8 = ["VK_EXT_physical_device_drm"]
     if supported(a, r, gpu, &names[0], 1) == 0 { return false }
     var drm = zeroed(vk.PhysicalDeviceDrmPropertiesEXT)
     drm.sType = 1000353000
@@ -155,8 +155,8 @@ fn start(a: *mem.Arena, r: *Renderer, allow_dma: bool) -> bool {
     device.sType = 3
     device.queueCreateInfoCount = 1
     device.pQueueCreateInfos = &queue
-    var names = ["VK_KHR_external_memory_fd", "VK_EXT_external_memory_dma_buf", "VK_EXT_queue_family_foreign",
-                 "VK_EXT_image_drm_format_modifier", "VK_KHR_image_format_list"]
+    var names: [5]*u8 = ["VK_KHR_external_memory_fd", "VK_EXT_external_memory_dma_buf", "VK_EXT_queue_family_foreign",
+                         "VK_EXT_image_drm_format_modifier", "VK_KHR_image_format_list"]
     if allow_dma {
         // Three extensions for buffers, plus two for modifier images.
         let count = supported(a, r, r.gpu, &names[0], 5)

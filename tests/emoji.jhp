@@ -8,7 +8,7 @@ fn check(w: *ui.Window, entries: **u8) -> i64 {
     f.pixels = 32
     f.fallback[1] = ui.emoji_fallback(w)
     if !ui.clear(w, 0) { return 2 }
-    let samples = ["😀", "👩‍💻", "❤️", "🇰🇷", "👍🏽", "😀"]
+    let samples: [6]*u8 = ["😀", "👩‍💻", "❤️", "🇰🇷", "👍🏽", "😀"]
     var i = 0
     while i < 6 {
         let s = samples[i]
