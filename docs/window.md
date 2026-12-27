@@ -4,21 +4,16 @@
 
 ## Choose the lightweight canvas
 
-For a compositor or another program that needs only windows, shapes and
-textures, use the [canvas directory](../canvas/mod.jhp) from this checkout.
-Run `jihoop add canvas path ../gui/canvas` and write
-`import canvas as ui`. You can copy the directory on its own. It has no
-other Jihoop dependencies or assets. It uses one white texel for solid
-geometry and allocates no glyph cache.
+The lightweight [canvas](https://github.com/jihoop-lang/jway/tree/v0.4.0/canvas) for compositors is maintained in jway.
+To keep `import canvas as ui`, change the package path to `../jway/canvas`.
+If your project already depends on jway, use `import jway.canvas as ui`.
 
-The full gui adds text, emoji, controls, file decoding and GIF playback.
-To keep the import unchanged, point the same dependency at `../gui` and
-run `jihoop fetch`. Existing `import gui as ui` code still works. The standalone
-`canvas` package is available from `v0.5.0`.
+Use `import gui as ui` for text, emoji, controls, image decoding and GIF playback.
+gui has its own renderer and runs the jway compositor only for headless tests.
 
 ## Run the landscape
 
-Use Git and [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) or later.
 The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
@@ -67,10 +62,10 @@ is a smaller starting point. Run it from the checkout with
 ## Draw in your own project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.
-To use the published `v0.5.1` tag instead, run
+To use the published `v0.6.0` tag instead, run
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.1
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.6.0
 ```
 
 Commit `project.jhp` and `jihoop.lock` together. Import the

@@ -1,12 +1,12 @@
 // Only gui owns font and emoji caches. The Vulkan canvas handles the
 // window lifetime and requests fresh mask pixels immediately before drawing.
-import "../canvas/src/window.jhp" as view
-import "../canvas/vulkan/mod.jhp" { Frame }
+import "view.jhp" as view
+import "../vulkan/mod.jhp" { Frame }
 import "../font/mod.jhp" as font
 import "emoji.jhp" as emoji
 import std.arena as mem
 
-pub import "../canvas/src/window.jhp" { Window, read_pixels }
+pub import "view.jhp" { Window, read_pixels }
 
 struct Text {
     arena: *mem.Arena, sheet: *font.Atlas, emoji: emoji.Renderer

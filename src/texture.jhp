@@ -1,5 +1,5 @@
 import "../vulkan/mod.jhp" as gpu
-import "window.jhp" { Window }
+import "view.jhp" { Window }
 import "canvas.jhp" { picture }
 import "coords.jhp" { Rect, rect, bounded, physical }
 

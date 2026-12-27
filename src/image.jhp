@@ -1,8 +1,8 @@
 import image as codec
 import "../vulkan/mod.jhp" as gpu
 import "window.jhp" { Window }
-import "../canvas/src/coords.jhp" { Rect, rect, bounded }
-import "../canvas/src/texture.jhp" { Image, image_rgba, free_image }
+import "coords.jhp" { Rect, rect, bounded }
+import "texture.jhp" { Image, image_rgba, free_image }
 
 pub fn load_image(w: *Window, path: *u8) -> Image {
     if w == null || w.arena == null { return zeroed(Image) }

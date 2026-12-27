@@ -1,4 +1,4 @@
-# gui 0.5.1
+# gui 0.6.0
 
 [사용 설명서](https://jihoop-lang.github.io/gui/ko/) · [English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp) · [이미지 뷰어](examples/image.jhp)
 
@@ -8,18 +8,13 @@ Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 프레임워크는 `std.ffi`로 `libvulkan.so.1`을 엽니다.
 선택 기능인 컬러 이모지를 그릴 때만 Pango와 Cairo를 사용합니다.
 
-**0.5.1 호환성** · 문자열 리터럴의 타입을 `str`로 추론하고 함수의 반환 타입도
-추론하는 Jihoop 컴파일러에서 gui와 canvas를 빌드할 수 있습니다.
-기존 프로그램의 호출 코드는 그대로 사용하세요.
-
-**Canvas** · 독립 [canvas](canvas/mod.jhp) 패키지로 컴포지터를
-만들 수 있습니다. DMA-BUF로 Vulkan 이미지를 공유하고 DRM 노드로 GPU를
-선택하며 물리 키 입력을 전달할 수 있습니다. [이미지 안내서](docs/ko/images.md)를 참고하세요.
+**0.6.0 변경 사항** · gui는 자체 Canvas, Vulkan, Wayland 코드를 사용합니다.
+컴포지터용 경량 Canvas는 jway에서 관리합니다. 기존 gui 앱의 호출 방식은 같습니다.
 
 **이미지 재생** · [`ui.fit_image`와 `ui.Playback`](#이미지-표시하기)으로
 창 크기에 맞게 그림을 배치하고 파일이나 메모리 버퍼에서 읽은 GIF를
-재생할 수 있습니다. 0.5.1에서 사용하는 패키지는
-[image 0.2.2](https://github.com/jihoop-lang/image/releases/tag/v0.2.2) 및
+재생할 수 있습니다. 0.6.0에서 사용하는 패키지는
+[image b3a15a0](https://github.com/jihoop-lang/image/tree/b3a15a0487ecc7c976ad25b674f3c7cc2da2cac2) 및
 [compress 0.1.2](https://github.com/jihoop-lang/compress/releases/tag/v0.1.2)입니다.
 
 **0.1.0에서 업데이트할 때** · 창을 열려면 Wayland가 필요합니다. 오프스크린
@@ -31,7 +26,7 @@ Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 
 ## 실행
 
-Git과 [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
@@ -77,30 +72,20 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 
 ## 경량 canvas 선택하기
 
-컴포지터처럼 창, 도형, 텍스처만 필요한 프로그램은 현재 소스의
-[canvas](canvas/mod.jhp) 디렉터리만 가져와 쓸 수 있습니다.
-`jihoop add canvas path ../gui/canvas`를 실행하고
-`import canvas as ui`로 불러오세요. 다른 Jihoop 패키지나 리소스가 필요 없습니다.
-글꼴 캐시를 만들지 않고 단색 그리기에 흰 픽셀 하나만 씁니다.
+컴포지터용 경량 [Canvas](https://github.com/jihoop-lang/jway/tree/v0.4.0/canvas)는 jway에서 관리합니다.
+기존 `import canvas as ui`를 유지하려면 경로를 `../jway/canvas`로 바꾸세요.
+jway를 이미 의존성으로 등록했다면 `import jway.canvas as ui`를 써도 됩니다.
 
-canvas는 [DMA-BUF 이미지를 읽고 화면 출력 버퍼에 직접 그리기](docs/ko/images.md)도
-지원합니다. 컴포지터는 canvas만으로 Wayland 클라이언트나 DRM/KMS 출력과
-선형 이미지를 공유할 수 있습니다.
-GPU가 여러 개일 때는 창을 열기 전에 `ui.prefer_drm(&w, fd)`를 호출해
-지정한 DRM 카드나 렌더 노드에 연결된 GPU를 우선할 수 있습니다.
-
-글자, 이모지, 버튼, 이미지 파일과 GIF 재생은 전체 gui에서 지원합니다.
-같은 import를 유지하려면 경로만 `../gui`로 바꾸고 `jihoop fetch`를 실행하세요.
-기존 `import gui as ui`도 그대로 지원합니다. 독립 `canvas` 패키지는
-`v0.5.0`부터 제공합니다.
+글자, 이모지, 버튼, 이미지 파일과 GIF 재생이 필요하면 `import gui as ui`를 쓰세요.
+gui는 자체 렌더러를 사용하며 헤드리스 테스트에서만 jway 컴포지터를 실행합니다.
 
 ## 다른 패키지에서 사용하기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
-출시된 `v0.5.1` 태그를 쓰려면 대신 다음 명령을 실행하세요.
+출시된 `v0.6.0` 태그를 쓰려면 대신 다음 명령을 실행하세요.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.1
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.6.0
 ```
 
 `project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
@@ -256,9 +241,9 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 
 ## 한 프레임이 화면에 나오기까지
 
-- [Vulkan](canvas/vulkan/mod.jhp) 코드가 그래픽 장치를 고르고 이미지, 버퍼와
+- [Vulkan](vulkan/mod.jhp) 코드가 그래픽 장치를 고르고 이미지, 버퍼와
   디스크립터를 할당한 뒤 프레임마다 명령을 기록하고 펜스로 완료를 확인합니다.
-  [Jihoop 셰이더 코드](canvas/vulkan/shaders.jhp)가 인스턴스별 삼각형 스트립과
+  [Jihoop 셰이더 코드](vulkan/shaders.jhp)가 인스턴스별 삼각형 스트립과
   둥근 사각형의 거리 함수로 가장자리를 부드럽게 그리는 SPIR-V를 생성합니다.
   흰색 글자 마스크와 컬러 이모지는 알파를 미리 곱한 BGRA 아틀라스에서 읽습니다.
 - [TrueType](font/mod.jhp) 코드는 `glyf` 윤곽선, 단순 및 합성 글리프,
@@ -269,7 +254,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   셀에 임시 표시가 나올 수 있고 공간이 부족하면 레이블 준비가 실패할 수 있습니다.
   현대 한글 자모를 조합합니다. 복잡한 문자 조형, 양방향 조판, 힌팅,
   CFF와 텍스트 편집은 이 버전의 지원 범위 밖입니다.
-- [Wayland](canvas/wayland/mod.jhp) 코드는 소켓으로 xdg-shell, 선택적 창 장식,
+- [Wayland](wayland/mod.jhp) 코드는 소켓으로 xdg-shell, 선택적 창 장식,
   소수 배율, 버퍼 반환을 처리합니다. 지원하는 환경에서는 드라이버가 정한
   행 간격으로 선형 XR24 DMA-BUF에 직접 그립니다. 선형 이미지에 직접
   그릴 수 없으면 GPU가 행 간격을 256바이트 단위로 맞춘 버퍼에 복사합니다.
@@ -291,7 +276,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 | 명령 | 검사하는 내용 |
 | --- | --- |
 | `jihoop test` | 입력 패킷, 포커스, 두 글꼴 읽기, 셰이더 재현성, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
-| `jihoop test smoke/canvas smoke/bgra input/raw` | 독립 canvas 빌드, BGRA 갱신과 물리 키 전달 검사. |
+| `jihoop test smoke/bgra input/raw` | BGRA 갱신과 물리 키 전달 검사. |
 | `jihoop test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
 | `jihoop test unit/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
 | `jihoop test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |

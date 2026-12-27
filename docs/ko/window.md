@@ -4,20 +4,16 @@
 
 ## 경량 canvas 선택하기
 
-컴포지터처럼 창, 도형, 텍스처만 필요한 프로그램은 현재 소스의
-[canvas](../../canvas/mod.jhp) 디렉터리만 가져와 쓸 수 있습니다.
-`jihoop add canvas path ../gui/canvas`를 실행하고
-`import canvas as ui`로 불러오세요. 다른 Jihoop 패키지나 리소스가 필요 없습니다.
-글꼴 캐시를 만들지 않고 단색 그리기에 흰 픽셀 하나만 씁니다.
+컴포지터용 경량 [Canvas](https://github.com/jihoop-lang/jway/tree/v0.4.0/canvas)는 jway에서 관리합니다.
+기존 `import canvas as ui`를 유지하려면 경로를 `../jway/canvas`로 바꾸세요.
+jway를 이미 의존성으로 등록했다면 `import jway.canvas as ui`를 써도 됩니다.
 
-글자, 이모지, 버튼, 이미지 파일과 GIF 재생은 전체 gui에서 지원합니다.
-같은 import를 유지하려면 경로만 `../gui`로 바꾸고 `jihoop fetch`를 실행하세요.
-기존 `import gui as ui`도 그대로 지원합니다. 독립 `canvas` 패키지는
-`v0.5.0`부터 제공합니다.
+글자, 이모지, 버튼, 이미지 파일과 GIF 재생이 필요하면 `import gui as ui`를 쓰세요.
+gui는 자체 렌더러를 사용하며 헤드리스 테스트에서만 jway 컴포지터를 실행합니다.
 
 ## 풍경 예제 실행
 
-Git과 [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
@@ -64,10 +60,10 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 ## 내 프로젝트에서 그리기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
-출시된 `v0.5.1` 태그를 쓰려면 대신 다음 명령을 실행하세요.
+출시된 `v0.6.0` 태그를 쓰려면 대신 다음 명령을 실행하세요.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.1
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.6.0
 ```
 
 `project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로

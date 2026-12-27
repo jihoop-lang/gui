@@ -1,6 +1,6 @@
 // Exercise two separate Vulkan devices sharing a renderable linear image.
 // No EGL context, compositor, desktop socket or kernel display is used.
-import "../canvas/mod.jhp" as ui
+import "../mod.jhp" as ui
 import libjihoop.linux { os_close, os_memfd, os_resize_file, os_fd_info }
 import std.io { println, put_int, put }
 

@@ -24,7 +24,7 @@ pub fn test_linux(ctx: *Context) {
 }
 
 // Import the public module from an independent path dependency.
-pub fn test_import(ctx: *Context) { consumer(ctx, false) }
+pub fn test_import(ctx: *Context) { consumer(ctx) }
 
 // Include both bundled fonts and their license in the installed layout.
 pub fn test_assets(ctx: *Context) {

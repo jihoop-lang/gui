@@ -1,8 +1,8 @@
 import std.arena as mem
 import std.bytes { equal_bytes }
 import "../mod.jhp" as ui
-import "../canvas/src/coords.jhp" as coords
-import "../canvas/src/events.jhp" as events
+import "../src/coords.jhp" as coords
+import "../src/events.jhp" as events
 
 // Clip rectangles and round negative coordinates at 150% scale.
 pub fn test_geometry() -> i64 {

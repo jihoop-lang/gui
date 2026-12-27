@@ -1,6 +1,6 @@
 # Render the landscape without a display
 
-Use Git and [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) or later.
 The example in the gui checkout needs glibc 2.34 or later and a Vulkan 1.1
 driver. Mesa lavapipe can render in software.
 To install the example with `jihoop install gui`, see [Run the landscape](window.md#run-the-landscape).

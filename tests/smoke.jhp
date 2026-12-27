@@ -1,13 +1,6 @@
 import "images.jhp" { bgra }
-import "../testing/fixture.jhp" { compile, consumer, validate, verify }
-import std.task { Context, run }
-
-// Reuse staging in a detached canvas package without a font atlas.
-pub fn test_canvas(ctx: *Context) {
-    run(ctx, ["cp", "-R", "canvas", format(ctx.mem, f"{ctx.tmp}/canvas")])
-    ctx.timeout_ms = 15000
-    consumer(ctx, true)
-}
+import "../testing/fixture.jhp" { compile, validate, verify }
+import std.task { Context }
 
 // Stream premultiplied frames, sample the first texel and protect queued draws.
 pub fn test_bgra() -> i64 { bgra() }

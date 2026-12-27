@@ -1,4 +1,4 @@
-# gui 0.5.1
+# gui 0.6.0
 
 [Manual](https://jihoop-lang.github.io/gui/) · [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp) · [Image viewer](examples/image.jhp)
 
@@ -8,17 +8,12 @@ rasterize a bundled Korean TrueType font. The framework loads
 `libvulkan.so.1` through `std.ffi`. Only the optional color emoji path
 uses Pango and Cairo.
 
-**Compatibility in 0.5.1** · GUI and canvas now build with Jihoop compilers
-that infer `str` for string literals and infer function results. Existing
-applications can keep their calls unchanged.
-
-**Canvas** · Build a compositor with the standalone [canvas](canvas/mod.jhp)
-package. Share Vulkan images through DMA-BUF, select a GPU by DRM node
-and forward physical keys. See the [image guide](docs/images.md).
+**Changes in 0.6.0** · gui owns its Canvas, Vulkan and Wayland code.
+The lightweight compositor canvas now lives in jway. Existing gui calls stay the same.
 
 **Image playback** · Use [`ui.fit_image` and `ui.Playback`](#display-an-image)
 to fit pictures to a window and schedule GIF frames from a file or a memory buffer.
-Version 0.5.1 uses [image 0.2.2](https://github.com/jihoop-lang/image/releases/tag/v0.2.2)
+Version 0.6.0 uses [image b3a15a0](https://github.com/jihoop-lang/image/tree/b3a15a0487ecc7c976ad25b674f3c7cc2da2cac2)
 and [compress 0.1.2](https://github.com/jihoop-lang/compress/releases/tag/v0.1.2).
 
 **Upgrading from 0.1.0** · Windows now require Wayland. Offscreen rendering
@@ -29,7 +24,7 @@ still works without a display. Remove the `entries` argument from
 
 ## Run
 
-Use Git and [Jihoop 0.20.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) or later.
 The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
@@ -77,31 +72,20 @@ is a smaller starting point. Run it from the checkout with
 
 ## Choose the lightweight canvas
 
-For a compositor or another program that needs only windows, shapes and
-textures, use the [canvas directory](canvas/mod.jhp) from this checkout.
-Run `jihoop add canvas path ../gui/canvas` and write
-`import canvas as ui`. You can copy the directory on its own. It has no
-other Jihoop dependencies or assets. It uses one white texel for solid
-geometry and allocates no glyph cache.
+The lightweight [canvas](https://github.com/jihoop-lang/jway/tree/v0.4.0/canvas) for compositors is maintained in jway.
+To keep `import canvas as ui`, change the package path to `../jway/canvas`.
+If your project already depends on jway, use `import jway.canvas as ui`.
 
-Canvas can also [sample DMA-BUF images and render to scanout buffers](docs/images.md).
-These optional paths share linear images with Wayland clients or a DRM/KMS
-display. A compositor can use them without loading the rest of gui.
-On a multi-GPU system, call `ui.prefer_drm(&w, fd)` before opening the
-window to favor the GPU attached to a DRM card or render node.
-
-The full gui adds text, emoji, controls, file decoding and GIF playback.
-To keep the import unchanged, point the same dependency at `../gui` and
-run `jihoop fetch`. Existing `import gui as ui` code still works. The standalone
-`canvas` package is available from `v0.5.0`.
+Use `import gui as ui` for text, emoji, controls, image decoding and GIF playback.
+gui has its own renderer and runs the jway compositor only for headless tests.
 
 ## Use in another project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.
-To use the published `v0.5.1` tag instead, run
+To use the published `v0.6.0` tag instead, run
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.5.1
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.6.0
 ```
 
 Commit `project.jhp` and `jihoop.lock` together. Import the
@@ -255,9 +239,9 @@ Release the texture with `ui.free_image(&w, img)`.
 
 ## How a frame reaches the screen
 
-- [Vulkan](canvas/vulkan/mod.jhp) selects a graphics device, allocates images,
+- [Vulkan](vulkan/mod.jhp) selects a graphics device, allocates images,
   buffers and descriptors, and records and fences each frame.
-  [Jihoop shader code](canvas/vulkan/shaders.jhp) emits SPIR-V words for an
+  [Jihoop shader code](vulkan/shaders.jhp) emits SPIR-V words for an
   instanced triangle strip and an antialiased rounded-rectangle distance
   function. A premultiplied BGRA atlas holds white masks and color emoji.
 - [TrueType](font/mod.jhp) reads `glyf` outlines, simple and composite
@@ -268,7 +252,7 @@ Release the texture with `ui.free_image(&w, img)`.
   glyph may show a placeholder. A label that cannot fit can still fail
   preparation. Modern Hangul jamo are composed. Complex script shaping,
   bidi, hinting, CFF and text editing are outside this version.
-- [Wayland](canvas/wayland/mod.jhp) speaks the socket protocol, including
+- [Wayland](wayland/mod.jhp) speaks the socket protocol, including
   xdg-shell, optional decorations, fractional scale and buffer releases.
   On compatible systems Vulkan draws directly into a linear XR24 DMA-BUF
   using the driver's row pitch. Devices without a renderable linear image
@@ -292,7 +276,7 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 | Command | What it checks |
 | --- | --- |
 | `jihoop test` | Input packets, focus, parsing both fonts, shader reproducibility, package import and native cross-builds. No display or GPU needed. |
-| `jihoop test smoke/canvas smoke/bgra input/raw` | Standalone canvas, BGRA updates and physical key forwarding. |
+| `jihoop test smoke/bgra input/raw` | BGRA updates and physical key forwarding. |
 | `jihoop test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
 | `jihoop test unit/text wayland/text` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
 | `jihoop test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |

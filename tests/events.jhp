@@ -1,4 +1,4 @@
-import "../canvas/src/events.jhp" as e
+import "../src/events.jhp" as e
 import std.socket_stream as stream
 import "../wayland/mod.jhp" as wl
 import libjihoop.socket

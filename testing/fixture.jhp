@@ -41,21 +41,16 @@ fn link(ctx: *Context, src: str, dst: str) {
     expect_equal(os_symlink(to_c(ctx.mem, src), to_c(ctx.mem, dst)), 0)
 }
 
-// The root manifest remains independent of this project's test dependencies.
-pub fn consumer(ctx: *Context, canvas: bool) {
+// Compile a separate client with the same locked dependencies.
+pub fn consumer(ctx: *Context) {
     let tmp = ctx.tmp
-    let name: str = if canvas { "canvas" } else { "gui" }
-    if !canvas {
-        link(ctx, ctx.root, format(ctx.mem, f"{tmp}/gui"))
-        link(ctx, format(ctx.mem, f"{ctx.root}/.jihoop"), format(ctx.mem, f"{tmp}/.jihoop"))
-        let pins = replace(ctx.mem, read(ctx, "jihoop.lock"), "pin \"", "pin \"gui/")
-        write(ctx, format(ctx.mem, f"{tmp}/jihoop.lock"), pins)
-    }
+    link(ctx, ctx.root, format(ctx.mem, f"{tmp}/gui"))
+    link(ctx, format(ctx.mem, f"{ctx.root}/.jihoop"), format(ctx.mem, f"{tmp}/.jihoop"))
+    let pins = replace(ctx.mem, read(ctx, "jihoop.lock"), "pin \"", "pin \"gui/")
+    write(ctx, format(ctx.mem, f"{tmp}/jihoop.lock"), pins)
     let decl = "import std.package *\npub fn project() = Package { name: \"consumer\", version: \"0.1.0\", entry: \"main.jhp\" }\n"
-    let deps = format(ctx.mem, f"pub fn dependencies() = [path(\"{name}\", \"{name}\")]\n")
-    let source: str = if canvas { "tests/canvas.jhp" } else { "tests/consumer.jhp" }
+    let deps = "pub fn dependencies() = [path(\"gui\", \"gui\")]\n"
     write(ctx, format(ctx.mem, f"{tmp}/project.jhp"), format(ctx.mem, f"{decl}{deps}"))
-    write(ctx, format(ctx.mem, f"{tmp}/main.jhp"), read(ctx, source))
-    let opt: str = if canvas { ctx.opt } else { "-O3" }
-    jihoop(ctx, ["-C", tmp, "run", "--offline", opt, "main.jhp"])
+    write(ctx, format(ctx.mem, f"{tmp}/main.jhp"), read(ctx, "tests/consumer.jhp"))
+    jihoop(ctx, ["-C", tmp, "run", "--offline", "-O3", "main.jhp"])
 }

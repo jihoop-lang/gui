@@ -14,11 +14,11 @@ fn member_byte(c: u8) -> bool {
 // Compare structure sizes, alignments and every Vulkan member offset.
 pub fn test_layout(ctx: *Context) {
     let mem = ctx.mem
-    let source = read(ctx, "canvas/vulkan/api.jhp")
+    let source = read(ctx, "vulkan/api.jhp")
     let c = buffer(mem)
     let j = buffer(mem)
     append(c, "#include <vulkan/vulkan.h>\n#include <stddef.h>\n#include <stdio.h>\nint main(void) {\n")
-    append(j, "import \"canvas/vulkan/api.jhp\" as vk\nfn main() {\n")
+    append(j, "import \"vulkan/api.jhp\" as vk\nfn main() {\n")
     var name: str = ""
     for line in lines(source) {
         if starts_with(line, "pub struct Dispatch") { break }
@@ -45,7 +45,7 @@ pub fn test_layout(ctx: *Context) {
     append(c, "}\n")
     append(j, "}\n")
     cd(ctx, ctx.tmp)
-    expect_equal(os_symlink(to_c(mem, format(mem, f"{ctx.root}/canvas")), "canvas"), 0)
+    expect_equal(os_symlink(to_c(mem, format(mem, f"{ctx.root}/vulkan")), "vulkan"), 0)
     write(ctx, "layout.jhp", str(view(j)))
     write(ctx, "layout.c", str(view(c)))
     var cc = getenv(ctx, "CC")

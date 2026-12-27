@@ -1,5 +1,5 @@
 // Share one actual GPU allocation with both DRM alpha interpretations.
-import "../canvas/mod.jhp" as ui
+import "../mod.jhp" as ui
 import libjihoop.linux { os_close }
 import std.io { println }
 

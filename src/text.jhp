@@ -1,8 +1,8 @@
 import "emoji.jhp" as emoji
 import "../font/mod.jhp" as font
 import "window.jhp" { Window, cache }
-import "../canvas/src/coords.jhp" { Rect, rect, scaled, bounded, physical, intersect }
-import "../canvas/src/canvas.jhp" { mask, solid, stroke }
+import "coords.jhp" { Rect, rect, scaled, bounded, physical, intersect }
+import "canvas.jhp" { mask, solid, stroke }
 import std.arena as mem
 import std.bytes { length }
 import std.env

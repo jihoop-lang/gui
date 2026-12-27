@@ -1,4 +1,4 @@
-import "window.jhp" { Window }
+import "view.jhp" { Window }
 import "coords.jhp" { Rect, rect, physical, intersect, bounded }
 import "../vulkan/mod.jhp" as gpu
 import std.arena { reserve_array }
