@@ -81,6 +81,9 @@ group compile "Build the examples and render tests without a display" {
     test image "Compile the viewer with Jihoop image decoders" {
         exec "${jihoop}" "build" "${variant}" "examples/image.jhp" "-o" "${tmp}/image"
     }
+    test emoji "Compile the UTF-8 sample list without opening a display or loading emoji fonts" {
+        exec "${jihoop}" "build" "${variant}" "--offline" "tests/emoji.jhp" "-o" "${tmp}/emoji"
+    }
     test gpu "Compile the Vulkan readback client" {
         exec "${jihoop}" "build" "${variant}" "tests/gpu.jhp" "-o" "${tmp}/gpu"
     }
