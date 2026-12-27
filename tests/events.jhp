@@ -86,6 +86,36 @@ pub fn wayland() -> i64 {
     0
 }
 
+pub fn close_request() -> i64 {
+    var fds = zeroed([2]i32)
+    if socket.pair(&fds) != 0 { return 1 }
+    let fd = fds[1] as i64
+    var s = zeroed(wl.Display)
+    s.arena = mem.arena()
+    if !stream.attach(s.arena, &s.link, fds[0] as i64, 64) { return 2 }
+    s.configured = true
+    s.toplevel = 7
+    s.slots[0].id = 20
+    s.slots[1].id = 21
+    s.slots[0].busy = true
+    s.slots[1].busy = true
+    // The close arrives while rendering. Only wl_buffer.release makes
+    // a slot writable, and the application must still get the event.
+    var both: [4]u32 = [7, 0x80001, 21, 0x80000]
+    if !sent(fd, &both) || wl.acquire(&s) != 1 { return 3 }
+    if !s.slots[0].busy || s.slots[1].busy || !quit(wl.wait(&s, 20)) { return 4 }
+    s.slots[1].busy = true
+    var release: [2]u32 = [20, 0x80000]
+    if !sent(fd, &release) || wl.acquire(&s) != 0 { return 5 }
+    if s.slots[0].busy || !s.slots[1].busy || !timeout(wl.wait(&s, 0)) { return 6 }
+    s.slots[0].busy = true
+    var bad: [2]u32 = [7, 0x70000]
+    if !sent(fd, &bad) || wl.acquire(&s) != -1 { return 7 }
+    wl.close(&s)
+    os_close(fd)
+    0
+}
+
 pub fn raw() -> i64 {
     var w = zeroed(ui.Window)
     var fds = zeroed([2]i32)

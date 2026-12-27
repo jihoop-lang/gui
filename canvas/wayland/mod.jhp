@@ -178,7 +178,10 @@ pub fn wait(s: *Display, timeout: i64) -> events.Event {
 pub fn acquire(s: *Display) -> i64 {
     let until = stream.deadline(5000)
     while s.slots[0].busy && s.slots[1].busy {
-        if dispatch(s, until) != 1 || s.quit { return -1 }
+        // A mapped window may decline xdg_toplevel.close, for example
+        // to let the user save a file. Deliver Quit through the queue and
+        // keep waiting for a real buffer release or connection failure.
+        if dispatch(s, until) != 1 { return -1 }
     }
     let index = if s.slots[s.next_slot].busy { 1 - s.next_slot } else { s.next_slot }
     s.next_slot = 1 - index

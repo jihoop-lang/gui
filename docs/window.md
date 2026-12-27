@@ -98,6 +98,8 @@ window or `ui.offscreen(&w, width, height)` for a display-free target.
    press and release on the same control. `activated` is a simpler press-only
    helper. `Key` represents controls, `Scan` reports remaining evdev key
    transitions, and `Scroll` uses 1/256 pixel units.
-5. Check boolean results and handle `Quit` and `Failed`. Release labels
+5. Check boolean results. `Quit` is a request to close the window.
+   You can ask the user about unsaved edits and keep drawing if they
+   cancel. `Failed` reports a display failure. When done, release labels
    with `ui.release`, then `ui.close(&w)`. The window owns its faces, atlas,
    GPU allocations, and display connection. Do not copy live owners.
