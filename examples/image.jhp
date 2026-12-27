@@ -4,21 +4,11 @@ import std.io { put }
 import image as codec
 import libjihoop.linux { os_millis }
 
-fn at_least_one(n: i64) -> i64 { if n < 1 { 1 } else { n } }
-
 fn draw(w: *ui.Window, img: ui.Image, crop: bool) -> bool {
     if !ui.clear(w, 0x11131f) { return false }
-    let wide = img.width * w.height > img.height * w.width
-    if crop {
-        var width = img.width
-        var height = img.height
-        if wide { width = at_least_one(img.height * w.width / w.height) }
-        else { height = at_least_one(img.width * w.height / w.width) }
-        let src = ui.rect((img.width - width) / 2, (img.height - height) / 2, width, height)
-        return ui.image_region(w, img, src, ui.rect(0, 0, w.width, w.height))
-    }
-    let dst = ui.fit_image(img.width, img.height, ui.rect(0, 0, w.width, w.height))
-    ui.image(w, img, dst)
+    let bounds = ui.rect(0, 0, w.width, w.height)
+    if crop { return ui.image_cover(w, img, bounds) }
+    ui.image(w, img, ui.fit_image(img.width, img.height, bounds))
 }
 
 fn show(w: *ui.Window, player: *ui.Playback) -> i64 {

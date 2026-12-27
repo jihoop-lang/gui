@@ -157,7 +157,10 @@ if !ok { return 2 }
 - `ui.image` stretches the image to the destination in logical pixels.
   `ui.image_region(&w, img, src, dst)` scales a nonempty rectangle inside
   the source in **image pixels**. Linear filtering stays inside that crop.
-  Both calls respect paint order, `clip` and `round_clip`.
+- `ui.image_cover(&w, img, dst)` fills the destination at the original aspect
+  ratio. It trims equal amounts from opposite sides, even fractions of a source
+  pixel. Use this for a thumbnail or the viewer’s fill mode. All three
+  drawing calls respect paint order, `clip` and `round_clip`.
 - Handles belong to one window. `ui.free_image` invalidates all copies.
   Queued draws survive until the next `clear`. Closing the window releases
   all remaining images, including those still in the last frame.

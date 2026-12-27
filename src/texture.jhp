@@ -55,6 +55,22 @@ pub fn image(w: *Window, img: Image, dst: Rect) -> bool {
     image_region(w, img, rect(0, 0, img.width, img.height), dst)
 }
 
+// Fill the destination without stretching. Crop in normalized coordinates
+// so even a source smaller than the window can lose fractions of a pixel.
+pub fn image_cover(w: *Window, img: Image, dst: Rect) -> bool {
+    if w == null || !w.drawing || !gpu.valid_image(&w.renderer, img) || !bounded(dst) { return false }
+    let box = physical(dst, w.scale)
+    if box.width == 0 || box.height == 0 { return true }
+    let across = img.width * box.height
+    let down = img.height * box.width
+    let width = if across > down { down as f32 / across as f32 } else { 1.0f32 }
+    let height = if down > across { across as f32 / down as f32 } else { 1.0f32 }
+    let uv = f32x4((1.0f32 - width) * 0.5f32, (1.0f32 - height) * 0.5f32, width, height)
+    let x = 0.5f32 / img.width as f32
+    let y = 0.5f32 / img.height as f32
+    picture(w, box, img.slot, uv, f32x4(x, y, 1.0f32 - x, 1.0f32 - y))
+}
+
 // Align the first sample with the first texel when reducing a pixel grid.
 // At 2:1, for example, output pixels sample columns 0, 2, 4, ... . Keep
 // the usual center alignment on axes that are enlarged.

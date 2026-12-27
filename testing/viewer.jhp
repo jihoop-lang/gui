@@ -22,9 +22,15 @@ fn main(argc: i64, argv: **u8) {
         let initial = way.pixels(w)
         expect(initial[..4] == background && initial[400..404] == red)
         way.key(w, "Space")
-        way.wait_pixels(w, fn img => img[..4] == red)
+        // A centered crop of this 2x2 picture still shows both rows and
+        // columns. Rounding the source to a whole texel loses a corner.
+        let corner: str = "\x5a\x3c\x1e\xff"
+        let wide = way.wait_pixels(w, fn img => img[..4] == red)
+        expect_equal(wide[wide.len - 4..], corner)
         way.resize(w, 320, 480)
-        expect_equal(way.pixels(w)[..4], red)
+        let tall = way.pixels(w)
+        expect_equal(tall[..4], red)
+        expect_equal(tall[tall.len - 4..], corner)
         way.key(w, "Space")
         let fit = way.wait_pixels(w, fn img => img[..4] == background)
         let start = 320 * 80 * 4
