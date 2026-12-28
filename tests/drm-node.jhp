@@ -1,6 +1,6 @@
 // Select a GPU using either of its DRM nodes. Never request a modeset.
 import "../mod.jhp" as ui
-import "../vulkan/api.jhp" as vk
+import canvas.vulkan.api as vk
 import libjihoop.linux { os_open_flags, os_close, os_fd_info, os_memfd }
 import std.io { println }
 import std.env

@@ -1,0 +1,36 @@
+import "explorer.jhp" as files
+import "hello.jhp" as landscape
+import std.bytes { equal }
+import std.io { println, put }
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    if argc == 2 && equal(argv[1], "--version") {
+        println("gui 1.0.0")
+        return 0
+    }
+    if argc == 2 && (equal(argv[1], "--help") || equal(argv[1], "-h")) {
+        println("gui [--files] [--pick] [PATH]")
+        println("gui --files --snapshot FILE.bmp [PATH]")
+        println("gui --landscape [--smoke | --snapshot]")
+        println("gui --version")
+        println("Browse a folder, or use --pick to print the path of a chosen file.")
+        println("In Files, press F1 for shortcuts and F12 to inspect a frame.")
+        return 0
+    }
+    // Preserve the original standalone landscape commands and the position
+    // of the environment block after argv when stripping a subcommand.
+    if argc == 2 && (equal(argv[1], "--snapshot") || equal(argv[1], "--smoke")) {
+        return landscape.run_example(argc, argv)
+    }
+    if argc > 1 && equal(argv[1], "--landscape") {
+        if argc > 3 || (argc == 3 && !equal(argv[2], "--smoke") && !equal(argv[2], "--snapshot")) {
+            put(2, "usage: gui --landscape [--smoke | --snapshot]\n")
+            return 2
+        }
+        return landscape.run_example(argc - 1, argv + 1)
+    }
+    if argc > 1 && equal(argv[1], "--files") {
+        return files.run_example(argc - 1, argv + 1)
+    }
+    files.run_example(argc, argv)
+}

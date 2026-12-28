@@ -1,0 +1,52 @@
+// Animation is sampled at a caller-supplied monotonic time in milliseconds.
+// There is no global timer, so paused views and deterministic replay use
+// exactly the same path as a running application.
+pub type Curve = Linear | Smooth | EaseOut | Spring
+
+pub struct Tween {
+    from: i64, to: i64, start_ms: i64, duration_ms: i64, curve: Curve
+}
+
+pub fn start(t: *Tween, from: i64, to: i64, now_ms: i64, duration_ms: i64, curve: Curve) {
+    *t = Tween { from, to, start_ms: now_ms, duration_ms, curve }
+}
+
+pub fn animating(t: *Tween, now_ms: i64) -> bool {
+    t.from != t.to && t.duration_ms > 0 && now_ms - t.start_ms < t.duration_ms
+}
+
+// A damped spring with unit mass and target 1. Integrate in fixed steps of
+// normalized time, then a fractional step to the exact sample. Work stays
+// bounded even after a long gap between frames.
+fn spring(time: f64) -> f64 {
+    var x = 0.0
+    var v = 0.0
+    var elapsed = 0.0
+    while elapsed < time {
+        let remaining = time - elapsed
+        let dt = if remaining < 1.0 / 120.0 { remaining } else { 1.0 / 120.0 }
+        v += (196.0 * (1.0 - x) - 14.0 * v) * dt
+        x += v * dt
+        elapsed += dt
+    }
+    x
+}
+
+pub fn sample(t: *Tween, now_ms: i64) -> i64 {
+    if !animating(t, now_ms) { return t.to }
+    if now_ms <= t.start_ms { return t.from }
+    let a = (now_ms - t.start_ms) as f64 / t.duration_ms as f64
+    let b = 1.0 - a
+    let mix = match t.curve {
+        Linear => a
+        Smooth => a * a * (3.0 - 2.0 * a)
+        EaseOut => 1.0 - b * b * b
+        Spring => spring(a)
+    }
+    let n = t.from as f64 + mix * (t.to as f64 - t.from as f64)
+    if n < 0.0 { (n - 0.5) as i64 } else { (n + 0.5) as i64 }
+}
+
+pub fn retarget(t: *Tween, to: i64, now_ms: i64, duration_ms: i64, curve: Curve) {
+    start(t, sample(t, now_ms), to, now_ms, duration_ms, curve)
+}

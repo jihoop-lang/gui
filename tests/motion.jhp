@@ -1,0 +1,50 @@
+import "../widgets.jhp" as ui
+import std.testing { expect, expect_equal }
+
+// Sample a transition independently of presentation rate and retarget at its current position.
+pub fn test_progress() {
+    var t = zeroed(ui.Tween)
+    expect(!ui.animating(&t, 0))
+    ui.start(&t, -50, 150, 10, 100, ui.Linear)
+    expect_equal(ui.sample(&t, 0), -50)
+    expect_equal(ui.sample(&t, 35), 0)
+    expect_equal(ui.sample(&t, 60), 50)
+    ui.retarget(&t, 0, 60, 100, ui.Smooth)
+    expect_equal(ui.sample(&t, 60), 50)
+    expect_equal(ui.sample(&t, 110), 25)
+    expect_equal(ui.sample(&t, 160), 0)
+    expect(!ui.animating(&t, 160))
+    ui.start(&t, 0, 100, 40, 0, ui.EaseOut)
+    expect(!ui.animating(&t, 40))
+    expect_equal(ui.sample(&t, 40), 100)
+}
+
+// A damped spring overshoots, converges and repeats exactly at fixed times.
+pub fn test_spring() {
+    var t = zeroed(ui.Tween)
+    ui.start(&t, 0, 1000, 100, 400, ui.Spring)
+    let over = ui.sample(&t, 200)
+    expect(over > 1000 && over < 1200)
+    expect_equal(ui.sample(&t, 10000), 1000)
+    expect_equal(ui.sample(&t, 200), over)
+}
+
+// Custom animation deadlines combine with other redraw requests and expire back to idle.
+pub fn test_deadline() {
+    let h = ui.host(i64, null, null, null, ui.dark())
+    var t = zeroed(ui.Tween)
+    ui.start(&t, 10, 50, 200, 40, ui.Linear)
+    ui.begin(h, 205)
+    expect_equal(ui.animate(h, &t), 15)
+    expect_equal(ui.wait_ms(h), 16)
+    ui.request_frame(h, 8)
+    ui.request_frame(h, 30)
+    expect_equal(ui.wait_ms(h), 8)
+    ui.begin(h, 235)
+    expect_equal(ui.animate(h, &t), 45)
+    expect_equal(ui.wait_ms(h), 5)
+    ui.begin(h, 240)
+    expect_equal(ui.animate(h, &t), 50)
+    expect_equal(ui.wait_ms(h), -1)
+    ui.release(h)
+}

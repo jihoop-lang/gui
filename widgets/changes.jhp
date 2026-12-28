@@ -1,0 +1,167 @@
+// Compare exactly what was submitted in paint order, independently of
+// mutations to borrowed rows or input buffers between frames. Retain
+// only visible text, never the entire model.
+struct Appearance {
+    kind: Kind, id: i64, bounds: g.Rect, clip: g.Rect, pad: i64
+    text: str, pixels: i64, bold: bool, muted: bool, accent: bool, disabled: bool
+    focused: bool, keyboard: bool, pressed: bool, hovered: bool, fade: i64
+    row: Item, selected: bool, offset: i64, height: i64, count: i64
+    input: str, pending: str, cursor: i64, anchor: i64, begin: i64, end: i64
+    image: i64, version: i64, dynamic: bool
+}
+
+struct Visual { data: Appearance, next: *Visual }
+
+fn saved(f: *Frame, text: str) -> str {
+    if text.len == 0 { return "" }
+    let data = mem.alloc(f.arena, text.len)
+    for i, byte in text { data[i] = byte }
+    str(slice_from(data, text.len))
+}
+
+fn describe(s: *State, x: i64, y: i64) -> Info {
+    var v = s.current.last
+    while v != null {
+        if g.contains(v.clip, x, y) {
+            return Info { found: true, kind: v.kind, id: v.id, item: item_at(v, x, y), depth: v.depth,
+                          bounds: v.bounds, clip: v.clip, focused: v.id != 0 && v.id == s.focus && s.active,
+                          enabled: !v.disabled && (s.current.popup == null || v.modal) }
+        }
+        v = v.prev
+    }
+    zeroed(Info)
+}
+
+fn mark(f: *Frame, id: i64, item: i64, r: g.Rect) {
+    if r.width <= 0 || r.height <= 0 { return }
+    let change = Change { id, item, area: r }
+    for i in 0..f.count_changes {
+        if f.changes[i] == change { return }
+    }
+    if f.count_changes == f.changes.len {
+        // Keep a bounded list. Coalesce excess changes into its last slot.
+        let last = &f.changes[f.count_changes - 1]
+        let a = last.area
+        let x = min(a.x, r.x)
+        let y = min(a.y, r.y)
+        last.id = 0
+        last.item = 0
+        last.area = g.rect(x, y, max(a.x + a.width, r.x + r.width) - x, max(a.y + a.height, r.y + r.height) - y)
+        return
+    }
+    f.changes[f.count_changes] = change
+    f.count_changes += 1
+}
+
+fn changed(f: *Frame, a: *Appearance) { mark(f, a.id, a.row.id, a.clip) }
+
+fn record(f: *Frame, a: Appearance) {
+    let entry = mem.alloc_one(Visual, f.arena)
+    entry.data = a
+    if f.first_record == null { f.first_record = entry }
+    else { f.last_record.next = entry }
+    f.last_record = entry
+    let before = f.cursor
+    if before == null || a.dynamic || before.data != a {
+        if before != null { changed(f, &before.data) }
+        changed(f, &entry.data)
+    }
+    if before != null { f.cursor = before.next }
+}
+
+fn record_rows(s: *State, v: *View) {
+    let f = &s.current
+    let range = visible_rows(v)
+    let clip = g.intersect(inset(v.bounds, v.pad), v.clip)
+    for i in range.first..range.end {
+        var a = zeroed(Appearance)
+        a.kind = v.kind
+        a.id = v.id
+        a.bounds = item_box(v, i)
+        a.clip = g.intersect(clip, a.bounds)
+        a.row = v.rows[i]
+        a.row.title = saved(f, a.row.title)
+        a.row.detail = saved(f, a.row.detail)
+        a.row.trailing = saved(f, a.row.trailing)
+        a.selected = a.row.id == v.selected
+        a.disabled = v.disabled
+        a.pixels = v.pixels
+        a.hovered = s.hover.view == v.id && s.hover.item == a.row.id
+        a.pressed = s.press.view == v.id && s.press.item == a.row.id
+        record(f, a)
+    }
+}
+
+fn record_view(s: *State, v: *View) {
+    if v.clip.width == 0 || v.clip.height == 0 { return }
+    if v.kind == Row || v.kind == Column || v.kind == Grid || v.kind == Space ||
+       v.kind == Center || v.kind == Stack || v.kind == Menu { return }
+    let f = &s.current
+    var a = zeroed(Appearance)
+    a.kind = v.kind
+    a.id = v.id
+    a.bounds = if v.kind == Split { v.divider } else { v.bounds }
+    a.clip = g.intersect(v.clip, a.bounds)
+    a.text = saved(f, v.text)
+    a.pad = v.pad
+    a.pixels = v.pixels
+    a.bold = v.bold
+    a.muted = v.muted
+    a.accent = v.accent
+    a.disabled = v.disabled
+    a.focused = s.active && v.id != 0 && v.id == s.focus
+    a.keyboard = a.focused && s.keyboard
+    if collection(v) || v.kind == Scroll {
+        a.offset = v.offset
+        a.height = max_scroll(v)
+        a.count = v.rows.len
+    } else {
+        a.pressed = v.id != 0 && s.press.view == v.id
+        a.hovered = v.id != 0 && s.hover.view == v.id && a.pressed
+        a.fade = sample(&v.fade, s.clock)
+    }
+    if v.kind == Input {
+        let field = v.field
+        a.input = saved(f, value(field))
+        a.pending = saved(f, str(view(field.pending)))
+        a.cursor = field.cursor
+        a.anchor = field.anchor
+        a.begin = field.begin
+        a.end = field.end
+    }
+    if v.kind == Picture || v.kind == Custom {
+        a.image = v.image.id
+        a.dynamic = !v.versioned
+        a.version = v.version
+    }
+    record(f, a)
+    if collection(v) { record_rows(s, v) }
+}
+
+fn capture(s: *State) {
+    let f = &s.current
+    if f.recorded || f.failed || f.root == null { return }
+    let old = &s.previous
+    f.recorded = true
+    f.overlay = s.inspect
+    f.theme = s.theme
+    f.scale = if s.window == null { 120 } else { s.window.scale }
+    f.count_changes = 0
+    f.first_record = null
+    f.last_record = null
+    f.cursor = old.first_record
+    var v = f.first
+    while v != null {
+        record_view(s, v)
+        v = v.next
+    }
+    while f.cursor != null {
+        changed(f, &f.cursor.data)
+        f.cursor = f.cursor.next
+    }
+    if f.incomplete || old.incomplete || !old.recorded || old.theme != f.theme || old.scale != f.scale || old.root.clip != f.root.clip {
+        f.count_changes = 0
+        if old.recorded { mark(f, 0, 0, old.root.clip) }
+        mark(f, 0, 0, f.root.clip)
+    }
+}

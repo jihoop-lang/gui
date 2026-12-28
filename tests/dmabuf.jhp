@@ -1,6 +1,6 @@
 // Export a blue frame with an inset red rectangle. The other end of
 // stdout is a Unix socket owned by the test's independent EGL importer.
-import "../vulkan/mod.jhp" as gpu
+import canvas.vulkan.mod as gpu
 import libjihoop.linux { os_close, os_read }
 import libjihoop.socket
 import std.io { put }

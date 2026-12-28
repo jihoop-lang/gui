@@ -211,7 +211,7 @@ fn run(app: *App, snapshot: bool, smoke: bool) -> i64 {
     0
 }
 
-fn main(argc: i64, argv: **u8) -> i64 {
+pub fn run_example(argc: i64, argv: **u8) -> i64 {
     let snapshot = argc == 2 && equal(argv[1], "--snapshot")
     let smoke = argc == 2 && equal(argv[1], "--smoke")
     let entries = argv + argc + 1
@@ -229,3 +229,5 @@ fn main(argc: i64, argv: **u8) -> i64 {
     release(&app)
     status
 }
+
+fn main(argc: i64, argv: **u8) -> i64 { run_example(argc, argv) }

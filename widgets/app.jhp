@@ -1,0 +1,63 @@
+import "../mod.jhp" as g
+import "view.jhp" { Host, View, host, begin, layout, paint, report_damage, release,
+                    wait_ms, event, Emit, Ignored, Used }
+import "style.jhp" { dark }
+import std.time { monotonic_ns }
+
+fn loop(comptime S: type, comptime A: type, h: *Host(A), state: *S,
+        comptime build: fn(*Host(A), *S) -> *View, comptime update: fn(*S, A)) -> i64 {
+    let w = h.window
+    var deadline = -1
+    while true {
+        let now = monotonic_ns() / 1000000
+        if h.redraw || (deadline >= 0 && now >= deadline) {
+            begin(h, now)
+            let root = build(h, state)
+            if !g.clear(w, h.theme.background) || !layout(h, root, g.rect(0, 0, w.width, w.height)) ||
+               !paint(h) || !report_damage(h) || !g.present(w) { return 3 }
+            let delay = wait_ms(h)
+            deadline = if delay < 0 { -1 } else { now + delay }
+        }
+        let remaining = deadline - monotonic_ns() / 1000000
+        let timeout = if deadline < 0 { -1 } else if remaining < 0 { 0 } else { remaining }
+        let e = g.poll(w, timeout)
+        match e {
+            g.Quit => { return 0 }
+            g.Failed => { return 4 }
+            g.Redraw => { h.redraw = true }
+            g.Timeout => {}
+            _ => {
+                match event(h, e) {
+                    Emit(action) => { update(state, action) }
+                    Used => {}
+                    Ignored => {
+                        match e {
+                            g.Key(code) => { if code == 27 { return 0 } }
+                            g.Stroke(code, mods) => { if code == 27 && mods == 0 { return 0 } }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+    0
+}
+
+// Run a standalone single-window application with the bundled fonts.
+// The state and action type are inferred from the two application functions.
+pub fn run(comptime S: type, comptime A: type, title: *u8, width: i64, height: i64, entries: **u8,
+           state: *S, comptime build: fn(*Host(A), *S) -> *View, comptime update: fn(*S, A)) -> i64 {
+    var w = zeroed(g.Window)
+    if !g.open(&w, title, width, height, entries) { return 1 }
+    let regular = g.bundled_font(&w, entries, false)
+    let bold = g.bundled_font(&w, entries, true)
+    if regular == null || bold == null { g.close(&w); return 2 }
+    g.enable_keyboard(&w)
+    g.enable_text_input(&w, g.PlainText)
+    let h = host(A, &w, regular, bold, dark())
+    let status = loop(h, state, build, update)
+    release(h)
+    g.close(&w)
+    status
+}

@@ -1,0 +1,220 @@
+// Each view uses one rectangular clip, in logical coordinates. Descendants
+// get the accumulated clip computed during placement. Deep layout trees
+// do not consume the canvas clip stack.
+fn mix(a: i64, b: i64, amount: i64) -> i64 {
+    var color = 0
+    for shift in [0, 8, 16] {
+        let x = (a >> shift) & 255
+        let y = (b >> shift) & 255
+        color = color | (((x * (1000 - amount) + y * amount + 500) / 1000) << shift)
+    }
+    color
+}
+
+fn faded(w: *g.Window, box: g.Rect, rgb: i64, opacity: f32) -> bool {
+    var paint = g.solid(rgb)
+    paint.top = g.rgba(rgb, opacity)
+    paint.bottom = paint.top
+    g.paint(w, box, 0.0, paint)
+}
+
+// Clip labels to their column. Ellipsize a long title at a visible
+// character boundary using the shaped advances from the actual draw run.
+fn line(s: *State, text: str, box: g.Rect, pixels: i64, bold: bool, ink: i64, align: i64) -> bool {
+    if box.width <= 0 || box.height <= 0 || text.len == 0 { return true }
+    let w = s.window
+    var label = get_label(s, text, pixels, bold)
+    if label == null { return g.atlas_full(w) }
+    if label.width > box.width && box.width > pixels * 2 {
+        var end = 0
+        while end < text.len {
+            let next = end + tui.glyph(label.source + end, text.len - end).bytes
+            if g.caret_x(label, next) + pixels > box.width { break }
+            end = next
+        }
+        let prefix = text[..end]
+        label = get_label(s, format(s.current.arena, f"{prefix}…"), pixels, bold)
+        if label == null { return g.atlas_full(w) }
+    }
+    let pad = max(0, box.width - label.width)
+    let x = box.x + (if align == 0 { pad / 2 } else if align > 0 { pad } else { 0 })
+    let y = box.y + (box.height - label.height) / 2
+    if !g.clip(w, box) { return false }
+    let ok = g.text(w, label, x, y, ink)
+    g.unclip(w) && ok
+}
+
+fn icon(w: *g.Window, kind: Icon, x: i64, y: i64, theme: Theme) -> bool {
+    let c = theme.muted
+    if kind == Folder {
+        return g.rounded(w, g.rect(x, y - 7, 8, 5), 2, mix(theme.accent, theme.surface, 350)) &&
+               g.rounded(w, g.rect(x, y - 4, 17, 11), 2, theme.accent)
+    }
+    if kind == Document {
+        return g.stroke(w, g.rect(x + 2, y - 8, 13, 16), 2, 1.3, c) &&
+               g.fill(w, g.rect(x + 5, y - 3, 7, 1), c) &&
+               g.fill(w, g.rect(x + 5, y + 1, 5, 1), c)
+    }
+    if kind == Photo {
+        return g.stroke(w, g.rect(x, y - 7, 17, 14), 3, 1.3, c) &&
+               g.rounded(w, g.rect(x + 10, y - 4, 3, 3), 2, c) &&
+               g.line(w, x + 3, y + 3, x + 7, y - 1, 1.4, c) &&
+               g.line(w, x + 7, y - 1, x + 11, y + 3, 1.4, c)
+    }
+    true
+}
+
+fn chevron(w: *g.Window, branch: Branch, x: i64, y: i64, ink: i64) -> bool {
+    if branch == Leaf { return true }
+    if branch == Expanded {
+        return g.line(w, x, y - 2, x + 4, y + 2, 1.6, ink) &&
+               g.line(w, x + 4, y + 2, x + 8, y - 2, 1.6, ink)
+    }
+    g.line(w, x + 2, y - 4, x + 6, y, 1.6, ink) &&
+        g.line(w, x + 6, y, x + 2, y + 4, 1.6, ink)
+}
+
+fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
+    let w = s.window
+    let t = s.theme
+    let selected = row.id == v.selected && v.selected != 0
+    let hot = s.hover.view == v.id && s.hover.item == row.id
+    let pressed = s.press.view == v.id && s.press.item == row.id
+    let ink = if v.disabled { t.muted } else { t.text }
+    if selected || hot || pressed {
+        let bg = if pressed { t.edge } else if selected { t.selected } else { t.hover }
+        let area = inset(box, if v.kind == Tabs { 3 } else { 1 })
+        if !g.rounded(w, area, max(0, t.radius - 2), bg) { return false }
+    }
+    if v.kind == Tabs {
+        return line(s, row.title, inset(box, 4), v.pixels, selected, if selected { ink } else { t.muted }, 0)
+    }
+    let y = box.y + box.height / 2
+    var x = box.x + t.pad
+    let end = box.x + box.width - t.pad
+    if v.kind == Tree {
+        x += clamp(row.level, 0, 64) * 16
+        if x >= end { return true }
+        if !chevron(w, row.branch, x, y, t.muted) { return false }
+        x += 16
+    }
+    if row.icon != Blank {
+        if !icon(w, row.icon, x, y, t) { return false }
+        x += 26
+    }
+    let sub = max(1, v.pixels - 1)
+    var right = end
+    // Reserve the same columns for table rows with missing metadata.
+    let available = if v.kind == Table { box.width - t.pad * 2 - 26 } else { end - x }
+    var room = available
+    if (row.trailing.len > 0 || v.kind == Table) && room >= 154 {
+        let width = min(112, room / 3)
+        if !line(s, row.trailing, g.rect(right - width, box.y, width, box.height), sub, false, t.muted, 1) { return false }
+        right -= width + t.gap
+        room -= width + t.gap
+    }
+    if row.detail.len > 0 && v.kind == List && box.height >= 2 * v.pixels + 10 {
+        let h = box.height / 2
+        return line(s, row.title, g.rect(x, box.y + 2, right - x, h), v.pixels, selected, ink, -1) &&
+               line(s, row.detail, g.rect(x, box.y + h - 2, right - x, h), sub, false, t.muted, -1)
+    }
+    if (row.detail.len > 0 || v.kind == Table) && room >= 180 {
+        let width = min(132, room / 3)
+        let align = if v.kind == Table { -1 } else { 1 }
+        if !line(s, row.detail, g.rect(right - width, box.y, width, box.height), sub, false, t.muted, align) {
+            return false
+        }
+        right -= width + t.gap
+    }
+    line(s, row.title, g.rect(x, box.y, right - x, box.height), v.pixels, selected, ink, -1)
+}
+
+fn draw_rows(s: *State, v: *View, box: g.Rect) -> bool {
+    let w = s.window
+    if v.kind == Tabs && !g.rounded(w, box, s.theme.radius, s.theme.raised) { return false }
+    let range = visible_rows(v)
+    for i in range.first..range.end {
+        let area = item_box(v, i)
+        let clip = g.intersect(area, box)
+        if clip.width == 0 || clip.height == 0 { continue }
+        if !g.clip(w, clip) { return false }
+        let ok = draw_item(s, v, v.rows[i], area)
+        if !g.unclip(w) || !ok { return false }
+    }
+    true
+}
+
+fn scrollbar(s: *State, v: *View) -> bool {
+    let knob = thumb(v)
+    knob.height == 0 || g.rounded(s.window, knob, 2, s.theme.edge)
+}
+
+fn draw_button(s: *State, v: *View, box: g.Rect, focused: bool) -> bool {
+    let t = s.theme
+    let pressed = s.press.view == v.id && s.hover.view == v.id
+    let base = if v.accent && !v.disabled { t.accent } else { t.raised }
+    let over = if v.accent { mix(base, t.text, 170) } else { t.hover }
+    let hot = if v.disabled { 0 } else { sample(&v.fade, s.clock) }
+    let fill = if pressed { mix(base, t.background, 240) } else { mix(base, over, hot) }
+    let ink = if v.disabled { t.muted } else if v.accent { t.on_accent } else { t.text }
+    if !g.rounded(s.window, box, t.radius, fill) { return false }
+    if focused && s.keyboard &&
+       !g.stroke(s.window, inset(box, 2), max(0, t.radius - 2), 1.5, if v.accent { ink } else { t.accent }) {
+        return false
+    }
+    line(s, v.text, inset(box, 4), v.pixels, v.bold, ink, 0)
+}
+
+fn draw_view(s: *State, v: *View) -> bool {
+    let w = s.window
+    let t = s.theme
+    let focused = v.id != 0 && s.focus == v.id && s.active
+    let box = inset(v.bounds, v.pad)
+    if v.kind == Button { return draw_button(s, v, box, focused) }
+    if v.kind == Input {
+        return draw_field(w, v.field, box, s.regular, v.pixels, v.text, focused, t) || g.atlas_full(w)
+    }
+    if v.kind == Panel { return g.rounded(w, v.bounds, t.radius + 3, t.surface) }
+    if v.kind == Label {
+        let ink = if v.disabled || v.muted { t.muted } else if v.accent { t.accent } else { t.text }
+        return line(s, v.text, box, v.pixels, v.bold, ink, -1)
+    }
+    if v.kind == Picture {
+        let dst = g.fit_image(v.image.width, v.image.height, box)
+        return dst.width == 0 || g.image(w, v.image, dst)
+    }
+    if v.kind == Split {
+        let d = v.divider
+        let active = s.press.view == v.id || (focused && s.keyboard)
+        let ink = if active { t.accent } else { mix(t.edge, t.muted, sample(&v.fade, s.clock)) }
+        let length = min(d.height, 40)
+        return g.rounded(w, g.rect(d.x + (d.width - 3) / 2, d.y + (d.height - length) / 2, 3, length), 2, ink)
+    }
+    if v.kind == Custom { return v.painter(v.context, w, box) }
+    if collection(v) {
+        if !draw_rows(s, v, box) { return false }
+        if v.kind != Tabs && !scrollbar(s, v) { return false }
+        if focused && s.keyboard { return g.stroke(w, v.bounds, t.radius, 1.0, t.accent) }
+    }
+    true
+}
+
+fn draw_tree(s: *State, v: *View) -> bool {
+    let w = s.window
+    if v.clip.width <= 0 || v.clip.height <= 0 { return true }
+    if control(v) || v.kind == Label || v.kind == Panel || v.kind == Picture || v.kind == Custom {
+        if !g.clip(w, v.clip) { return false }
+        let ok = draw_view(s, v)
+        if !g.unclip(w) || !ok { return false }
+    }
+    for i, child in v.children {
+        if i == 1 && v.kind == Dialog && !faded(w, v.clip, 0x000000, 0.50) { return false }
+        if !draw_tree(s, child) { return false }
+    }
+    if v.kind == Scroll {
+        if !g.clip(w, v.clip) { return false }
+        let ok = scrollbar(s, v)
+        if !g.unclip(w) || !ok { return false }
+    }
+    true
+}

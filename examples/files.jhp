@@ -1,0 +1,379 @@
+// Read-only directory model for the explorer. Each job owns all its data.
+// The worker never borrows the view tree, the caller's catalog or Vulkan.
+import "../widgets.jhp" as ui
+import image as codec
+import libjihoop.linux as os
+import std.arena as mem
+import std.atomic { load_acquire, store_release }
+import std.bytes { length, compare, equal }
+import std.directory { open_dir, close_dir, next_file, open_child }
+import std.file
+import std.path
+import std.slice
+import std.sort
+import std.string { to_c, view }
+import std.text { casefold_nfc, contains, ends_with }
+import std.thread
+import std.utf8
+import std.vec
+import tui
+
+pub const MAX_ENTRIES = 100000
+const MAX_IMAGE = 16777216
+const MAX_TEXT = 8192
+const MAX_PIXELS = 12000000
+
+pub type Order = Name | Size | Recent
+pub type Task = Browse | Preview
+
+pub struct Entry {
+    name: *u8, key: *u8, info: os.FileInfo, row: ui.Item
+}
+
+pub struct Catalog {
+    path: *u8, title: str, first: i64, entries: []*Entry, ordered: [var]*Entry
+    rows: [var]ui.Item, count: i64, selected: i64, order: Order, limited: bool
+    folders: [var]ui.Item, folder_count: i64, ancestors: []*u8, current: i64
+}
+
+pub struct Job {
+    arena: *mem.Arena, task: Task, path: *u8, name: *u8, id: i64
+    expected: os.FileInfo, photo: bool, error: str, catalog: Catalog
+    image: *codec.Bitmap, lines: []str, clipped: bool
+    private write_fd: i64, private cancelled: i64
+}
+
+pub struct Loader {
+    private pipe: os.Pipe, private worker: thread.Thread
+    private active: *Job, private next: *Job
+}
+
+pub fn browse(directory: *u8, preferred: *u8, first: i64) -> *Job {
+    let a = mem.arena()
+    let j = mem.alloc_one(Job, a)
+    j.arena = a
+    j.task = Browse
+    j.path = mem.substring(a, directory, length(directory))
+    if preferred != null { j.name = mem.substring(a, preferred, length(preferred)) }
+    j.catalog.first = first
+    j
+}
+
+pub fn preview(c: *Catalog, e: *Entry) -> *Job {
+    let a = mem.arena()
+    let j = mem.alloc_one(Job, a)
+    j.arena = a
+    j.task = Preview
+    j.id = e.row.id
+    j.path = mem.substring(a, c.path, length(c.path))
+    j.name = mem.substring(a, e.name, length(e.name))
+    j.expected = e.info
+    j.photo = e.row.icon == ui.Photo
+    j
+}
+
+pub fn release(j: *Job) {
+    if j == null { return }
+    codec.free(j.image)
+    mem.release(j.arena)
+}
+
+pub fn entry(c: *Catalog, id: i64) -> *Entry {
+    let i = id - c.first
+    if i < 0 || i >= c.entries.len { null } else { c.entries[i] }
+}
+
+pub fn folder_path(a: *mem.Arena, c: *Catalog, id: i64) -> *u8 {
+    let i = id - c.first - c.entries.len
+    if i >= 0 && i < c.ancestors.len { return c.ancestors[i] }
+    let e = entry(c, id)
+    if e == null || e.info.kind != os.OS_DIRECTORY { return null }
+    path.join(a, c.path, e.name)
+}
+
+// Never use a display string to open a directory entry. Filenames can
+// contain control bytes and malformed UTF-8, including line breaks.
+pub fn display(a: *mem.Arena, name: *u8) -> str {
+    let text = str(name)
+    var out: *mem.Buffer = null
+    var i = 0
+    while i < text.len {
+        let cp = utf8.decode_at(text, i)
+        if !cp.valid || !tui.printable(cp.code) {
+            if out == null { out = mem.buffer(a); mem.append(out, name, i) }
+            mem.push(out, '?')
+        } else if out != null { mem.append(out, name + i, cp.width) }
+        i += cp.width
+    }
+    if out == null { text } else { str(view(out)) }
+}
+
+fn image_name(key: str) -> bool {
+    for suffix in [".png", ".jpg", ".jpeg", ".gif", ".webp", ".qoi", ".bmp"] {
+        if ends_with(key, suffix) { return true }
+    }
+    false
+}
+
+fn kind(info: os.FileInfo, photo: bool, key: str) -> str {
+    if info.status != 0 { return "Unavailable" }
+    if info.kind == os.OS_DIRECTORY { return "Folder" }
+    if info.kind == os.OS_SYMLINK { return "Link" }
+    if info.kind != os.OS_REGULAR { return "Special" }
+    if photo { return "Image" }
+    if ends_with(key, ".jhp") { return "Jihoop" }
+    if ends_with(key, ".md") { return "Markdown" }
+    if ends_with(key, ".txt") { return "Text" }
+    "File"
+}
+
+pub fn size(a: *mem.Arena, bytes: i64) -> str {
+    if bytes < 0 { return "" }
+    if bytes < 1024 { return format(a, f"{bytes} B") }
+    var divisor = 1024
+    var unit: str = "KiB"
+    if bytes >= 1024 * 1024 { divisor *= 1024; unit = "MiB" }
+    if bytes >= 1024 * 1024 * 1024 { divisor *= 1024; unit = "GiB" }
+    let n = bytes / divisor
+    let part = (bytes % divisor) * 10 / divisor
+    if part == 0 || n >= 100 { format(a, f"{n} {unit}") }
+    else { format(a, f"{n}.{part} {unit}") }
+}
+
+fn earlier(x: *Entry, y: *Entry) -> bool {
+    let folder = x.info.kind == os.OS_DIRECTORY
+    if folder != (y.info.kind == os.OS_DIRECTORY) { return folder }
+    let cmp = compare(x.key, y.key)
+    if cmp == 0 { compare(x.name, y.name) < 0 } else { cmp < 0 }
+}
+
+fn larger(x: *Entry, y: *Entry) -> bool {
+    if x.info.kind != os.OS_REGULAR || y.info.kind != os.OS_REGULAR {
+        if (x.info.kind == os.OS_DIRECTORY) != (y.info.kind == os.OS_DIRECTORY) {
+            return x.info.kind == os.OS_DIRECTORY
+        }
+        if x.info.kind != y.info.kind { return x.info.kind < y.info.kind }
+    } else if x.info.size != y.info.size { return x.info.size > y.info.size }
+    earlier(x, y)
+}
+
+fn newer(x: *Entry, y: *Entry) -> bool {
+    if x.info.mtime_ns != y.info.mtime_ns { return x.info.mtime_ns > y.info.mtime_ns }
+    earlier(x, y)
+}
+
+pub fn filter(a: *mem.Arena, c: *Catalog, query: str, hidden: bool, order: Order) {
+    if order != c.order {
+        c.order = order
+        match order {
+            Name => sort.by(c.ordered, earlier)
+            Size => sort.by(c.ordered, larger)
+            Recent => sort.by(c.ordered, newer)
+        }
+    }
+    let key = casefold_nfc(a, query)
+    var kept = false
+    c.count = 0
+    c.folder_count = c.ancestors.len
+    for e in c.ordered {
+        if !hidden && e.name[0] == '.' { continue }
+        if e.info.kind == os.OS_DIRECTORY {
+            var row = ui.item(e.row.id, e.row.title)
+            row.icon = ui.Folder
+            row.level = c.ancestors.len
+            row.branch = ui.Collapsed
+            c.folders[c.folder_count] = row
+            c.folder_count += 1
+        }
+        if key.len > 0 && !contains(str(e.key), key) { continue }
+        c.rows[c.count] = e.row
+        c.count += 1
+        if c.selected == e.row.id { kept = true }
+    }
+    if !kept { c.selected = if c.count == 0 { 0 } else { c.rows[0].id } }
+}
+
+fn parents(a: *mem.Arena, c: *Catalog, folders: i64) {
+    // Keep the root and the final three ancestors for narrow sidebars.
+    var pathnames = zeroed([4]*u8)
+    pathnames[0] = c.path
+    var n = 1
+    while n < 3 && !equal(pathnames[n - 1], "/") {
+        pathnames[n] = path.dir(a, pathnames[n - 1])
+        n += 1
+    }
+    if !equal(pathnames[n - 1], "/") { pathnames[n] = "/"; n += 1 }
+    let paths = mem.alloc_array(*u8, a, n)
+    c.folders = slice_from(mem.alloc_array(ui.Item, a, folders + n), folders + n)
+    for i in 0..n {
+        paths[i] = pathnames[n - i - 1]
+        let title: str = if i == 0 { "File system" } else { display(a, path.base(paths[i])) }
+        var row = ui.item(c.first + c.entries.len + i, title)
+        row.level = i
+        row.branch = ui.Expanded
+        row.icon = ui.Folder
+        c.folders[i] = row
+    }
+    c.ancestors = slice_from(paths, n)
+    c.current = c.folders[n - 1].id
+}
+
+fn scan(j: *Job) {
+    let a = j.arena
+    let c = &j.catalog
+    var dir = path.canonical(a, j.path)
+    if dir == null { j.error = "Path not found"; return }
+    if os.os_file_info(dir, false).kind == os.OS_REGULAR {
+        j.name = path.base(dir)
+        dir = path.dir(a, dir)
+    }
+    let d = open_dir(a, dir)
+    if d.fd < 0 { j.error = "Cannot open this folder"; return }
+    c.path = dir
+    c.title = display(a, dir)
+    let entries = vec.new(*Entry, a)
+    let scratch = mem.arena()
+    var folders = 0
+    while load_acquire(&j.cancelled) == 0 {
+        let name = next_file(d)
+        if name == null { break }
+        if entries.len == MAX_ENTRIES { c.limited = true; break }
+        if entries.len % 256 == 0 { mem.reset_arena(scratch) }
+        let e = mem.alloc_one(Entry, a)
+        e.name = mem.substring(a, name, length(name))
+        e.info = os.os_file_info(path.join(scratch, dir, name), false)
+        let title = display(a, e.name)
+        let key = casefold_nfc(scratch, title)
+        e.key = to_c(a, key)
+        let photo = e.info.kind == os.OS_REGULAR && image_name(key)
+        e.row = ui.item(c.first + entries.len, title)
+        e.row.detail = kind(e.info, photo, key)
+        if e.info.kind == os.OS_REGULAR {
+            e.row.trailing = size(a, e.info.size)
+            e.row.icon = if photo { ui.Photo } else { ui.Document }
+        } else if e.info.kind == os.OS_DIRECTORY { e.row.icon = ui.Folder; folders += 1 }
+        if j.name != null && equal(j.name, name) { c.selected = e.row.id }
+        vec.push(entries, e)
+    }
+    mem.release(scratch)
+    if close_dir(d) != 0 { j.error = "Could not read the whole folder"; return }
+    if load_acquire(&j.cancelled) != 0 { return }
+    c.entries = vec.view(entries)
+    c.ordered = slice.clone(a, c.entries)
+    sort.by(c.ordered, earlier)
+    c.rows = slice_from(mem.alloc_array(ui.Item, a, entries.len), entries.len)
+    parents(a, c, folders)
+    filter(a, c, "", j.name != null && j.name[0] == '.', Name)
+}
+
+fn read_text(j: *Job, fd: i64) {
+    let data = mem.alloc(j.arena, MAX_TEXT)
+    var n = 0
+    while n < MAX_TEXT {
+        let got = os.os_read(fd, data + n, MAX_TEXT - n)
+        if got == -4 { continue }
+        if got < 0 { j.error = "Could not read this file"; return }
+        if got == 0 { break }
+        n += got
+    }
+    let lines = vec.new(str, j.arena)
+    var start = 0
+    var i = 0
+    while i < n {
+        let cp = utf8.decode(data + i, n - i)
+        if !cp.valid && n == MAX_TEXT && i + 4 >= n { j.clipped = true; break }
+        if !cp.valid || (cp.code != 9 && cp.code != 10 && cp.code != 13 && !tui.printable(cp.code)) {
+            j.error = "Binary file"
+            return
+        }
+        if cp.code == 10 {
+            let end = if i > start && data[i-1] == 13 { i - 1 } else { i }
+            vec.push(lines, str(slice_from(data + start, end - start)))
+            start = i + 1
+        } else if cp.code == 13 && (i + 1 >= n || data[i+1] != 10) { data[i] = 32 }
+        i += cp.width
+    }
+    if i > start { vec.push(lines, str(slice_from(data + start, i - start))) }
+    j.lines = vec.view(lines)
+    j.clipped = j.clipped || j.expected.size > n
+}
+
+fn read_preview(j: *Job) {
+    if j.expected.kind != os.OS_REGULAR { j.error = "No file preview"; return }
+    let temp = mem.arena()
+    let d = open_dir(temp, j.path)
+    let fd = open_child(d.fd, j.name)
+    close_dir(d)
+    if fd < 0 { j.error = "Cannot open this file"; mem.release(temp); return }
+    let info = os.os_fd_info(fd)
+    if info.status != 0 || info.kind != os.OS_REGULAR || info.inode != j.expected.inode ||
+       info.device != j.expected.device || info.mtime_ns != j.expected.mtime_ns || info.size != j.expected.size {
+        j.error = "File changed. Refresh to reload."
+    } else if j.photo {
+        if info.size > MAX_IMAGE { j.error = "Image exceeds 16 MiB" }
+        else {
+            let bytes = file.read_stream(temp, fd, MAX_IMAGE)
+            if bytes != null { j.image = codec.decode_limited(bytes.data, bytes.len, MAX_PIXELS) }
+            if j.image == null { j.error = "Unsupported or oversized image" }
+        }
+    } else { read_text(j, fd) }
+    os.os_close(fd)
+    mem.release(temp)
+}
+
+// One worker and one replaceable request. A new selection supersedes
+// both an in-flight preview and any request still waiting in the queue.
+fn worker(j: *Job) {
+    if j.task == Browse { scan(j) } else { read_preview(j) }
+    while os.os_write(j.write_fd, "!", 1) == -4 {}
+}
+
+pub fn start(loader: *Loader) -> bool { os.os_pipe(&loader.pipe) == 0 }
+pub fn busy(loader: *Loader) -> bool { loader.active != null }
+pub fn watch(loader: *Loader) -> os.PollFd { os.poll_fd(loader.pipe.read_fd, os.POLLIN) }
+
+pub fn cancel(loader: *Loader) {
+    if loader.active != null { store_release(&loader.active.cancelled, 1) }
+    release(loader.next)
+    loader.next = null
+}
+
+pub fn request(loader: *Loader, j: *Job) -> bool {
+    if loader.active != null {
+        cancel(loader)
+        loader.next = j
+        return true
+    }
+    j.write_fd = loader.pipe.write_fd
+    if !loader.pipe.open || thread.spawn(&loader.worker, j, worker) <= 0 { return false }
+    loader.active = j
+    true
+}
+
+pub fn receive(loader: *Loader) -> *Job {
+    if loader.active == null { return null }
+    var byte = 0u8
+    while os.os_read(loader.pipe.read_fd, &byte, 1) == -4 {}
+    if thread.join(&loader.worker) != 0 { return null }
+    let j = loader.active
+    loader.active = null
+    if load_acquire(&j.cancelled) == 0 { return j }
+    release(j)
+    let next = loader.next
+    loader.next = null
+    if next != null && !request(loader, next) {
+        next.error = "Cannot start a background job"
+        return next
+    }
+    null
+}
+
+pub fn stop(loader: *Loader) {
+    cancel(loader)
+    if loader.active != null { release(receive(loader)) }
+    if loader.pipe.open {
+        os.os_close(loader.pipe.write_fd)
+        os.os_close(loader.pipe.read_fd)
+        loader.pipe.open = false
+    }
+}

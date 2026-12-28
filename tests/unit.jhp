@@ -1,8 +1,5 @@
-import std.arena as mem
-import std.bytes { equal_bytes }
 import "../mod.jhp" as ui
-import "../src/coords.jhp" as coords
-import "../src/events.jhp" as events
+import canvas.api as coords
 
 // Clip rectangles and round negative coordinates at 150% scale.
 pub fn test_geometry() -> i64 {
@@ -66,51 +63,5 @@ pub fn test_closed() -> i64 {
     var label = zeroed(ui.Label)
     if ui.prepare(&w, &label, null, 12, "unopened") { return 19 }
     ui.release(&label)
-    0
-}
-
-// Coalesce consecutive motion and redraw events.
-pub fn test_queue() -> i64 {
-    var q = zeroed(events.Queue)
-    events.push(&q, ui.Motion(4, 1))
-    events.push(&q, ui.Motion(5, 4))
-    events.push(&q, ui.Redraw)
-    events.push(&q, ui.Redraw)
-    if q.count != 2 { return 20 }
-    match events.pop(&q) { ui.Motion(x, y) => { if x != 5 || y != 4 { return 21 } }, _ => { return 22 } }
-    0
-}
-
-// Keep independent UTF-8 commits and preedits and reject invalid cursor boundaries.
-pub fn test_text() -> i64 {
-    let a = mem.arena()
-    var q = zeroed(events.Queue)
-    var text = [0xeau8, 0xb0u8, 0x80u8]
-    events.input_text(&q, a, &text[0], 3, true, 0, 3)
-    text[2] = 0x81
-    events.input_text(&q, a, &text[0], 3, false, 0, 0)
-    events.input_text(&q, a, "글", 3, true, 1, 3)
-    events.input_text(&q, a, "\xff", 1, false, 0, 0)
-    events.input_text(&q, a, "a\0b", 3, false, 0, 0)
-    events.input_text(&q, a, "a", events.TEXT_LIMIT + 1, false, 0, 0)
-    events.input_text(&q, a, null, 0, true, 0, 0)
-    if q.count != 4 { return 1 }
-    match events.pop(&q) {
-        ui.Preedit(s, n, b, e) => { if n != 3 || !equal_bytes(s, "가", n) || b != 0 || e != 3 { return 2 } }
-        _ => { return 3 }
-    }
-    match events.pop(&q) {
-        ui.Commit(s, n) => { if n != 3 || !equal_bytes(s, "각", n) { return 4 } }
-        _ => { return 5 }
-    }
-    match events.pop(&q) {
-        ui.Preedit(_, n, b, e) => { if n != 3 || b != -1 || e != -1 { return 6 } }
-        _ => { return 7 }
-    }
-    match events.pop(&q) {
-        ui.Preedit(_, n, _, _) => { if n != 0 { return 8 } }
-        _ => { return 9 }
-    }
-    mem.release(a)
     0
 }

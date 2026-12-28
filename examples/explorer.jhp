@@ -1,0 +1,582 @@
+// A read-only file explorer and optional file chooser. The application owns
+// the directory, selection and worker. The same view renders to a Wayland
+// window and the offscreen snapshot used by the documentation.
+import "../mod.jhp" as g
+import "../widgets.jhp" as ui
+import "files.jhp" as files
+import image as codec
+import libjihoop.linux { OS_DIRECTORY, OS_REGULAR, OS_SYMLINK }
+import std.arena as mem
+import std.bytes { equal, length }
+import std.env
+import std.io { println, write_all }
+import std.path
+import std.string { to_c }
+import std.text { starts_with }
+import std.time { monotonic_ns }
+
+const PATH = 1
+const SEARCH = 2
+const FOLDERS = 3
+const ENTRIES = 4
+const SORT = 5
+const VIEW = 6
+const UP = 7
+const RELOAD = 8
+const PANES = 9
+const SIDEBAR = 10
+const MENU = 11
+const DIALOG = 12
+const FIRST_ENTRY = 1000
+
+type Action = PathChanged | Go | Filter | Choose(i64) | Open(i64) |
+              Highlight(i64) | Visit(i64) | Order(i64) | Parent | Refresh |
+              More | Hidden | Theme | Help | Close | Copy | Activate |
+              EditPath | Find | Escape | Quit
+
+type Popup = None | Options | Details | Shortcuts
+
+struct App {
+    window: g.Window, host: *ui.Host(Action), home: *u8, memory: *mem.Arena
+    location: *ui.Field, query: *ui.Field, focus: i64, popup: Popup
+    loader: files.Loader, listing: *files.Job, preview: *files.Job
+    image: g.Image, image_id: i64, first: i64, folder: i64, order: files.Order
+    hidden: bool, light: bool, loading: bool, picker: bool, done: bool
+    notice: str, exit: i64
+}
+
+fn catalog(s: *App) -> *files.Catalog {
+    if s.listing == null { null } else { &s.listing.catalog }
+}
+
+fn selected(s: *App) -> *files.Entry {
+    let c = catalog(s)
+    if c == null { null } else { files.entry(c, c.selected) }
+}
+
+fn reset_preview(s: *App) {
+    if s.image.id != 0 { g.free_image(&s.window, s.image) }
+    s.image = zeroed(g.Image)
+    s.image_id = 0
+    files.release(s.preview)
+    s.preview = null
+}
+
+fn submit(s: *App, j: *files.Job) -> bool {
+    if files.request(&s.loader, j) { return true }
+    files.release(j)
+    s.notice = "Cannot start the file loader"
+    false
+}
+
+fn load_preview(s: *App) {
+    let e = selected(s)
+    if s.loading || (e != null && s.image_id == e.row.id) { return }
+    reset_preview(s)
+    files.cancel(&s.loader)
+    if e == null { return }
+    if e.info.kind != OS_REGULAR || submit(s, files.preview(catalog(s), e)) { s.image_id = e.row.id }
+}
+
+fn navigate(s: *App, dir: *u8, preferred: *u8) {
+    if dir == null || dir[0] == 0 { s.notice = "Enter a folder path"; return }
+    s.notice = ""
+    s.loading = submit(s, files.browse(dir, preferred, s.first))
+}
+
+fn location(s: *App) {
+    let c = catalog(s)
+    if c == null { return }
+    var label = c.title
+    if s.home != null && s.home[0] == '/' {
+        let home = str(s.home)
+        if label == home { label = "~" }
+        else if starts_with(label, home) && label.len > home.len && label[home.len] == '/' {
+            let rest = label[home.len..]
+            label = format(s.host.frame, f"~{rest}")
+        }
+    }
+    ui.set_value(s.location, label);
+}
+
+fn go(s: *App) {
+    let name = ui.value(s.location)
+    let a = s.host.frame
+    let c = catalog(s)
+    if name.len == 0 { s.notice = "Enter a folder path"; return }
+    var dir = to_c(a, name)
+    if s.home != null && (name == "~" || starts_with(name, "~/")) {
+        dir = if name == "~" { s.home } else { path.join(a, s.home, dir + 2) }
+    } else if c != null { dir = path.join(a, c.path, dir) }
+    navigate(s, dir, null)
+}
+
+fn filter(s: *App) {
+    let c = catalog(s)
+    if c == null { return }
+    files.filter(s.host.frame, c, ui.value(s.query), s.hidden, s.order)
+    load_preview(s)
+}
+
+fn completed(s: *App) {
+    let j = files.receive(&s.loader)
+    if j == null { return }
+    s.host.redraw = true
+    if j.task == files.Browse {
+        s.loading = false
+        if j.error.len > 0 {
+            s.notice = j.error
+            files.release(j)
+            s.focus = PATH
+            return
+        }
+        let old = catalog(s)
+        // Entering a file path inside the current folder must reveal that
+        // file even if the old search excluded it. A reload keeps the query.
+        if old == null || !equal(old.path, j.catalog.path) ||
+           (j.name != null && !equal(j.path, j.catalog.path)) { ui.set_value(s.query, "") }
+        files.release(s.listing)
+        s.listing = j
+        let c = catalog(s)
+        s.first = c.first + c.entries.len + c.ancestors.len
+        s.folder = c.current
+        if j.name != null && j.name[0] == '.' { s.hidden = true }
+        if j.name != null && c.selected != 0 {
+            let e = files.entry(c, c.selected)
+            if !equal(e.name, j.name) { s.notice = "The selected file has moved" }
+        }
+        s.focus = SEARCH
+        location(s)
+        filter(s)
+    } else {
+        let e = selected(s)
+        if e == null || j.id != e.row.id { files.release(j); return }
+        s.preview = j
+    }
+}
+
+fn upload(s: *App) {
+    let j = s.preview
+    if j == null || j.image == null { return }
+    let b = j.image
+    s.image = g.image_rgba(&s.window, b.width, b.height, b.pixels, b.width * b.height * 4)
+    codec.free(b)
+    j.image = null
+    if s.image.id == 0 { j.error = "Could not upload the image" }
+}
+
+fn activate(s: *App, id: i64) {
+    let c = catalog(s)
+    if c == null || s.loading { return }
+    let e = files.entry(c, id)
+    if e == null { return }
+    c.selected = id
+    let full = path.join(s.host.frame, c.path, e.name)
+    if e.info.kind == OS_DIRECTORY { navigate(s, full, null); return }
+    if s.picker && e.info.kind == OS_REGULAR {
+        if !write_all(1, full, length(full)) || !write_all(1, "\n", 1) { s.exit = 5 }
+        s.done = true
+        return
+    }
+    load_preview(s)
+    s.popup = Details
+}
+
+fn select_all(s: *App, field: *ui.Field, id: i64) {
+    s.focus = id
+    ui.edit(field, &s.window, g.Stroke('a', g.CTRL));
+}
+
+fn update(s: *App, action: Action) {
+    let c = catalog(s)
+    let e = selected(s)
+    let a = s.host.frame
+    s.notice = ""
+    match action {
+        PathChanged => {}
+        Go => go(s)
+        Filter => filter(s)
+        Choose(id) => { if c != null { c.selected = id; load_preview(s) } }
+        Open(id) => activate(s, id)
+        Highlight(id) => { s.folder = id }
+        Visit(id) => {
+            if c != null {
+                let dest = files.folder_path(a, c, id)
+                if dest != null { navigate(s, dest, null) }
+            }
+        }
+        Order(id) => {
+            s.order = if id == 2 { files.Size } else if id == 3 { files.Recent } else { files.Name }
+            filter(s)
+        }
+        Parent => {
+            if c != null && !equal(c.path, "/") { navigate(s, path.dir(a, c.path), path.base(c.path)) }
+        }
+        Refresh => {
+            if c != null { navigate(s, c.path, if e == null { null } else { e.name }) }
+            else { go(s) }
+        }
+        More => { s.popup = Options }
+        Hidden => { s.popup = None; s.hidden = !s.hidden; if c != null { s.folder = c.current }; filter(s) }
+        Theme => { s.popup = None; s.light = !s.light }
+        Help => { s.popup = Shortcuts }
+        Close => { s.popup = None }
+        Copy => {
+            if e != null {
+                let full = path.join(a, c.path, e.name)
+                s.notice = if g.copy_text(&s.window, full, length(full)) { "Path copied" } else { "Clipboard unavailable" }
+            }
+        }
+        Activate => { if e != null { activate(s, e.row.id) } }
+        EditPath => select_all(s, s.location, PATH)
+        Find => select_all(s, s.query, SEARCH)
+        Escape => {
+            if ui.focus_id(s.host) == PATH && c != null { location(s); s.focus = SEARCH }
+            else if ui.value(s.query).len > 0 { ui.set_value(s.query, ""); filter(s) }
+            else { s.done = true }
+        }
+        Quit => { s.done = true }
+    }
+}
+
+fn choose(id: i64) -> Action { Choose(id) }
+fn open(id: i64) -> Action { Open(id) }
+fn visit(id: i64) -> Action { Visit(id) }
+fn highlight(id: i64) -> Action { Highlight(id) }
+fn order(id: i64) -> Action { Order(id) }
+
+fn note(h: *ui.Host(Action), text: str) -> *ui.View {
+    ui.muted(ui.font(ui.label(h, text), 13, false))
+}
+
+fn section(h: *ui.Host(Action), text: str) -> *ui.View {
+    ui.size(ui.font(ui.label(h, text), 17, true), 0, 32)
+}
+
+fn mark(s: *App, w: *g.Window, box: g.Rect) -> bool {
+    let t = s.host.theme
+    let x = box.x + (box.width - 30) / 2
+    let y = box.y + (box.height - 24) / 2
+    g.rounded(w, g.rect(x, y, 14, 10), 4, t.accent) &&
+    g.rounded(w, g.rect(x, y + 5, 30, 19), 5, t.accent) &&
+    g.rounded(w, g.rect(x + 7, y + 12, 16, 3), 2, t.on_accent)
+}
+
+fn header(s: *App, h: *ui.Host(Action)) -> *ui.View {
+    let c = catalog(s)
+    let bar = ui.grow(ui.text_field(h, PATH, s.location, "Folder or file path", PathChanged), 1)
+    ui.submit(h, bar, Go)
+    let up = ui.disabled(ui.button(h, UP, "Up", Parent), c == null || equal(c.path, "/"))
+    let menu = ui.button(h, VIEW, "View", More)
+    if h.window.width < 600 { return ui.row(h, [up, bar, menu]) }
+    let logo = ui.version(ui.size(ui.custom(h, 0, s, mark), 34, 36), 1)
+    let brand = ui.size(ui.row(h, [logo, ui.heading(h, "Files")]), if h.window.width >= 930 { 240 } else { 118 }, 36)
+    ui.row(h, [brand, up, bar, ui.button(h, RELOAD, "Reload", Refresh), menu])
+}
+
+fn folders(s: *App, h: *ui.Host(Action)) -> *ui.View {
+    let c = catalog(s)
+    var rows = zeroed([]ui.Item)
+    if c != null { rows = c.folders[..c.folder_count] }
+    let tree = ui.single_click(ui.tree(h, FOLDERS, rows, s.folder, highlight))
+    ui.on_open(h, tree, visit)
+    let message: str = if s.hidden { "Hidden files shown" } else { "Hidden files excluded" }
+    ui.minimum(ui.panel(h, ui.column(h, [
+        section(h, "Folders"),
+        ui.grow(ui.disabled(tree, s.loading), 1),
+        note(h, message),
+    ])), 150, 0)
+}
+
+fn entries(s: *App, h: *ui.Host(Action), compact: bool) -> *ui.View {
+    let c = catalog(s)
+    var rows = zeroed([]ui.Item)
+    if c != null { rows = c.rows[..c.count] }
+    let query = ui.text_field(h, SEARCH, s.query, "Search this folder", Filter)
+    let current = if c == null { 0 } else { c.selected }
+    let table = ui.table(h, ENTRIES, rows, current, choose)
+    ui.on_open(h, table, open)
+    ui.results(query, table)
+    let index = if s.order == files.Size { 2 } else if s.order == files.Recent { 3 } else { 1 }
+    let sort = ui.tabs(h, SORT, [ui.item(1, "Name"), ui.item(2, "Size"), ui.item(3, "Recent")], index, order)
+    var body = ui.disabled(table, s.loading)
+    if rows.len == 0 {
+        let message: str = if s.loading { "Reading folder…" } else if c == null { "Enter a folder path" }
+                           else if ui.value(s.query).len > 0 { "No matches" } else { "Empty folder" }
+        body = ui.stack(h, [table, ui.center(h, ui.muted(ui.label(h, message)))])
+    }
+    let list = ui.grow(ui.size(body, 0, 110), 1)
+    var children = ui.column(h, [query, sort, list])
+    if compact {
+        let activate = ui.accent(ui.button(h, 33, if s.picker { "Choose" } else { "Open" }, Activate))
+        let buttons = ui.row(h, [ui.grow(ui.button(h, 32, "Copy path", Copy), 1), ui.grow(activate, 1)])
+        children = ui.column(h, [query, sort, list, ui.disabled(buttons, current == 0)])
+    }
+    ui.minimum(ui.panel(h, children), 246, 0)
+}
+
+fn preview_background(s: *App, w: *g.Window, box: g.Rect) -> bool {
+    let top = if s.light { 0xe9f0f8 } else { 0x111720 }
+    let bottom = if s.light { 0xf2f6fa } else { 0x12151c }
+    g.paint(w, box, 9.0, g.gradient(top, bottom))
+}
+
+fn folder_art(s: *App, w: *g.Window, box: g.Rect) -> bool {
+    let x = box.x + (box.width - 108) / 2
+    let y = box.y + (box.height - 84) / 2
+    let tint = if s.light { 0x53c4a0 } else { 0x2b9583 }
+    let paper = if s.light { 0xd9f6ef } else { 0xc0efe4 }
+    g.rounded(w, g.rect(x, y, 48, 30), 9, tint) &&
+    g.rounded(w, g.rect(x, y + 11, 108, 73), 10, tint) &&
+    g.rounded(w, g.rect(x + 8, y + 20, 92, 48), 5, paper) &&
+    g.paint(w, g.rect(x, y + 27, 108, 57), 10.0, g.gradient(0x80e0c1, 0x46bd9e))
+}
+
+fn content(s: *App, h: *ui.Host(Action), e: *files.Entry, enlarged: bool) -> *ui.View {
+    let bg = ui.version(ui.custom(h, 0, s, preview_background), 1)
+    let preview = s.preview
+    var body = ui.center(h, note(h, "Select an item"))
+    if e != null && e.info.kind == OS_DIRECTORY {
+        body = ui.version(ui.custom(h, 0, s, folder_art), 2)
+    } else if e != null && e.info.kind != OS_REGULAR {
+        body = ui.center(h, note(h, if e.info.kind == OS_SYMLINK { "Symbolic link" } else { "Preview unavailable" }))
+    } else if e != null && preview == null {
+        body = ui.center(h, note(h, "Loading…"))
+    } else if preview != null && preview.error.len > 0 {
+        body = ui.center(h, note(h, preview.error))
+    } else if s.image.id != 0 {
+        body = ui.padding(ui.version(ui.picture(h, s.image), s.image.id), 8)
+    } else if preview != null && preview.lines.len > 0 {
+        let n = if preview.lines.len > 120 { 120 } else { preview.lines.len }
+        let lines = mem.alloc_array(*ui.View, h.frame, n)
+        for i in 0..n { lines[i] = ui.font(ui.label(h, preview.lines[i]), if enlarged { 16 } else { 13 }, false) }
+        let column = ui.spacing(ui.column(h, slice_from(lines, n)), 3)
+        body = ui.padding(ui.scroll(h, if enlarged { 45 } else { e.row.id }, column), 12)
+    } else if e != null { body = ui.center(h, note(h, "Empty file")) }
+    ui.stack(h, [bg, body])
+}
+
+fn details(s: *App, h: *ui.Host(Action), enlarged: bool) -> *ui.View {
+    let e = selected(s)
+    let name: str = if e == null { "No selection" } else { e.row.title }
+    let title = ui.font(ui.label(h, name), 18, true)
+    let active = e != null && !s.loading
+    let folder = active && e.info.kind == OS_DIRECTORY
+    let regular = active && e.info.kind == OS_REGULAR
+    let code = if enlarged { 40 } else { 20 }
+    let copy = ui.disabled(ui.button(h, code, "Copy path", Copy), !active)
+    let primary: str = if enlarged { "Close" } else if folder { "Open" } else if s.picker { "Choose" } else { "Expand" }
+    let open = ui.accent(ui.button(h, code + 1, primary, if enlarged { Close } else { Activate }))
+    let buttons = ui.row(h, [ui.grow(copy, 1), ui.grow(ui.disabled(open, !enlarged && !regular && !folder), 1)])
+    let area = ui.size(content(s, h, e, enlarged), 0, 200)
+    if enlarged {
+        let actions = ui.row(h, [ui.grow(title, 1), open])
+        let sheet = ui.panel(h, ui.column(h, [actions, ui.grow(area, 1)]))
+        return ui.size(sheet, 856, 616)
+    }
+    let kind: str = if e == null { "" } else { e.row.detail }
+    let size: str = if e == null { "" } else { e.row.trailing }
+    var extra: str = ""
+    if s.image.id != 0 { extra = format(h.frame, f"{s.image.width} × {s.image.height} pixels") }
+    else if s.preview != null && (s.preview.clipped || s.preview.lines.len > 120) { extra = "Showing the beginning" }
+    else if folder { extra = "Enter to browse" }
+    let summary = ui.row(h, [note(h, kind), ui.space(h), note(h, size)])
+    let pane = ui.column(h, [
+        section(h, "Preview"), ui.grow(area, 2), title, summary, note(h, extra), ui.space(h), buttons,
+    ])
+    ui.minimum(ui.panel(h, pane), 234, 0)
+}
+
+fn options(s: *App, h: *ui.Host(Action)) -> *ui.View {
+    let hidden: str = if s.hidden { "Hide hidden files" } else { "Show hidden files" }
+    let theme: str = if s.light { "Dark theme" } else { "Light theme" }
+    ui.size(ui.panel(h, ui.column(h, [
+        ui.button(h, 60, hidden, Hidden),
+        ui.button(h, 61, theme, Theme),
+        ui.button(h, 62, "Keyboard shortcuts", Help),
+    ])), 224, 0)
+}
+
+fn shortcuts(h: *ui.Host(Action)) -> *ui.View {
+    ui.size(ui.padding(ui.panel(h, ui.column(h, [
+        ui.heading(h, "Keyboard shortcuts"),
+        ui.label(h, "Ctrl + L     Edit the folder path"),
+        ui.label(h, "Ctrl + F     Filter this folder"),
+        ui.label(h, "Ctrl + H     Toggle hidden files"),
+        ui.label(h, "Alt + Up    Go to the parent folder"),
+        ui.label(h, "Enter        Open the selected item"),
+        ui.label(h, "Ctrl + C     Copy the selected path"),
+        ui.label(h, "F5             Reload the current folder"),
+        ui.label(h, "F12           Inspect the view and damage"),
+        ui.accent(ui.button(h, 63, "Close", Close)),
+    ])), 22), 444, 0)
+}
+
+fn footer(s: *App, h: *ui.Host(Action)) -> *ui.View {
+    let c = catalog(s)
+    var status: str = s.notice
+    if s.loading { status = "Reading folder…" }
+    else if status.len == 0 && c != null {
+        let count = c.entries.len
+        if c.limited { status = format(h.frame, f"{c.count} shown from the first {count} items") }
+        else if c.count != count { status = format(h.frame, f"{c.count} of {count} items") }
+        else if count == 1 { status = "1 item" }
+        else { status = format(h.frame, f"{count} items") }
+    }
+    let hint: str = if h.window.width < 660 { "F1   Help" } else { "Ctrl + F   Search      Ctrl + L   Path      F1   Help" }
+    ui.row(h, [note(h, status), ui.space(h), note(h, hint)])
+}
+
+fn build(s: *App, h: *ui.Host(Action)) -> *ui.View {
+    if s.focus != 0 { ui.request_focus(h, s.focus); s.focus = 0 }
+    ui.shortcut(h, 'l', g.CTRL, EditPath)
+    ui.shortcut(h, 'f', g.CTRL, Find)
+    ui.shortcut(h, 'h', g.CTRL, Hidden)
+    ui.shortcut(h, 'c', g.CTRL, Copy)
+    ui.shortcut(h, 'q', g.CTRL, Quit)
+    ui.shortcut(h, g.UP, g.ALT, Parent)
+    ui.shortcut(h, g.F1 + 4, 0, Refresh)
+    ui.shortcut(h, g.F1, 0, Help)
+    ui.shortcut(h, 27, 0, Escape)
+    let width = h.window.width
+    let side = width >= 930
+    let compact = width < 660
+    let bar = header(s, h)
+    var panes = entries(s, h, compact)
+    if !compact {
+        let first = if side { width - 610 } else { width * 54 / 100 }
+        panes = ui.spacing(ui.split(h, PANES, panes, details(s, h, false), first), 12)
+    }
+    if side { panes = ui.spacing(ui.split(h, SIDEBAR, folders(s, h), panes, 236), 12) }
+    ui.grow(panes, 1)
+    var body = ui.column(h, [bar, panes, footer(s, h)])
+    if h.window.height < 350 { body = ui.column(h, [bar, panes]) }
+    let root = ui.padding(ui.spacing(body, 14), if compact { 10 } else { 18 })
+    match s.popup {
+        Options => ui.menu(h, MENU, root, VIEW, options(s, h), Close)
+        Details => ui.dialog(h, DIALOG, root, details(s, h, true), Close)
+        Shortcuts => ui.dialog(h, DIALOG, root, shortcuts(h), Close)
+        None => root
+    }
+}
+
+fn draw(s: *App, now: i64) -> bool {
+    let h = s.host
+    let w = &s.window
+    h.theme = if s.light { ui.light() } else { ui.dark() }
+    ui.begin(h, now)
+    if !g.clear(w, h.theme.background) { return false }
+    upload(s)
+    let root = build(s, h)
+    ui.layout(h, root, g.rect(0, 0, w.width, w.height)) &&
+        ui.paint(h) && ui.report_damage(h) && g.present(w)
+}
+
+fn loop(s: *App, snapshot: *u8) -> i64 {
+    let w = &s.window
+    let h = s.host
+    if snapshot != null {
+        while files.busy(&s.loader) { completed(s) }
+        if s.listing == null || !draw(s, 0) || !g.capture(w, snapshot) { return 3 }
+        return 0
+    }
+    var watch = files.watch(&s.loader)
+    var deadline = -1
+    while !s.done {
+        let now = monotonic_ns() / 1000000
+        if h.redraw || (deadline >= 0 && now >= deadline) {
+            if !draw(s, now) { return 3 }
+            let delay = ui.wait_ms(h)
+            deadline = if delay < 0 { -1 } else { now + delay }
+        }
+        let ms = deadline - monotonic_ns() / 1000000
+        let e = g.poll_with_fds(w, if deadline < 0 { -1 } else if ms < 0 { 0 } else { ms }, &watch, 1)
+        match e {
+            g.Quit => { return 0 }
+            g.Failed => { return 4 }
+            g.Wake(_, _) => completed(s)
+            g.Redraw => { h.redraw = true }
+            g.Timeout => {}
+            _ => {
+                match ui.event(h, e) {
+                    ui.Emit(action) => update(s, action)
+                    ui.Ignored => {
+                        match e {
+                            g.Click(_, y) => { if y < 56 { g.begin_move(w) } }
+                            _ => {}
+                        }
+                    }
+                    ui.Used => {
+                        if h.last_edit == ui.TooLong { s.notice = "Input too long" }
+                        if h.last_edit == ui.InvalidText { s.notice = "Expected one line of text" }
+                        if h.last_edit == ui.PasteUnavailable { s.notice = "Clipboard unavailable" }
+                    }
+                }
+            }
+        }
+    }
+    s.exit
+}
+
+fn start(s: *App, envp: **u8, dir: *u8, snapshot: *u8) -> i64 {
+    let w = &s.window
+    let ok = if snapshot == null { g.open(w, "Jihoop Files", 1152, 720, envp) }
+             else { g.offscreen(w, 1152, 720) }
+    if !ok { return 1 }
+    let regular = g.bundled_font(w, envp, false)
+    let bold = g.bundled_font(w, envp, true)
+    if regular == null || bold == null || !files.start(&s.loader) { g.close(w); return 2 }
+    if snapshot == null {
+        g.minimum(w, 360, 280)
+        g.enable_keyboard(w)
+        g.enable_text_input(w, g.PlainText)
+    }
+    s.host = ui.host(Action, w, regular, bold, ui.dark())
+    s.home = env.get(envp, "HOME")
+    s.memory = mem.arena()
+    s.location = ui.field(s.memory, 4096)
+    s.query = ui.field(s.memory, 512)
+    s.first = FIRST_ENTRY
+    ui.begin(s.host, 0)
+    ui.set_value(s.location, files.display(s.memory, dir))
+    navigate(s, dir, null)
+    s.host.redraw = true
+    let status = loop(s, snapshot)
+    files.stop(&s.loader)
+    ui.release(s.host)
+    reset_preview(s)
+    files.release(s.listing)
+    mem.release(s.memory)
+    g.close(w)
+    status
+}
+
+fn help() {
+    println("Usage: explorer [--pick] [PATH]")
+    println("       gui --files [--pick] [PATH]")
+    println("       gui --files --snapshot FILE.bmp [PATH]")
+    println("       explorer --snapshot FILE.bmp [PATH]")
+    println("Browse a folder or preview a file. Press F1 for keyboard shortcuts.")
+    println("Use --pick to write the chosen file path to stdout and exit.")
+}
+
+pub fn run_example(argc: i64, argv: **u8) -> i64 {
+    var s = zeroed(App)
+    var snapshot: *u8 = null
+    var dir: *u8 = "."
+    var i = 1
+    if i < argc && equal(argv[i], "--help") { help(); return 0 }
+    if i < argc && equal(argv[i], "--pick") { s.picker = true; i += 1 }
+    else if i < argc && equal(argv[i], "--snapshot") {
+        if i + 1 == argc { help(); return 2 }
+        snapshot = argv[i + 1]
+        i += 2
+    }
+    if i < argc && equal(argv[i], "--") { i += 1 }
+    else if i < argc && argv[i][0] == '-' { help(); return 2 }
+    if i < argc { dir = argv[i]; i += 1 }
+    if i != argc { help(); return 2 }
+    start(&s, argv + argc + 1, dir, snapshot)
+}
+
+fn main(argc: i64, argv: **u8) -> i64 { run_example(argc, argv) }

@@ -1,0 +1,379 @@
+// First collect natural extents, then place children in logical coordinates.
+// The visible rectangle also clips hit testing. No layout step rounds to
+// physical pixels, even at fractional output scales.
+fn min(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+fn max(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+fn clamp(n: i64, a: i64, b: i64) -> i64 { max(a, min(n, b)) }
+
+fn get_label(s: *State, text: str, pixels: i64, bold: bool) -> *g.Label {
+    if s.window == null || text.len > 1048576 { return null }
+    let face = if bold { s.bold } else { s.regular }
+    let bucket = (hash(text) ^ pixels ^ ((bold as i64) * 67)) & 127
+    let entry = &s.cache.labels[bucket]
+    if entry.source != null && entry.face == face && entry.size == pixels && str(entry.source) == text {
+        if g.measure(s.window, entry) { return entry }
+        return null
+    }
+    if !g.prepare(s.window, entry, face, pixels, to_c(s.current.arena, text)) { return null }
+    entry
+}
+
+fn collection(v: *View) -> bool {
+    v.kind == List || v.kind == Tree || v.kind == Table || v.kind == Tabs
+}
+
+fn control(v: *View) -> bool {
+    v.kind == Button || v.kind == Input || v.kind == Split || collection(v)
+}
+
+fn focusable(f: *Frame, v: *View) -> bool {
+    v != null && control(v) && !v.disabled && (f.popup == null || v.modal) &&
+        v.bounds.width > 0 && v.bounds.height > 0
+}
+
+fn retire_target(s: *State, f: *Field) {
+    if f == null { return }
+    if f.pending.len > 0 { s.retired = f }
+    retire(f)
+}
+
+fn change_focus(s: *State, id: i64, keyboard: bool) {
+    if id != s.focus {
+        retire_target(s, active_field(&s.current, s.focus))
+        s.focus = id
+    }
+    s.keyboard = keyboard
+}
+
+fn set_focus(comptime A: type, h: *Host(A), id: i64) -> bool {
+    let s = h.state
+    if !focusable(&s.current, find(&s.current, id)) { return false }
+    change_focus(s, id, true)
+    reveal(s, find(&s.current, id))
+    s.current.recorded = false
+    h.redraw = true
+    true
+}
+
+// Each slot is a sum, a proportional share of remaining space, or both.
+// Rounding cumulative boundaries gives every logical pixel a single owner.
+fn portion(total: i64, cumulative: i64, all: i64) -> i64 {
+    if all <= 0 { 0 } else { (total * cumulative + all / 2) / all }
+}
+
+fn axis(v: *View, across: bool) -> Axis { if across { v.x } else { v.y } }
+
+fn content_size(v: *View, across: bool) -> Axis {
+    let n = v.children.len
+    var min_size = 0
+    var ideal = 0
+    let additive = ((v.kind == Row || v.kind == Split) && across) || (v.kind == Column && !across)
+    let count = if v.kind == Menu || v.kind == Dialog { 1 } else { n }
+    for i in 0..count {
+        let a = axis(v.children[i], across)
+        if additive { min_size += a.min; ideal += a.ideal }
+        else { min_size = max(min_size, a.min); ideal = max(ideal, a.ideal) }
+    }
+    var gaps = if additive { max(n - 1, 0) } else { 0 }
+    if v.kind == Grid && n > 0 {
+        let tracks = if across { v.columns } else { (n + v.columns - 1) / v.columns }
+        min_size *= tracks
+        ideal *= tracks
+        gaps = tracks - 1
+    }
+    if v.kind == Scroll && !across { min_size = 0 }
+    Axis { min: min_size + v.gap * gaps, ideal: ideal + v.gap * gaps }
+}
+
+fn fit(a: *Axis, intrinsic: Axis, preferred: i64, pad: i64) {
+    a.min = max(a.min, intrinsic.min + pad * 2)
+    a.ideal = max(a.min, if preferred > 0 { preferred } else { intrinsic.ideal + pad * 2 })
+}
+
+fn natural(s: *State, v: *View) -> bool {
+    var x = content_size(v, true)
+    var y = content_size(v, false)
+    if v.kind == Label || v.kind == Button {
+        if s.window == null {
+            x.ideal = v.text.len * (v.pixels + 1) / 2
+            y.ideal = v.pixels + 4
+        } else {
+            let l = get_label(s, v.text, v.pixels, v.bold)
+            if l == null {
+                if !g.atlas_full(s.window) { return false }
+                x.ideal = v.text.len * (v.pixels + 1) / 2
+                y.ideal = v.pixels + 4
+            } else {
+                x.ideal = l.width
+                y.ideal = l.height
+            }
+        }
+        if v.kind == Button {
+            x.min = min(x.ideal, v.pixels) + s.theme.pad * 2
+            x.ideal += s.theme.pad * 2
+            y.ideal = max(y.ideal + 8, v.row_height)
+        }
+    } else if v.kind == Input {
+        if v.field == null { return false }
+        x.ideal = 224
+        x.min = 48
+        y.ideal = v.row_height
+    } else if collection(v) {
+        x.ideal = if v.kind == Tabs { v.rows.len * 80 } else { 220 }
+        y.ideal = if v.kind == Tabs { v.row_height } else { v.row_height * clamp(v.rows.len, 1, 8) }
+        if v.selected != 0 {
+            let old = find(&s.previous, v.id)
+            if old != null && old.selected_index >= 0 && old.selected_index < v.rows.len &&
+               v.rows[old.selected_index].id == v.selected {
+                v.selected_index = old.selected_index
+            } else {
+                for i, entry in v.rows {
+                    if entry.id == v.selected { v.selected_index = i; break }
+                }
+            }
+        }
+    } else if v.kind == Picture {
+        x.ideal = v.image.width
+        y.ideal = v.image.height
+    }
+    fit(&v.x, x, v.width, v.pad)
+    fit(&v.y, y, v.height, v.pad)
+    v.x.ideal <= 1048576 && v.y.ideal <= 1048576
+}
+
+fn measure(s: *State, v: *View, parent: *View, depth: i64, modal: bool) -> bool {
+    let f = &s.current
+    if v == null || v.frame != f.arena || depth > 64 || f.count >= 16384 || v.depth != 0 ||
+       v.id < 0 || (v.id == 0 && (control(v) || v.kind == Menu || v.kind == Dialog || v.kind == Scroll)) ||
+       find(f, v.id) != null || (v.kind == Grid && (v.columns < 1 || v.columns > 16384)) ||
+       v.width < 0 || v.width > 1048576 || v.height < 0 || v.height > 1048576 ||
+       v.x.min < 0 || v.x.min > 1048576 || v.y.min < 0 || v.y.min > 1048576 ||
+       v.pad < 0 || v.pad > 8192 || v.gap < 0 || v.gap > 8192 ||
+       v.row_height < 1 || v.row_height > 8192 || v.weight < 0 || v.weight > 1048576 || v.pixels < 1 || v.pixels > 512 { return false }
+    if v.id != 0 {
+        if f.index == null { f.index = hashmap.new(i64, *View, f.arena, fn id => id, fn(a, b) => a == b) }
+        hashmap.put(f.index, v.id, v)
+    }
+    v.parent = parent
+    v.modal = modal
+    if parent != null && parent.disabled { v.disabled = true }
+    v.depth = depth
+    v.prev = f.last
+    if f.first == null { f.first = v }
+    else { f.last.next = v }
+    f.last = v
+    f.count += 1
+    let popup = v.kind == Menu || v.kind == Dialog
+    if popup {
+        if f.popup != null { return false }
+        f.popup = v
+    }
+    for i, child in v.children {
+        if !measure(s, child, v, depth + 1, modal || (popup && i == 1)) { return false }
+    }
+    if !natural(s, v) { return false }
+    let old = find(&s.previous, v.id)
+    v.follow = true
+    if old != null && old.kind == v.kind {
+        v.offset = old.offset
+        v.remainder = old.remainder
+        v.split = old.split
+        v.fade = old.fade
+        v.follow = old.selected != v.selected || old.selected_index != v.selected_index
+    }
+    true
+}
+
+fn inset(box: g.Rect, pad: i64) -> g.Rect {
+    let dx = min(pad, box.width / 2)
+    let dy = min(pad, box.height / 2)
+    g.rect(box.x + dx, box.y + dy, max(0, box.width - 2 * pad), max(0, box.height - 2 * pad))
+}
+
+fn centered(box: g.Rect, v: *View) -> g.Rect {
+    let w = min(v.x.ideal, box.width)
+    let h = min(v.y.ideal, box.height)
+    g.rect(box.x + (box.width - w) / 2, box.y + (box.height - h) / 2, w, h)
+}
+
+fn gap_size(gap: i64, available: i64, count: i64) -> i64 {
+    if count <= 1 { 0 } else { min(gap, available / (count - 1)) }
+}
+
+fn linear(s: *State, v: *View, box: g.Rect, across: bool) {
+    let n = v.children.len
+    let length = if across { box.width } else { box.height }
+    let gap = gap_size(v.gap, length, n)
+    let free = length - gap * max(0, n - 1)
+    var minima = 0
+    var ideal = 0
+    var weights = 0
+    for child in v.children {
+        let a = axis(child, across)
+        minima += a.min
+        ideal += a.ideal
+        weights += child.weight
+    }
+    var used = 0
+    var lower = 0
+    var upper = 0
+    var grow = 0
+    for i, child in v.children {
+        let a = axis(child, across)
+        lower += a.min
+        upper += a.ideal
+        grow += child.weight
+        let end = if free < minima { portion(free, lower, minima) }
+            else if free < ideal { lower + portion(free - minima, upper - lower, ideal - minima) }
+            else { upper + portion(free - ideal, grow, weights) }
+        let at = used + i * gap
+        let r = if across { g.rect(box.x + at, box.y, end - used, box.height) }
+                else { g.rect(box.x, box.y + at, box.width, end - used) }
+        place(s, child, r, v.clip)
+        used = end
+    }
+}
+
+fn tiled(s: *State, v: *View, box: g.Rect) {
+    let cols = v.columns
+    let rows = (v.children.len + cols - 1) / cols
+    let gx = gap_size(v.gap, box.width, cols)
+    let gy = gap_size(v.gap, box.height, rows)
+    let width = box.width - (cols - 1) * gx
+    let height = box.height - (rows - 1) * gy
+    for i, child in v.children {
+        let col = i % cols
+        let row = i / cols
+        let x = portion(width, col, cols)
+        let y = portion(height, row, rows)
+        place(s, child, g.rect(box.x + x + col * gx, box.y + y + row * gy,
+            portion(width, col + 1, cols) - x, portion(height, row + 1, rows) - y), v.clip)
+    }
+}
+
+fn max_scroll(v: *View) -> i64 {
+    let height = if v.kind == Scroll { v.children[0].y.ideal } else { v.rows.len * v.row_height }
+    max(0, height - inset(v.bounds, v.pad).height)
+}
+
+fn visible_rows(v: *View) -> Range {
+    if v == null || !collection(v) || v.clip.width == 0 || v.clip.height == 0 { return zeroed(Range) }
+    if v.kind == Tabs { return Range { first: 0, end: v.rows.len } }
+    let box = inset(v.bounds, v.pad)
+    let clip = g.intersect(box, v.clip)
+    if clip.height == 0 { return zeroed(Range) }
+    let y = clip.y - box.y + v.offset
+    Range { first: min(v.rows.len, y / v.row_height),
+            end: min(v.rows.len, (y + clip.height + v.row_height - 1) / v.row_height) }
+}
+
+fn right_pane(v: *View, room: i64) -> i64 {
+    let first = v.children[0].x.min
+    let second = v.children[1].x.min
+    if room < first + second { return portion(room, first, first + second) }
+    clamp(v.split, first, room - second)
+}
+
+fn place(s: *State, v: *View, bounds: g.Rect, clip: g.Rect) {
+    v.bounds = bounds
+    v.clip = g.intersect(bounds, clip)
+    let box = inset(bounds, v.pad)
+    match v.kind {
+        Row => linear(s, v, box, true)
+        Column => linear(s, v, box, false)
+        Grid => tiled(s, v, box)
+        Center => place(s, v.children[0], centered(box, v.children[0]), v.clip)
+        Split => {
+            let gap = min(max(4, v.gap), box.width)
+            let first = right_pane(v, box.width - gap)
+            v.divider = g.rect(box.x + first, box.y, gap, box.height)
+            place(s, v.children[0], g.rect(box.x, box.y, first, box.height), v.clip)
+            place(s, v.children[1], g.rect(box.x + first + gap, box.y, box.width - first - gap, box.height), v.clip)
+        }
+        Scroll => {
+            v.offset = clamp(v.offset, 0, max_scroll(v))
+            let contents = g.rect(box.x, box.y - v.offset, box.width, max(v.children[0].y.ideal, box.height))
+            place(s, v.children[0], contents, g.intersect(box, v.clip))
+        }
+        Menu => {
+            place(s, v.children[0], box, v.clip)
+            let anchor = find(&s.current, v.anchor)
+            if anchor == null || anchor.modal { s.current.failed = true; return }
+            let a = anchor.bounds
+            var r = centered(box, v.children[1])
+            r.x = clamp(a.x + a.width - r.width, box.x, box.x + box.width - r.width)
+            r.y = a.y + a.height + v.gap
+            if r.y + r.height > box.y + box.height { r.y = max(box.y, a.y - r.height - v.gap) }
+            place(s, v.children[1], r, v.clip)
+        }
+        Dialog => {
+            place(s, v.children[0], box, v.clip)
+            place(s, v.children[1], centered(box, v.children[1]), v.clip)
+        }
+        _ => {
+            for child in v.children { place(s, child, box, v.clip) }
+            if collection(v) && v.kind != Tabs {
+                let old = find(&s.previous, v.id)
+                if v.selected_index >= 0 && (v.follow || old == null || old.bounds.height != bounds.height) {
+                    let top = v.selected_index * v.row_height
+                    if top < v.offset { v.offset = top }
+                    else if top + v.row_height > box.height + v.offset { v.offset = top + v.row_height - box.height }
+                }
+                v.offset = clamp(v.offset, 0, max_scroll(v))
+            }
+        }
+    }
+}
+
+fn active_field(f: *Frame, id: i64) -> *Field {
+    let v = find(f, id)
+    if v == null { null } else { v.field }
+}
+
+fn restore_focus(s: *State) {
+    let before = &s.previous
+    let f = &s.current
+    let old = active_field(before, s.focus)
+    var id = s.focus
+    if before.popup == null && f.popup != null {
+        s.restore = id
+        id = 0
+        s.press = zeroed(Hit)
+    } else if before.popup != null && f.popup == null {
+        id = s.restore
+        s.restore = 0
+        s.press = zeroed(Hit)
+    }
+    if !focusable(f, find(f, id)) {
+        id = 0
+        var v = f.first
+        while v != null {
+            if focusable(f, v) { id = v.id; break }
+            v = v.next
+        }
+    }
+    if old != null && (s.focus != id || old != active_field(f, id)) { retire_target(s, old) }
+    s.focus = id
+    if !focusable(f, find(f, s.press.view)) { s.press = zeroed(Hit) }
+}
+
+fn set_layout(comptime A: type, h: *Host(A), root: *View, bounds: g.Rect) -> bool {
+    let s = h.state
+    let f = &s.current
+    let t = h.theme
+    s.theme = t
+    if f.root != null || h.frame == null || !g.bounded(bounds) ||
+       t.row_height < 1 || t.row_height > 8192 || t.pad < 0 || t.pad > 8192 ||
+       t.radius < 0 || t.radius > 8192 || !measure(s, root, null, 1, false) { f.failed = true; return false }
+    f.root = root
+    place(s, root, bounds, bounds)
+    if f.failed { return false }
+    restore_focus(s)
+    if s.next_focus != 0 {
+        let target = find(f, s.next_focus)
+        if focusable(f, target) { change_focus(s, target.id, true); reveal(s, target) }
+        s.next_focus = 0
+    }
+    maintain(s)
+    true
+}

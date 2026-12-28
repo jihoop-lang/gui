@@ -1,0 +1,69 @@
+import "../widgets.jhp" as ui
+import "../mod.jhp" as g
+import std.testing { expect, expect_equal }
+
+type Action = Add | Reset | Pick(i64)
+fn pick(id: i64) -> Action { Pick(id) }
+
+// Keep minima and exact cumulative edges as a row grows or shrinks.
+pub fn test_row() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    ui.begin(h, 0)
+    let left = ui.grow(ui.minimum(ui.size(ui.space(h), 40, 8), 10, 0), 1)
+    let right = ui.grow(ui.minimum(ui.size(ui.space(h), 60, 8), 20, 0), 2)
+    let group = ui.spacing(ui.row(h, [left, right]), 3)
+    expect(ui.layout(h, group, g.rect(10, 21, 133, 50)))
+    expect_equal(left.bounds, g.rect(10, 21, 50, 50))
+    expect_equal(right.bounds, g.rect(63, 21, 80, 50))
+    ui.begin(h, 10)
+    let a = ui.minimum(ui.space(h), 30, 1)
+    let b = ui.minimum(ui.space(h), 10, 1)
+    expect(ui.layout(h, ui.spacing(ui.row(h, [a, b]), 2), g.rect(0, 0, 10, 7)))
+    expect_equal(a.bounds.width, 6)
+    expect_equal(b.bounds.width, 2)
+    ui.release(h)
+}
+
+// Equal grid tracks share spare pixels, center uses the child's natural size.
+pub fn test_grid() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    ui.begin(h, 0)
+    let x = ui.size(ui.space(h), 12, 8)
+    let y = ui.space(h)
+    let grid = ui.spacing(ui.grid(h, 2, [ui.center(h, x), y, ui.space(h)]), 4)
+    expect(ui.layout(h, grid, g.rect(1, 2, 101, 61)))
+    expect_equal(x.bounds, g.rect(19, 12, 12, 8))
+    expect_equal(y.bounds, g.rect(54, 2, 48, 29))
+    ui.release(h)
+}
+
+// Focus follows stable widget IDs. Invalid duplicate controls and reused nodes fail layout.
+pub fn test_ids() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    let box = g.rect(0, 0, 300, 200)
+    ui.begin(h, 0)
+    expect(ui.layout(h, ui.row(h, [ui.button(h, 1, "Add", Add), ui.button(h, 2, "Reset", Reset)]), box))
+    expect(ui.focus(h, 2))
+    ui.begin(h, 10)
+    expect(ui.layout(h, ui.row(h, [ui.button(h, 2, "Reset", Reset), ui.button(h, 1, "Add", Add)]), box))
+    expect_equal(ui.focus_id(h), 2)
+    ui.begin(h, 20)
+    expect(!ui.layout(h, ui.row(h, [ui.button(h, 1, "Add", Add), ui.button(h, 1, "Reset", Reset)]), box))
+    ui.begin(h, 30)
+    let v = ui.button(h, 1, "Add", Add)
+    expect(!ui.layout(h, ui.row(h, [v, v]), box))
+    ui.release(h)
+}
+
+// A list only needs its visible rows, even when focused at the far end of the model.
+pub fn test_visible() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    ui.begin(h, 0)
+    var rows = zeroed([1000]ui.Item)
+    for i in 0..1000 { rows[i] = ui.item(i + 1, "Item") }
+    let list = ui.list(h, 7, rows[..], 1000, pick)
+    expect(ui.layout(h, list, g.rect(0, 0, 100, 108)))
+    expect_equal(ui.visible(list).first, 997)
+    expect_equal(ui.visible(list).end, 1000)
+    ui.release(h)
+}

@@ -1,0 +1,145 @@
+import "../../jway/automation.jhp" as way
+import "../testing/fixture.jhp" { compile, private_display, validate }
+import libjihoop.linux { os_create_private, os_close }
+import std.build { Context, command, mkdir, read, set_env, write }
+import std.string { to_c }
+import std.testing { expect, expect_equal }
+
+fn action(w: *way.Window, shortcut: str) {
+    let before = way.info(w).frame
+    way.key(w, shortcut)
+    way.after(w, before);
+}
+
+fn toggle(w: *way.Window, shortcut: str, first: str, changed: bool) {
+    let before = way.info(w).frame
+    way.key(w, shortcut)
+    way.wait_pixels_after(w, before, 4000, fn img => (img != first) == changed);
+}
+
+// The typed counter changes its label and returns to the exact initial pixels after Reset.
+pub fn test_actions(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "examples/actions.jhp")
+    let d = way.session(ctx, 960, 540)
+    let app = way.launch(d, [bin])
+    let w = way.window(d, "Counter", app)
+    let first = way.pixels(w)
+    toggle(w, "Return", first, true)
+    toggle(w, "0", first, false)
+    toggle(w, "F12", first, true)
+    toggle(w, "F12", first, false)
+    way.key(w, "Escape")
+    expect_equal(way.wait(app), 0)
+    way.close(d)
+}
+
+fn ready(w: *way.Window) {
+    // The search field receives focus only after the directory worker completes.
+    let index = (96 * 1152 + 278) * 4
+    way.wait_pixels(w, fn img => img[index..index + 4] == "\xc7\xe8\x7f\xff");
+}
+
+// Filter by a composed Korean name, inspect dialogs and choose the matched file after a resize.
+pub fn test_explorer(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "examples/main.jhp")
+    let dir = format(ctx.mem, f"{ctx.tmp}/Workspace")
+    mkdir(ctx, format(ctx.mem, f"{dir}/Album"))
+    let text = format(ctx.mem, f"{dir}/한글.txt")
+    write(ctx, text, "Hello, 한글")
+    write(ctx, format(ctx.mem, f"{dir}/README.md"), "Read me")
+    let path = format(ctx.mem, f"{ctx.tmp}/chosen")
+    let fd = os_create_private(to_c(ctx.mem, path))
+    expect(fd >= 0)
+    let d = way.session(ctx, 1280, 900)
+    var cmd = command(ctx, [bin, "--pick", dir])
+    cmd.stdout = fd
+    let app = way.start(d, &cmd)
+    os_close(fd)
+    let w = way.window(d, "Jihoop Files", app)
+    ready(w)
+    let base = way.pixels(w)
+    toggle(w, "F1", base, true)
+    toggle(w, "Escape", base, false)
+    let frame = way.info(w).frame
+    way.text(w, "", "하", 3, 3)
+    way.after(w, frame)
+    way.text(w, "한", "그", 3, 3)
+    way.text(w, "글", "", -1, -1)
+    way.sync(w)
+    action(w, "Ctrl+c")
+    way.sync(w)
+    expect_equal(way.clipboard_get(d), text)
+    way.resize(w, 480, 360)
+    way.key(w, "Return")
+    expect_equal(way.wait(app), 0)
+    expect_equal(read(ctx, path), format(ctx.mem, f"{text}\n"))
+    way.close(d)
+}
+
+// A worker-decoded image appears in the saved preview without opening a display.
+pub fn test_snapshot(ctx: *Context) {
+    set_env(ctx, "JIHOOP_GUI_ASSETS", format(ctx.mem, f"{ctx.root}/assets"))
+    let shot = format(ctx.mem, f"{ctx.tmp}/preview.bmp")
+    validate(ctx, [compile(ctx, "examples/main.jhp"), "--files", "--snapshot", shot, "tests/data/rgba.png"])
+    let bmp = read(ctx, shot)
+    expect_equal(bmp.len, 54 + 1152 * 720 * 4)
+    let red = 54 + (180 * 1152 + 860) * 4
+    expect_equal(bmp[red..red+4], "\0\0\xff\xff")
+}
+
+fn color(w: *way.Window, x: i64, y: i64, pixel: str) {
+    let i = (y * 1152 + x) * 4
+    way.wait_pixels(w, fn img => img[i..i + 4] == pixel);
+}
+
+fn click(w: *way.Window, x: i64, y: i64) {
+    way.motion(w, x, y)
+    way.click(w)
+    way.sync(w)
+}
+
+// Change theme through the popup, select by pointer and paste a query into the focused field.
+pub fn test_pointer(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "examples/explorer.jhp")
+    let dir = format(ctx.mem, f"{ctx.tmp}/Workspace")
+    mkdir(ctx, dir)
+    let a = format(ctx.mem, f"{dir}/alpha.txt")
+    let z = format(ctx.mem, f"{dir}/zeta.txt")
+    write(ctx, a, "Alpha")
+    write(ctx, z, "Zeta")
+    let d = way.session(ctx, 1280, 900)
+    let app = way.launch(d, [bin, dir])
+    let w = way.window(d, "Jihoop Files", app)
+    ready(w)
+    click(w, 1103, 35)
+    click(w, 1032, 139)
+    color(w, 0, 0, "\xf3\xed\xe9\xff")
+    click(w, 400, 216)
+    color(w, 500, 216, "\xf6\xe6\xd3\xff")
+    action(w, "Ctrl+c")
+    way.sync(w)
+    expect_equal(way.clipboard_get(d), z)
+    way.clipboard_set(d, "alpha")
+    action(w, "Ctrl+f")
+    way.key(w, "Ctrl+v")
+    way.sync(w)
+    way.motion(w, 0, 0)
+    color(w, 500, 216, "\xff\xff\xff\xff")
+    action(w, "Ctrl+c")
+    way.sync(w)
+    expect_equal(way.clipboard_get(d), a)
+    // Enter a file path which the previous filter excluded.
+    action(w, "Ctrl+l")
+    way.type_text(w, "zeta.txt")
+    way.key(w, "Return")
+    color(w, 500, 216, "\xf6\xe6\xd3\xff")
+    action(w, "Ctrl+c")
+    way.sync(w)
+    expect_equal(way.clipboard_get(d), z)
+    way.key(w, "Ctrl+q")
+    expect_equal(way.wait(app), 0)
+    way.close(d)
+}

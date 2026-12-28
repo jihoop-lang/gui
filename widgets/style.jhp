@@ -1,0 +1,23 @@
+// Colors are 24-bit RGB. Distances and font sizes are in logical pixels.
+pub struct Theme {
+    background: i64, surface: i64, raised: i64, hover: i64, selected: i64
+    text: i64, muted: i64, edge: i64, accent: i64, on_accent: i64
+    radius: i64, gap: i64, pad: i64, font_size: i64, row_height: i64
+    transparent: bool, motion_ms: i64
+}
+
+pub fn dark() -> Theme {
+    Theme {
+        background: 0x11131a, surface: 0x181b24, raised: 0x232836, hover: 0x2c3344, selected: 0x303f56,
+        text: 0xf1f4fb, muted: 0xa1adbf, edge: 0x384052, accent: 0x7fe8c7, on_accent: 0x112f2b,
+        radius: 8, gap: 8, pad: 12, font_size: 15, row_height: 36, transparent: false, motion_ms: 120,
+    }
+}
+
+pub fn light() -> Theme {
+    Theme {
+        background: 0xe9edf3, surface: 0xffffff, raised: 0xf3f5fa, hover: 0xe6ebf3, selected: 0xd3e6f6,
+        text: 0x192337, muted: 0x53627a, edge: 0xd1d8e2, accent: 0x00755f, on_accent: 0xffffff,
+        radius: 8, gap: 8, pad: 12, font_size: 15, row_height: 36, transparent: false, motion_ms: 120,
+    }
+}

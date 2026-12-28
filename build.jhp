@@ -1,7 +1,10 @@
 import std.build { Context, executable, jihoop }
 
-// Build the landscape example.
-pub fn build(ctx: *Context) { executable(ctx, "examples/hello.jhp", "out/hello") }
+// Build the application dispatcher and the standalone landscape example.
+pub fn build(ctx: *Context) {
+    executable(ctx, "examples/main.jhp", "out/gui")
+    executable(ctx, "examples/hello.jhp", "out/hello")
+}
 
 // Build the counter example.
 pub fn counter(ctx: *Context) { executable(ctx, "examples/counter.jhp", "out/counter") }
@@ -14,3 +17,9 @@ pub fn compositor(ctx: *Context) { jihoop(ctx, ["-C", "../jway", "build", "--off
 
 // Build the private compositor with EGL import.
 pub fn egl(ctx: *Context) { jihoop(ctx, ["-C", "../jway", "build", "--offline", "egl", ctx.opt]) }
+
+// Build the widget counter with typed actions and automatic layout.
+pub fn actions(ctx: *Context) { executable(ctx, "examples/actions.jhp", "out/actions") }
+
+// Build the read-only file explorer and chooser.
+pub fn explorer(ctx: *Context) { executable(ctx, "examples/explorer.jhp", "out/explorer") }

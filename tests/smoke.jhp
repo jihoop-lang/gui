@@ -8,9 +8,6 @@ pub fn test_bgra() -> i64 { bgra() }
 // Draw the counter without a window.
 pub fn test_counter(ctx: *Context) { validate(ctx, [compile(ctx, "examples/counter.jhp"), "--offscreen"]) }
 
-// Verify GPU batching, DMA-BUF export and mapped fallback.
-pub fn test_gpu(ctx: *Context) { verify(ctx, "tests/gpu.jhp") }
-
 // Compare colors, labels, clipping and fractional scaling.
 pub fn test_pixels(ctx: *Context) { verify(ctx, "tests/render.jhp") }
 

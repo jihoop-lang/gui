@@ -1,0 +1,175 @@
+import "../widgets.jhp" as ui
+import "../mod.jhp" as g
+import std.arena as mem
+import std.text { repeat }
+import std.testing { expect, expect_equal }
+
+type Action = Pick(i64) | Changed
+fn choose(id: i64) -> Action { Pick(id) }
+
+fn face(w: *g.Window) -> *g.Face {
+    let f = g.load_font(w, "assets/NanumGothic-Regular.ttf")
+    expect(f != null)
+    f
+}
+
+fn paint(counter: *i64, w: *g.Window, area: g.Rect) -> bool {
+    *counter += 1
+    g.fill(w, g.rect(area.x - 100, area.y - 100, 800, 800), 0x185e54)
+}
+
+fn scene(h: *ui.Host(Action), f: *ui.Field, counter: *i64, id: i64, partial: bool) {
+    let w = h.window
+    ui.begin(h, 0)
+    expect(g.clear(w, 0x102938))
+    let a = ui.text_field(h, 3, f, "한글 검색", Changed)
+    var first = ui.item(1, "A very long entry with a clipped title")
+    first.icon = ui.Document
+    var second = ui.item(2, "두 번째")
+    second.icon = ui.Folder
+    let rows = ui.items(h, [first, second])
+    let b = ui.grow(ui.table(h, 4, rows, id, choose), 1)
+    let c = ui.version(ui.size(ui.custom(h, 5, counter, paint), 0, 30), 1)
+    let root = ui.panel(h, ui.column(h, [a, b, c]))
+    expect(ui.layout(h, root, g.rect(20, 10, 270, 204)))
+    expect(g.clip(w, g.rect(10, 5, 300, 230)))
+    expect(ui.paint(h))
+    expect(g.unclip(w))
+    if partial { expect(ui.report_damage(h)) }
+    expect(g.present(w))
+}
+
+// A host preserves its caller's clip. Partial redraws match a full frame pixel-for-pixel.
+pub fn test_pixels() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 320, 240))
+    expect(g.resize_offscreen(&w, 320, 240, 180))
+    let a = mem.arena()
+    let f = ui.field(a, 512)
+    let h = ui.host(Action, &w, face(&w), null, ui.dark())
+    var count = 0
+    scene(h, f, &count, 1, true)
+    expect_equal(count, 1)
+    expect(g.stats(&w).full)
+    let p = g.read_pixels(&w) as *u32
+    expect(p != null)
+    expect_equal(p[0], 0xff102938u32)
+    expect_equal(p[280 * w.pixels_w + 180], 0xff185e54u32)
+    scene(h, f, &count, 2, true)
+    let stats = g.stats(&w)
+    expect(stats.damage_pixels > 0 && stats.render_pixels < w.pixels_w * w.pixels_h)
+    let expected = mem.alloc(a, w.pixels_w * w.pixels_h * 4) as *u32
+    mem.copy_array(u32, expected, g.read_pixels(&w) as *u32, w.pixels_w * w.pixels_h)
+    scene(h, f, &count, 2, false)
+    let actual = g.read_pixels(&w) as *u32
+    for i in 0..w.pixels_w * w.pixels_h { expect_equal(actual[i], expected[i]) }
+    scene(h, f, &count, 2, true)
+    expect_equal(g.stats(&w).render_pixels, 0)
+    ui.event(h, g.Motion(44, 90))
+    ui.event(h, g.Key(g.F12))
+    scene(h, f, &count, 2, true)
+    expect(g.stats(&w).render_pixels > 0)
+    ui.event(h, g.Key(g.F12))
+    scene(h, f, &count, 2, true)
+    expect(g.stats(&w).render_pixels > 0)
+    expect_equal(count, 6)
+    ui.release(h)
+    mem.release(a)
+    g.close(&w)
+}
+
+// Cursor and pointer stops match the kerning and Hangul placements at a fractional scale.
+pub fn test_caret() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 300, 80))
+    expect(g.resize_offscreen(&w, 300, 80, 150))
+    let font = face(&w)
+    let a = mem.arena()
+    let f = ui.field(a, 256)
+    var label = zeroed(g.Label)
+    expect(g.clear(&w, 0))
+    expect(g.prepare(&w, &label, font, 19, "AV한끝"))
+    expect_equal(g.caret_x(&label, 0), 0)
+    let x = g.caret_x(&label, 11)
+    expect(x > g.caret_x(&label, 2))
+    expect_equal(g.caret_x(&label, 5), x)
+    expect_equal(g.caret_x(&label, 14), label.width)
+    let box = g.rect(16, 16, 268, 48)
+    let theme = ui.dark()
+    expect(ui.set_value(f, "AV한끝"))
+    expect(ui.draw_field(&w, f, box, font, 19, "Find", true, theme))
+    expect(g.present(&w))
+    let left = box.x + theme.pad
+    expect_equal(ui.edit(f, &w, g.Click(left + x, 30)), ui.Handled)
+    expect_equal(f.cursor, 11)
+    expect_equal(ui.edit(f, &w, g.Release(left, 30)), ui.Handled)
+    expect_equal(f.cursor, 0)
+    expect_equal(f.anchor, 11)
+    expect_equal(ui.edit(f, &w, g.Preedit("한", 3, 0, 3)), ui.Handled)
+    expect(g.clear(&w, 0))
+    expect(ui.draw_field(&w, f, box, font, 19, "Find", true, theme))
+    expect(g.present(&w))
+    expect_equal(ui.value(f), "AV한끝")
+    expect_equal(ui.edit(f, &w, g.Commit("한", 3)), ui.Changed)
+    expect_equal(ui.value(f), "한끝")
+    g.release(&label)
+    mem.release(a)
+    g.close(&w)
+}
+
+// A full glyph atlas invalidates the affected frame and the redraw that repopulates it.
+pub fn test_atlas() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 220, 80))
+    let font = face(&w)
+    let h = ui.host(Action, &w, font, null, ui.dark())
+    let box = g.rect(0, 0, 220, 80)
+    for i in 0..4 {
+        ui.begin(h, i)
+        expect(g.clear(&w, 0))
+        if i == 1 {
+            var cell = zeroed(g.CellFont)
+            cell.face = font
+            cell.pixels = 60
+            while !g.atlas_full(&w) && cell.pixels < 340 {
+                expect(g.cell_text(&w, cell, g.rect(0, 0, 36, 24), "한", 3, 0xffffff))
+                cell.pixels += 1
+            }
+            expect(g.atlas_full(&w))
+        }
+        let title = ui.label(h, if i == 0 { "English" } else { "한글로" })
+        expect(ui.layout(h, title, box))
+        expect(ui.paint(h))
+        expect(ui.report_damage(h))
+        expect(g.present(&w))
+        expect_equal(g.stats(&w).render_pixels, if i == 3 { 0 } else { 220 * 80 })
+        if i == 1 {
+            match g.poll(&w, 0) { g.Redraw => {}, _ => expect(false) }
+        }
+    }
+    ui.release(h)
+    g.close(&w)
+}
+
+// A field near the clipboard limit scrolls beyond the coordinate range and clips its selection.
+pub fn test_long() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 300, 80))
+    let a = mem.arena()
+    let font = face(&w)
+    let f = ui.field(a, g.CLIPBOARD_LIMIT)
+    let text = repeat(a, "가", 85000)
+    expect(ui.set_value(f, text))
+    let box = g.rect(16, 16, 268, 48)
+    for i in 0..3 {
+        expect(g.clear(&w, 0))
+        if i == 1 { expect_equal(ui.edit(f, &w, g.Stroke('a', g.CTRL)), ui.Handled) }
+        if i == 2 { expect_equal(ui.edit(f, &w, g.Key(g.HOME)), ui.Handled) }
+        expect(ui.draw_field(&w, f, box, font, 19, "Find", true, ui.dark()))
+        expect(g.present(&w))
+    }
+    expect_equal(ui.edit(f, &w, g.Click(28, 30)), ui.Handled)
+    expect_equal(f.cursor, 0)
+    mem.release(a)
+    g.close(&w)
+}

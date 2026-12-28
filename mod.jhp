@@ -1,4 +1,4 @@
-pub import "src/api.jhp" *
+pub import canvas.api *
 pub import "src/window.jhp" { open, offscreen }
 pub import "src/text.jhp" *
 pub import "src/button.jhp" *

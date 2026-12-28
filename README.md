@@ -1,30 +1,24 @@
-# gui 0.7.0
+# gui 1.0.0
 
-[Manual](https://jihoop-lang.github.io/gui/) · [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp) · [Image viewer](examples/image.jhp)
+[Manual](https://jihoop-lang.github.io/gui/) · [한국어](README.ko.md) · [Widgets](docs/widgets.md) · [Counter](examples/actions.jhp) · [File browser](examples/explorer.jhp)
 
-A Linux window and 2D drawing library written in Jihoop. The examples
-open a native Wayland window, draw with Vulkan, and lay out and
-rasterize a bundled Korean TrueType font. The framework loads
-`libvulkan.so.1` through `std.ffi`. Only the optional color emoji path
-uses Pango and Cairo.
+Build native Wayland applications in Jihoop. Describe a view with rows,
+columns, lists and dialogs. Give each control a stable ID and send typed
+actions back to your application. Use `gui.widgets.run` to open a window or
+embed a `Host` in a frame you already draw.
 
-**Changes in 0.7.0** · Press **Enter** in the image viewer to pause a GIF
-and **Right Arrow** to step through it. If a later frame cannot be decoded,
-the viewer keeps the last readable frame on screen.
+![Jihoop Files with its folder list and preview pane](examples/explorer.png)
 
-**Upgrading from 0.5** · gui owns its Canvas, Vulkan and Wayland code.
-The lightweight compositor canvas now lives in jway. Existing gui calls stay the same.
+**Try the file browser.** Press **Ctrl+L** to edit a path, **Ctrl+F** to
+filter the folder and **F12** to inspect a frame. Use `gui --pick PATH`
+to print a selected file path. **F1** opens the shortcut guide.
 
-**Image playback** · Use [`ui.fit_image` and `ui.Playback`](#display-an-image)
-to fit pictures to a window and schedule GIF frames from a file or a memory buffer.
-Version 0.7.0 uses [image 0.3.0](https://github.com/jihoop-lang/image/releases/tag/v0.3.0)
-and [compress 0.1.3](https://github.com/jihoop-lang/compress/releases/tag/v0.1.3).
-
-**Upgrading from 0.1.0** · Windows now require Wayland. Offscreen rendering
-still works without a display. Remove the `entries` argument from
-`ui.enable_text_input`. The clipboard now accepts up to 256 KiB of UTF-8 text.
-
-![The dark theme rendered by the Jihoop Vulkan pipeline](examples/hello.png)
+**Upgrading from 0.7.** The installed `gui` command opens Jihoop Files.
+Run `gui --landscape` for the [original example](examples/hello.jhp).
+Existing `import gui` drawing calls, `--smoke` and `--snapshot` still work.
+The renderer and Wayland client now live in [canvas](#choose-the-lightweight-canvas).
+The gui library adds Korean TrueType fonts, optional color emoji, image
+decoding and [GIF playback](#display-an-image).
 
 ## Run
 
@@ -35,7 +29,7 @@ device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
-To install the landscape example with its fonts and run it on Wayland, use
+Install the file browser, landscape and fonts together.
 
 ```sh
 jihoop install gui
@@ -47,22 +41,24 @@ To install your own checkout, run `jihoop install .` in it.
 
 For a local build, fetch the locked dependencies once before building
 offline. With sibling checkouts, you can use
-`jihoop fetch --local compress ../compress --local image ../image` instead.
+`jihoop fetch --locked --local canvas ../canvas --local compress ../compress --local image ../image --local tui ../tui` instead.
 
 ```sh
-jihoop fetch
+jihoop fetch --locked
 jihoop build --offline
-out/hello
+out/gui
 ```
 
-Click either button, or use Tab, Shift+Tab or the arrows to move focus.
+Run `out/gui --files --snapshot out/files.bmp examples` for an offscreen
+preview. Open the landscape with `out/gui --landscape`. Click either
+button or use Tab, Shift+Tab or the arrows to move focus.
 Space and Enter activate the focused control. Esc closes the window. The
 [light theme](examples/light.png) and three landscape palettes are drawn
 from the same Jihoop primitives. The [counter](examples/counter.jhp)
 is a smaller starting point. Run it from the checkout with
 `jihoop run examples/counter.jhp`.
 
-- Run `jihoop build --list` for the landscape, counter and image viewer
+- Run `jihoop build --list` for the file browser, landscape, counters and image viewer
   targets. Use `jihoop ci --offline` to check the default suite at both
   optimization levels.
 - Opening a window requires a Wayland compositor. `WAYLAND_DISPLAY` defaults to
@@ -76,20 +72,24 @@ is a smaller starting point. Run it from the checkout with
 
 ## Choose the lightweight canvas
 
-The lightweight [canvas](https://github.com/jihoop-lang/jway/tree/v0.4.0/canvas) for compositors is maintained in jway.
-To keep `import canvas as ui`, change the package path to `../jway/canvas`.
-If your project already depends on jway, use `import jway.canvas as ui`.
+Use `import gui as ui` for text, images and direct drawing. Add
+`import gui.widgets as widgets` for layout, controls and text fields.
+Both use the same window and the same frame. The server is optional.
 
-Use `import gui as ui` for text, emoji, controls, image decoding and GIF playback.
-gui has its own renderer and runs the jway compositor only for headless tests.
+For Vulkan and Wayland alone, add
+[canvas 0.1.0](https://github.com/jihoop-lang/canvas/tree/v0.1.0)
+with `jihoop add canvas git https://github.com/jihoop-lang/canvas.git tag v0.1.0`
+and use `import canvas as ui`. When mixing libraries, keep all canvas pins
+on one commit. Replace imports of the old private `gui.vulkan` and
+`gui.wayland` modules with their `canvas` counterparts.
 
 ## Use in another project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.
-To use the published `v0.7.0` tag instead, run
+To use the published `v1.0.0` tag instead, run
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.7.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.0.0
 ```
 
 Commit `project.jhp` and `jihoop.lock` together. Import the
@@ -102,6 +102,14 @@ from the locked gui commit. For a local build, run
 Keep a zeroed `ui.Window` at a stable address on one
 thread. Call `ui.open(&w, title, width, height, argv + argc + 1)` for a
 window or `ui.offscreen(&w, width, height)` for a display-free target.
+
+To redraw only a changed area, call `ui.damage(&w, box)` after
+`ui.clear` for each old and new bound, then describe the complete picture
+and present. Omit damage to redraw everything. After a successful present,
+`ui.visible_damage(&w)` reports the application's changes in buffer pixels.
+`ui.buffer_repair(&w)` includes old changes that the chosen slot missed.
+`ui.stats(&w)` counts rendered pixels, upload and copy bytes, and elapsed
+nanoseconds. A new slot can need a full render even for a small update.
 
 1. Load a TrueType face with `ui.load_font(&w, path)`. Prepare a zeroed
    `ui.Label` with `ui.prepare(&w, &label, face, 18, "안녕하세요")`.
@@ -251,9 +259,9 @@ Release the texture with `ui.free_image(&w, img)`.
 
 ## How a frame reaches the screen
 
-- [Vulkan](vulkan/mod.jhp) selects a graphics device, allocates images,
+- [Vulkan](https://github.com/jihoop-lang/canvas/blob/v0.1.0/vulkan/mod.jhp) selects a graphics device, allocates images,
   buffers and descriptors, and records and fences each frame.
-  [Jihoop shader code](vulkan/shaders.jhp) emits SPIR-V words for an
+  [Jihoop shader code](https://github.com/jihoop-lang/canvas/blob/v0.1.0/vulkan/shaders.jhp) emits SPIR-V words for an
   instanced triangle strip and an antialiased rounded-rectangle distance
   function. A premultiplied BGRA atlas holds white masks and color emoji.
 - [TrueType](font/mod.jhp) reads `glyf` outlines, simple and composite
@@ -263,8 +271,8 @@ Release the texture with `ui.free_image(&w, img)`.
   it resets at the next frame and labels refresh on use. A missing cell
   glyph may show a placeholder. A label that cannot fit can still fail
   preparation. Modern Hangul jamo are composed. Complex script shaping,
-  bidi, hinting, CFF and text editing are outside this version.
-- [Wayland](wayland/mod.jhp) speaks the socket protocol, including
+  bidi, hinting and CFF are outside this version.
+- [Wayland](https://github.com/jihoop-lang/canvas/blob/v0.1.0/wayland/mod.jhp) speaks the socket protocol, including
   xdg-shell, optional decorations, fractional scale and buffer releases.
   On compatible systems Vulkan draws directly into a linear XR24 DMA-BUF
   using the driver's row pitch. Devices without a renderable linear image
@@ -287,11 +295,11 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 
 | Command | What it checks |
 | --- | --- |
-| `jihoop test` | Input packets, focus, parsing both fonts, shader reproducibility, package import and native cross-builds. No display or GPU needed. |
-| `jihoop test smoke/bgra input/raw` | BGRA updates and physical key forwarding. |
-| `jihoop test input/wake wayland/keyboard wayland/strokes wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
-| `jihoop test unit/text wayland/text` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
-| `jihoop test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |
+| `jihoop test` | Layout, routing, editing, file loading, bundled fonts, package import and cross-builds. No display or GPU needed. |
+| `jihoop test smoke/bgra widgets apps` | BGRA updates, widget pixels and interaction in a private jway session. |
+| `jihoop -C ../canvas test input/raw input/wake wayland/keyboard wayland/strokes wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
+| `jihoop -C ../canvas test queue/text wayland/text` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
+| `jihoop -C ../canvas test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |
 | `jihoop test dmabuf/image dmabuf/alpha` | Render to one linear allocation, sample it on a second Vulkan device, check XR24 and AR24. Requires a compatible GPU. |
 | `jihoop test dmabuf/device` | Match a Vulkan GPU to `JIHOOP_GUI_DRM_NODE` (default `/dev/dri/renderD128`) and render after closing the fd. |
 | `jihoop test headless/shm` | Run the window on a private jway output. Compare actual frames with both snapshots and replay pointer, keyboard, move and resize operations. Requires Vulkan and the sibling jway repository. |
@@ -307,8 +315,8 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 | `jihoop test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
 | `jihoop test snapshots` | Reproduce both themes at both optimization levels. |
 | `jihoop test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory. |
-| `jihoop test shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |
-| `jihoop test abi` | Vulkan sizes, alignments and field offsets against the installed C headers. Requires `cc` and Vulkan headers for this test only. |
+| `jihoop -C ../canvas test shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |
+| `jihoop -C ../canvas test abi` | Vulkan sizes, alignments and field offsets against the installed C headers. Requires `cc` and Vulkan headers for this test only. |
 
 Set `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` with the layer
 installed to check API usage during `jihoop test smoke`. Set `VK_DRIVER_FILES`

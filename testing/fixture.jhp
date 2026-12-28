@@ -32,12 +32,6 @@ pub fn validate(ctx: *Context, args: []str) {
 
 pub fn verify(ctx: *Context, source: str) { validate(ctx, [compile(ctx, source)]) }
 
-pub fn shaders(ctx: *Context, opt: str, stem: str) {
-    let prefix = format(ctx.mem, f"{ctx.tmp}/{stem}")
-    jihoop(ctx, ["run", "--offline", opt, "tests/shaders.jhp", "--",
-            format(ctx.mem, f"{prefix}vertex.spv"), format(ctx.mem, f"{prefix}fragment.spv")])
-}
-
 pub fn private_display(ctx: *Context, dma: bool) {
     for key in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "JIHOOP_GUI_SHM"] { unset_env(ctx, key) }
     let source: str = if dma { "examples/egl.jhp" } else { "examples/headless.jhp" }

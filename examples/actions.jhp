@@ -1,0 +1,27 @@
+import "../widgets.jhp" as ui
+
+type Action = Add | Subtract | Reset
+
+fn counter(h: *ui.Host(Action), n: *i64) -> *ui.View {
+    ui.shortcut(h, '0', 0, Reset)
+    let value = ui.font(ui.label(h, format(h.frame, *n)), 56, true)
+    let controls = ui.row(h, [
+        ui.button(h, 1, "빼기", Subtract),
+        ui.button(h, 2, "초기화", Reset),
+        ui.accent(ui.button(h, 3, "더하기", Add)),
+    ])
+    ui.center(h, ui.column(h, [ui.center(h, value), controls]))
+}
+
+fn update(n: *i64, action: Action) {
+    match action {
+        Add => { *n += 1 }
+        Subtract => { *n -= 1 }
+        Reset => { *n = 0 }
+    }
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    var n = 0
+    ui.run("Counter", 420, 280, argv + argc + 1, &n, counter, update)
+}

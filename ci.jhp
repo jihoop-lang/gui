@@ -1,6 +1,7 @@
-import std.ci { Context, build, check, test }
+import std.ci { Context, build, check, test, capture }
 import "project.jhp" { project }
-import std.release { packages }
+import std.release { checked_packages }
+import std.testing { expect_equal }
 
 // Build the example and exercise the display-free tests at both optimization levels.
 pub fn ci(ctx: *Context) {
@@ -9,7 +10,11 @@ pub fn ci(ctx: *Context) {
     for opt in ["-O0", "-O3"] { test(ctx, opt) }
 }
 
+fn version(ctx: *Context, bin: str) {
+    expect_equal(capture(ctx, [bin, "--version"]), format(ctx.mem, f"gui {project().version}\n"))
+}
+
 // Assemble and verify the native downloads for a version tag.
 pub fn release(ctx: *Context) {
-    packages(ctx, project(), ["x86_64-linux", "aarch64-linux"])
+    checked_packages(ctx, project(), ["x86_64-linux", "aarch64-linux"], version);
 }

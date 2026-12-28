@@ -1,8 +1,7 @@
 import image as codec
-import "../vulkan/mod.jhp" as gpu
 import "window.jhp" { Window }
-import "coords.jhp" { Rect, rect, bounded }
-import "texture.jhp" { Image, image_rgba, free_image }
+import canvas.api { Rect, rect, bounded }
+import canvas.api { valid_image, Image, image_rgba, free_image }
 
 pub fn load_image(w: *Window, path: *u8) -> Image {
     if w == null || w.arena == null { return zeroed(Image) }
@@ -52,7 +51,7 @@ pub fn frame_wait(p: *Playback, now: i64) -> i64 {
 // On a bad subsequent frame, stop and leave the last good texture usable.
 pub fn play_frame(w: *Window, p: *Playback, now: i64) -> bool {
     if w == null || w.arena == null ||
-       (p.current.width != 0 && !gpu.valid_image(&w.renderer, p.current)) { return false }
+       (p.current.width != 0 && !valid_image(w, p.current)) { return false }
     if frame_wait(p, now) != 0 { return p.current.width != 0 }
     let s = p.sequence
     if p.current.width != 0 && !codec.advance(s) { stop(p); return false }

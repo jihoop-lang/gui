@@ -4,12 +4,16 @@
 
 ## Choose the lightweight canvas
 
-The lightweight [canvas](https://github.com/jihoop-lang/jway/tree/v0.4.0/canvas) for compositors is maintained in jway.
-To keep `import canvas as ui`, change the package path to `../jway/canvas`.
-If your project already depends on jway, use `import jway.canvas as ui`.
+Use `import gui as ui` for text, images and direct drawing. Add
+`import gui.widgets as widgets` for layout, controls and text fields.
+Both use the same window and the same frame. The server is optional.
 
-Use `import gui as ui` for text, emoji, controls, image decoding and GIF playback.
-gui has its own renderer and runs the jway compositor only for headless tests.
+For Vulkan and Wayland alone, add
+[canvas 0.1.0](https://github.com/jihoop-lang/canvas/tree/v0.1.0)
+with `jihoop add canvas git https://github.com/jihoop-lang/canvas.git tag v0.1.0`
+and use `import canvas as ui`. When mixing libraries, keep all canvas pins
+on one commit. Replace imports of the old private `gui.vulkan` and
+`gui.wayland` modules with their `canvas` counterparts.
 
 ## Run the landscape
 
@@ -20,11 +24,11 @@ device such as Mesa lavapipe also works. No C compiler, shader compiler,
 Vulkan SDK, or system font package is needed to run the examples.
 Layout-aware keyboard input and its tests also use `libxkbcommon.so.0`.
 
-To install the landscape example with its fonts and run it on Wayland, use
+Install the file browser, landscape and fonts together.
 
 ```sh
 jihoop install gui
-jihoop tool run gui
+gui --landscape
 ```
 
 The catalog selects `jihoop install https://github.com/jihoop-lang/gui.git --branch main`.
@@ -32,10 +36,10 @@ To install your own checkout, run `jihoop install .` in it.
 
 For a local build, fetch the locked dependencies once before building
 offline. With sibling checkouts, you can use
-`jihoop fetch --local compress ../compress --local image ../image` instead.
+`jihoop fetch --locked --local canvas ../canvas --local compress ../compress --local image ../image --local tui ../tui` instead.
 
 ```sh
-jihoop fetch
+jihoop fetch --locked
 jihoop build --offline
 out/hello
 ```
@@ -47,7 +51,7 @@ from the same Jihoop primitives. The [counter](../examples/counter.jhp)
 is a smaller starting point. Run it from the checkout with
 `jihoop run examples/counter.jhp`.
 
-- Run `jihoop build --list` for the landscape, counter and image viewer
+- Run `jihoop build --list` for the file browser, landscape, counters and image viewer
   targets. Use `jihoop ci --offline` to check the default suite at both
   optimization levels.
 - Opening a window requires a Wayland compositor. `WAYLAND_DISPLAY` defaults to
@@ -62,10 +66,10 @@ is a smaller starting point. Run it from the checkout with
 ## Draw in your own project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.
-To use the published `v0.7.0` tag instead, run
+To use the published `v1.0.0` tag instead, run
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.7.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.0.0
 ```
 
 Commit `project.jhp` and `jihoop.lock` together. Import the
@@ -80,6 +84,14 @@ from the locked gui commit. For a local build, run
 Keep a zeroed `ui.Window` at a stable address on one
 thread. Call `ui.open(&w, title, width, height, argv + argc + 1)` for a
 window or `ui.offscreen(&w, width, height)` for a display-free target.
+
+To redraw only a changed area, call `ui.damage(&w, box)` after
+`ui.clear` for each old and new bound, then describe the complete picture
+and present. Omit damage to redraw everything. After a successful present,
+`ui.visible_damage(&w)` reports the application's changes in buffer pixels.
+`ui.buffer_repair(&w)` includes old changes that the chosen slot missed.
+`ui.stats(&w)` counts rendered pixels, upload and copy bytes, and elapsed
+nanoseconds. A new slot can need a full render even for a small update.
 
 1. Load a TrueType face with `ui.load_font(&w, path)`. Prepare a zeroed
    `ui.Label` with `ui.prepare(&w, &label, face, 18, "안녕하세요")`.

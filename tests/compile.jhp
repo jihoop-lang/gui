@@ -20,8 +20,15 @@ pub fn test_image(ctx: *Context) { compile(ctx, "examples/image.jhp"); }
 // Compile the UTF-8 samples without opening a display or loading emoji fonts.
 pub fn test_emoji(ctx: *Context) { compile(ctx, "tests/emoji.jhp"); }
 
-// Compile the Vulkan readback client.
-pub fn test_gpu(ctx: *Context) { compile(ctx, "tests/gpu.jhp"); }
-
 // Compile the pixel comparison client.
 pub fn test_render(ctx: *Context) { compile(ctx, "tests/render.jhp"); }
+
+// Compile the standalone widget runner and typed counter.
+pub fn test_actions(ctx: *Context) { compile(ctx, "examples/actions.jhp"); }
+
+// Print explorer arguments without touching a display, reject a missing snapshot destination.
+pub fn test_explorer(ctx: *Context) {
+    let bin = compile(ctx, "examples/explorer.jhp")
+    expect_command(ctx, [bin, "--help"], 0, includes("explorer [--pick] [PATH]"), AnyOutput)
+    expect_command(ctx, [bin, "--snapshot"], 2, includes("FILE.bmp"), AnyOutput)
+}

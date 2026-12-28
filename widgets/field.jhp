@@ -1,0 +1,365 @@
+// Single-line input for both widget trees and applications that own their
+// event loops. All byte offsets refer to UTF-8. Only the field's arena
+// retains text between events, including a compositor's temporary preedit.
+import "../mod.jhp" as g
+import "style.jhp" { Theme }
+import std.arena as mem
+import std.bytes { ascii_lower, copy_bytes }
+import std.string { append, view }
+import std.utf8
+import tui
+
+pub type Edit = Changed | Handled | Unhandled | InvalidText | TooLong | PasteUnavailable
+
+pub struct Field {
+    input: *mem.Buffer, pending: *mem.Buffer
+    cursor: i64, anchor: i64, begin: i64, end: i64
+    limit: i64, paste: bool, discard: bool
+    private retired: bool
+    private offset: i64, private left: i64, private box: g.Rect
+    private stops: *Stop, private count: i64, private capacity: i64, private dragging: bool
+    private face: *g.Face, private scale: i64, private size: i64
+}
+
+struct Stop { x: i64, byte: i64 }
+
+pub fn field(a: *mem.Arena, limit: i64) -> *Field {
+    if a == null || limit < 1 || limit > g.CLIPBOARD_LIMIT { return null }
+    let f = mem.alloc_one(Field, a)
+    f.input = mem.buffer(a)
+    f.pending = mem.buffer(a)
+    f.limit = limit
+    f
+}
+
+pub fn value(f: *Field) -> str { str(view(f.input)) }
+
+fn valid(s: str) -> bool {
+    var i = 0
+    while i < s.len {
+        let cp = utf8.decode_at(s, i)
+        if !cp.valid || !tui.printable(cp.code) { return false }
+        i += cp.width
+    }
+    true
+}
+
+fn cancel(f: *Field) {
+    f.pending.len = 0
+    f.begin = 0
+    f.end = 0
+    f.discard = f.paste
+    f.dragging = false
+}
+
+// A host can disappear while the window that supplied its text input
+// continues running. Keep the field alive through the outstanding reply.
+pub fn retire(f: *Field) {
+    if f == null { return }
+    if f.pending.len != 0 { f.retired = true }
+    cancel(f)
+}
+
+// Route each event here before giving it to a new input target. A pending
+// paste has its own request. An unfinished IME sequence can still end in
+// a commit after the field goes away. A fresh preedit or user action starts
+// a new sequence. Never eat the first commit after an ordinary dismissal.
+pub fn late_input(f: *Field, event: g.Event) -> bool {
+    if f == null { return false }
+    match event {
+        g.Clipboard(_, _) => {
+            if !f.paste || !f.discard { return false }
+            f.paste = false
+            f.discard = false
+            return true
+        }
+        g.Commit(_, _) => {
+            if f.retired { f.retired = false; return true }
+        }
+        g.Preedit(_, n, _, _) => {
+            let cancelled = f.retired && n == 0
+            f.retired = false
+            return cancelled
+        }
+        g.Focus(active) => { if active { f.retired = false } }
+        g.Stroke(_, _) => { f.retired = false }
+        g.Key(_) => { f.retired = false }
+        g.Click(_, _) => { f.retired = false }
+        _ => {}
+    }
+    false
+}
+
+// Replace atomically. The source may be a substring of the current value.
+pub fn set_value(f: *Field, s: str) -> bool {
+    if f == null || s.len > f.limit || !valid(s) { return false }
+    cancel(f)
+    f.input.len = 0
+    append(f.input, s)
+    f.cursor = s.len
+    f.anchor = s.len
+    f.offset = 0
+    f.count = 0
+    true
+}
+
+fn first(f: *Field) -> i64 { if f.cursor < f.anchor { f.cursor } else { f.anchor } }
+fn last(f: *Field) -> i64 { if f.cursor > f.anchor { f.cursor } else { f.anchor } }
+
+fn forward(f: *Field, at: i64) -> i64 {
+    if at >= f.input.len { return f.input.len }
+    at + tui.glyph(f.input.data + at, f.input.len - at).bytes
+}
+
+fn back(f: *Field) -> i64 {
+    if f.count == 0 { return tui.previous(f.input.data, f.cursor) }
+    var lo = 0
+    var hi = f.count
+    while lo < hi {
+        let i = lo + (hi - lo) / 2
+        if f.stops[i].byte < f.cursor { lo = i + 1 } else { hi = i }
+    }
+    if lo == 0 { 0 } else { f.stops[lo - 1].byte }
+}
+
+// Inserting a joiner or removing text between two regional indicators can
+// turn a formerly valid boundary into the middle of a visible character.
+fn boundary_after(f: *Field, at: i64) -> i64 {
+    if at == 0 || at == f.input.len { return at }
+    var i = 0
+    while i < at { i = forward(f, i) }
+    i
+}
+
+fn move(f: *Field, at: i64, selecting: bool) -> Edit {
+    f.cursor = at
+    if !selecting { f.anchor = at }
+    Handled
+}
+
+fn replace(f: *Field, s: str) -> Edit {
+    let lo = first(f)
+    let hi = last(f)
+    let b = f.input
+    if s.len > f.limit - (b.len - hi + lo) { return TooLong }
+    if !valid(s) { return InvalidText }
+    if lo == hi && s.len == 0 { return Handled }
+    let delta = s.len - (hi - lo)
+    if delta > 0 {
+        mem.reserve(b, delta)
+        var i = b.len
+        while i > hi { i -= 1; b.data[i + delta] = b.data[i] }
+    } else if delta < 0 {
+        copy_bytes(b.data + hi + delta, b.data + hi, b.len - hi)
+    }
+    for i, byte in s { b.data[lo + i] = byte }
+    b.len += delta
+    f.cursor = boundary_after(f, lo + s.len)
+    f.anchor = f.cursor
+    f.count = 0
+    Changed
+}
+
+fn key(f: *Field, w: *g.Window, code: i64, mods: i64) -> Edit {
+    let ctrl = mods == g.CTRL
+    let shift = mods == g.SHIFT
+    let c = if code >= 0 && code < 128 { ascii_lower(code as u8) } else { 0 as u8 }
+    if ctrl && c == 'u' {
+        let changed = f.input.len > 0
+        set_value(f, "")
+        return if changed { Changed } else { Handled }
+    }
+    if f.pending.len != 0 { return Unhandled }
+    if (ctrl && c == 'v') || (shift && code == g.INSERT) {
+        if f.paste { return Handled }
+        if w == null || !g.request_paste(w) { return PasteUnavailable }
+        f.paste = true
+        f.discard = false
+        return Handled
+    }
+    if ctrl && c == 'a' { f.anchor = 0; f.cursor = f.input.len; return Handled }
+    if ctrl && (c == 'c' || c == 'x') {
+        if f.anchor == f.cursor { return Unhandled }
+        if w == null || !g.copy_text(w, f.input.data + first(f), last(f) - first(f)) { return PasteUnavailable }
+        return if c == 'x' { replace(f, "") } else { Handled }
+    }
+    if mods != 0 && !shift { return Unhandled }
+    if code == g.HOME { return move(f, 0, shift) }
+    if code == g.END { return move(f, f.input.len, shift) }
+    if code == g.LEFT {
+        let at = if !shift && f.cursor != f.anchor { first(f) } else { back(f) }
+        return move(f, at, shift)
+    }
+    if code == g.RIGHT {
+        let at = if !shift && f.cursor != f.anchor { last(f) } else { forward(f, f.cursor) }
+        return move(f, at, shift)
+    }
+    if code == 8 || code == g.DELETE {
+        if f.cursor == f.anchor {
+            f.anchor = if code == 8 { back(f) } else { forward(f, f.cursor) }
+        }
+        return replace(f, "")
+    }
+    if code > 0x10ffff || !tui.printable(code) { return Unhandled }
+    var bytes = zeroed([4]u8)
+    let n = utf8.encode(code, &bytes)
+    if n == 0 { return InvalidText }
+    replace(f, str(bytes[..n]))
+}
+
+fn boundary(s: str, at: i64) -> bool {
+    at >= 0 && at <= s.len && (at == s.len || (s[at] & 192) != 128)
+}
+
+fn preedit(f: *Field, s: str, start: i64, end: i64) -> Edit {
+    if s.len > 65536 { return TooLong }
+    if !valid(s) || !((start == -1 && end == -1) || (boundary(s, start) && boundary(s, end))) {
+        return InvalidText
+    }
+    f.pending.len = 0
+    append(f.pending, s)
+    f.begin = start
+    f.end = end
+    Handled
+}
+
+fn locate(f: *Field, x: i64) -> i64 {
+    if f.count == 0 { return f.input.len }
+    let local = x - f.left
+    var lo = 0
+    var hi = f.count - 1
+    while lo < hi {
+        let i = lo + (hi - lo) / 2
+        if local * 2 < f.stops[i].x + f.stops[i+1].x { hi = i }
+        else { lo = i + 1 }
+    }
+    f.stops[lo].byte
+}
+
+// A missing window is fine for pure editing. Delivery of a paste after
+// losing focus still consumes that reply without modifying any field.
+pub fn edit(f: *Field, w: *g.Window, event: g.Event) -> Edit {
+    if f == null { return Unhandled }
+    match event {
+        g.Stroke(code, mods) => { return key(f, w, code, mods) }
+        g.Key(code) => { return key(f, w, code, 0) }
+        g.Focus(focused) => { if !focused { cancel(f) } }
+        g.Preedit(p, n, start, end) => {
+            if n < 0 || (p == null && n != 0) { return InvalidText }
+            return preedit(f, str(slice_from(p, n)), start, end)
+        }
+        g.Commit(p, n) => {
+            f.pending.len = 0
+            if p == null || n <= 0 { return InvalidText }
+            return replace(f, str(slice_from(p, n)))
+        }
+        g.Clipboard(p, n) => {
+            if !f.paste { return Unhandled }
+            f.paste = false
+            if f.discard { f.discard = false; return Handled }
+            if n <= 0 || p == null { return PasteUnavailable }
+            return replace(f, str(slice_from(p, n)))
+        }
+        g.Click(x, y) => {
+            if f.pending.len == 0 && g.contains(f.box, x, y) {
+                f.dragging = true
+                return move(f, locate(f, x), false)
+            }
+        }
+        g.Motion(x, _) => { if f.dragging { return move(f, locate(f, x), true) } }
+        g.Release(x, _) => {
+            if f.dragging { f.dragging = false; return move(f, locate(f, x), true) }
+        }
+        _ => {}
+    }
+    Unhandled
+}
+
+// Use the same run as the painter so kerning, Hangul composition and
+// fractional display scales agree with the cursor and pointer positions.
+fn remember_stops(f: *Field, label: *g.Label) {
+    if f.count > 0 && f.face == label.face && f.scale == label.scale && f.size == label.size { return }
+    f.face = label.face
+    f.scale = label.scale
+    f.size = label.size
+    f.count = 0
+    mem.reserve_array(Stop, f.input.arena, &f.stops, 0, &f.capacity, f.input.len + 1)
+    var byte = 0
+    while byte <= f.input.len {
+        f.stops[f.count] = Stop { x: g.caret_x(label, byte), byte }
+        f.count += 1
+        if byte == f.input.len { break }
+        byte = forward(f, byte)
+    }
+}
+
+fn strip(w: *g.Window, box: g.Rect, start: i64, end: i64, y: i64, height: i64, ink: i64) -> bool {
+    let left = if start < box.x { box.x } else { start }
+    let right = if end > box.x + box.width { box.x + box.width } else { end }
+    right <= left || g.fill(w, g.rect(left, y, right - left, height), ink)
+}
+
+fn paint(w: *g.Window, f: *Field, label: *g.Label, box: g.Rect, focused: bool, theme: Theme) -> bool {
+    let preview = focused && f.pending.len > 0
+    if !preview { remember_stops(f, label) }
+    let empty = !preview && f.input.len == 0
+    let point = if preview { first(f) + (if f.begin < 0 { 0 } else { f.begin }) } else { f.cursor }
+    let anchor = if preview { first(f) + (if f.end < 0 { 0 } else { f.end }) } else { f.anchor }
+    let caret = g.caret_x(label, point)
+    let other = g.caret_x(label, anchor)
+    let start = if caret < other { caret } else { other }
+    let end = if caret > other { caret } else { other }
+    if f.offset > caret { f.offset = caret }
+    if caret + 2 > box.width + f.offset { f.offset = caret + 2 - box.width }
+    if label.width + 2 < box.width + f.offset {
+        f.offset = if label.width + 2 > box.width { label.width + 2 - box.width } else { 0 }
+    }
+    let x = box.x - f.offset
+    f.left = x
+    let y = box.y + (box.height - label.height) / 2
+    if focused && !strip(w, box, x + start, x + end, y, label.height, theme.selected) { return false }
+    if empty {
+        let hint_x = if focused { box.x + 4 } else { box.x }
+        if !g.text(w, label, hint_x, y, theme.muted) { return false }
+    } else if !g.text_scrolled(w, label, box.x, y, f.offset, theme.text) { return false }
+    if preview {
+        let lo = g.caret_x(label, first(f))
+        let hi = g.caret_x(label, first(f) + f.pending.len)
+        if !strip(w, box, x + lo, x + hi, y + label.height - 1, 1, theme.accent) { return false }
+    }
+    if focused && (!preview || f.begin >= 0) {
+        let cursor = g.rect(x + caret, y, 2, label.height)
+        g.text_cursor(w, cursor)
+        if !g.fill(w, cursor, theme.accent) { return false }
+    }
+    true
+}
+
+// Paint inside the caller's frame. An unfocused preview never becomes
+// part of the committed query or dictates the width of the empty hint.
+pub fn draw_field(w: *g.Window, f: *Field, box: g.Rect, face: *g.Face, pixels: i64,
+                  hint: str, focused: bool, theme: Theme) -> bool {
+    if w == null || f == null || face == null || box.width < 0 || box.height < 0 { return false }
+    f.box = box
+    if box.width == 0 || box.height == 0 { return true }
+    let edge = if focused { theme.accent } else { theme.edge }
+    if !theme.transparent && (!g.rounded(w, box, theme.radius, theme.raised) ||
+       !g.stroke(w, box, theme.radius, 1.0, edge)) { return false }
+    let pad = if theme.transparent { 0 } else { theme.pad }
+    if pad < 0 || pad > 1048576 || box.width < 2 * pad + 2 { return true }
+    let area = g.rect(box.x + pad, box.y, box.width - 2 * pad, box.height)
+    if !g.clip(w, area) { return false }
+    let temp = mem.arena()
+    let text = mem.buffer(temp)
+    if focused && f.pending.len > 0 {
+        append(text, value(f)[..first(f)])
+        append(text, view(f.pending))
+        append(text, value(f)[last(f)..])
+    } else if f.input.len > 0 { append(text, value(f)) }
+    else { append(text, hint) }
+    var label = zeroed(g.Label)
+    let ok = g.prepare(w, &label, face, pixels, mem.as_c_string(text)) && paint(w, f, &label, area, focused, theme)
+    g.release(&label)
+    mem.release(temp)
+    g.unclip(w) && (ok || g.atlas_full(w))
+}

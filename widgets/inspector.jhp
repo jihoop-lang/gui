@@ -1,0 +1,81 @@
+// Capture device counters and regions before enabling the overlay. Its
+// own labels and highlights never contribute to widget change records.
+fn freeze(s: *State) {
+    s.metrics = g.stats(s.window)
+    s.visible = g.visible_damage(s.window)
+    s.repaired = g.buffer_repair(s.window)
+    s.last_scale = max(1, s.current.scale)
+    s.snapshot_count = s.current.count_changes
+    s.snapshot = s.current.changes
+}
+
+fn outline(s: *State, region: *g.Region, color: i64, width: f32) -> bool {
+    for i in 0..region.count {
+        let r = region.boxes[i]
+        let scale = s.last_scale
+        let x = (r.x * 120 + scale / 2) / scale
+        let y = (r.y * 120 + scale / 2) / scale
+        let end = ((r.x + r.width) * 120 + scale / 2) / scale
+        let bottom = ((r.y + r.height) * 120 + scale / 2) / scale
+        if !g.stroke(s.window, g.rect(x, y, end - x, bottom - y), 0, width, color) { return false }
+    }
+    true
+}
+
+fn highlight(s: *State) -> bool {
+    let w = s.window
+    let f = &s.current
+    let area = f.root.clip
+    let a = f.arena
+    let orange = 0xffb36c
+    let violet = 0xb19bff
+    let mint = 0x7fe8c7
+    if !outline(s, &s.repaired, violet, 3.0) || !outline(s, &s.visible, orange, 1.5) { return false }
+    for i in 0..f.count_changes {
+        if !faded(w, f.changes[i].area, mint, 0.10) { return false }
+    }
+    let info = describe(s, s.pointer_x, s.pointer_y)
+    let r = info.bounds
+    let shown = s.inside && info.found
+    if shown && !g.stroke(w, info.clip, 2, 2.0, mint) { return false }
+    let width = min(378, area.width)
+    let height = min(220, area.height)
+    let x = if s.pointer_x < area.x + area.width / 2 { area.x + area.width - width } else { area.x }
+    let y = if s.pointer_y < area.y + area.height / 2 { area.y + area.height - height } else { area.y }
+    let bg = g.rect(x, y, width, height)
+    if !g.rounded(w, bg, 8, 0x0a1020) || !g.stroke(w, bg, 8, 1.0, 0x46516c) { return false }
+    let state: str = if s.paused { "Paused" } else { "Live" }
+    let stats = s.metrics
+    let title = format(a, f"Inspector    {state}    {f.count_changes} current changes")
+    let target: str = if shown {
+        format(a, f"{info.kind}  #{info.id}    Item {info.item}    Depth {info.depth}")
+    } else { "Move over a view to inspect its bounds" }
+    var source: str = "No prior widget change here"
+    for i in 0..s.snapshot_count {
+        let change = s.snapshot[i]
+        if s.inside && g.contains(change.area, s.pointer_x, s.pointer_y) {
+            source = format(a, f"Previous change    #{change.id}    Item {change.item}")
+        }
+    }
+    let micros = stats.frame_ns / 1000
+    let labels = [title, target,
+        format(a, f"{r.width} × {r.height} at {r.x}, {r.y}    Focus #{s.focus}    Scale {f.scale}/120"),
+        source,
+        format(a, f"Last app frame    {micros} µs"),
+        format(a, f"Visible damage    {stats.damage_pixels} pixels"),
+        format(a, f"Buffer repair    {stats.render_pixels} pixels"),
+        format(a, f"{stats.upload_bytes} B uploaded    {stats.copy_bytes} B copied"),
+        "F11 pause    F10 step    F12 close"]
+    for i, text in labels {
+        let ink = if i == 0 { mint } else if i == 5 { orange } else if i == 6 { violet }
+                  else if i == 8 { 0xa1adbf } else { 0xf1f4fb }
+        if !line(s, text, g.rect(x + 14, y + 10 + i * 22, width - 28, 22), 14, i == 0, ink, -1) { return false }
+    }
+    true
+}
+
+fn draw_inspector(s: *State) -> bool {
+    if !g.clip(s.window, s.current.root.clip) { return false }
+    let ok = highlight(s)
+    g.unclip(s.window) && ok
+}

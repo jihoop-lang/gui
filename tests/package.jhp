@@ -1,24 +1,14 @@
-import "../testing/fixture.jhp" { consumer, shaders }
+import "../testing/fixture.jhp" { consumer, compile }
 import std.build { stage }
-import std.task { Context, jihoop, read }
-import std.testing { expect_equal, expect_dynamic_image }
+import "../project.jhp" { project }
+import std.task { Context, jihoop, read, capture }
+import std.testing { expect_equal, expect_dynamic_image, expect_command, exact, includes }
 
-// Compare both SPIR-V modules byte for byte at -O0 and -O3.
-pub fn test_shaders(ctx: *Context) {
-    shaders(ctx, "-O0", "debug-")
-    shaders(ctx, "-O3", "optimized-")
-    for name in ["vertex.spv", "fragment.spv"] {
-        let debug = read(ctx, format(ctx.mem, f"{ctx.tmp}/debug-{name}"))
-        let optimized = read(ctx, format(ctx.mem, f"{ctx.tmp}/optimized-{name}"))
-        expect_equal(debug, optimized)
-    }
-}
-
-// Inspect the window example for both Linux architectures.
+// Inspect the installed file browser for both Linux architectures.
 pub fn test_linux(ctx: *Context) {
     for target in ["aarch64", "x86_64"] {
-        let path = format(ctx.mem, f"{ctx.tmp}/hello-{target}")
-        jihoop(ctx, ["build", "--offline", "-O3", "--target", target, "examples/hello.jhp", "-o", path])
+        let path = format(ctx.mem, f"{ctx.tmp}/gui-{target}")
+        jihoop(ctx, ["build", "--offline", "-O3", "--target", target, project().entry, "-o", path])
         expect_dynamic_image(path, target)
     }
 }
@@ -30,8 +20,20 @@ pub fn test_import(ctx: *Context) { consumer(ctx) }
 pub fn test_assets(ctx: *Context) {
     let dest = format(ctx.mem, f"{ctx.tmp}/stage")
     stage(ctx, dest)
+    expect_equal(capture(ctx, [format(ctx.mem, f"{dest}/bin/gui"), "--version"]),
+                 format(ctx.mem, f"gui {project().version}\n"))
     for name in ["NanumGothic-Regular.ttf", "NanumGothic-Bold.ttf", "OFL.txt"] {
         let source = format(ctx.mem, f"assets/{name}")
         expect_equal(read(ctx, format(ctx.mem, f"{dest}/{source}")), read(ctx, source))
     }
+}
+
+// Describe both installed examples without a display and reject malformed invocations.
+pub fn test_command(ctx: *Context) {
+    let bin = compile(ctx, project().entry)
+    expect_command(ctx, [bin, "--help"], 0, includes("--files --snapshot FILE.bmp"), exact(""))
+    expect_command(ctx, [bin, "--files", "--help"], 0, includes("--pick"), exact(""))
+    expect_command(ctx, [bin, "--files", "--snapshot"], 2, includes("FILE.bmp"), exact(""))
+    expect_command(ctx, [bin, "--landscape", "--bad"], 2, exact(""), includes("--landscape"))
+    expect_command(ctx, [bin, "--landscape", "--smoke", "--snapshot"], 2, exact(""), includes("--landscape"))
 }

@@ -4,12 +4,16 @@
 
 ## 경량 canvas 선택하기
 
-컴포지터용 경량 [Canvas](https://github.com/jihoop-lang/jway/tree/v0.4.0/canvas)는 jway에서 관리합니다.
-기존 `import canvas as ui`를 유지하려면 경로를 `../jway/canvas`로 바꾸세요.
-jway를 이미 의존성으로 등록했다면 `import jway.canvas as ui`를 써도 됩니다.
+글자와 이미지, 직접 그리기에는 `import gui as ui`를 씁니다.
+배치와 컨트롤, 입력란이 필요하면 `import gui.widgets as widgets`를
+추가하세요. 같은 창과 프레임을 공유합니다. jway 서버는 선택 사항입니다.
 
-글자, 이모지, 버튼, 이미지 파일과 GIF 재생이 필요하면 `import gui as ui`를 쓰세요.
-gui는 자체 렌더러를 사용하며 헤드리스 테스트에서만 jway 컴포지터를 실행합니다.
+Vulkan과 Wayland만 필요하면
+`jihoop add canvas git https://github.com/jihoop-lang/canvas.git tag v0.1.0`으로
+[canvas 0.1.0](https://github.com/jihoop-lang/canvas/tree/v0.1.0)을 추가하고
+`import canvas as ui`를 쓰세요. 여러 패키지에서 canvas를 쓰면 같은 커밋으로
+고정합니다. 이전에 `gui.vulkan`과 `gui.wayland`의 내부 모듈을 직접
+가져왔다면 해당 경로의 첫 부분을 `canvas`로 바꾸세요.
 
 ## 풍경 예제 실행
 
@@ -20,11 +24,11 @@ Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
 예제 실행에는 C 컴파일러, 셰이더 컴파일러, Vulkan SDK, 시스템 글꼴이 필요 없습니다.
 키보드 배열을 반영하는 입력 기능과 해당 검사에는 `libxkbcommon.so.0`도 필요합니다.
 
-다음 명령으로 풍경 예제와 글꼴을 설치하고 Wayland에서 실행하세요.
+파일 탐색기와 풍경 예제, 글꼴을 함께 설치합니다.
 
 ```sh
 jihoop install gui
-jihoop tool run gui
+gui --landscape
 ```
 
 카탈로그로 설치하는 첫 명령은 `jihoop install https://github.com/jihoop-lang/gui.git --branch main`과 같습니다.
@@ -32,10 +36,10 @@ jihoop tool run gui
 
 로컬에서 빌드할 때는 먼저 잠금 파일에 기록된 의존성을 가져온 뒤 오프라인으로 빌드합니다.
 이웃 저장소가 있다면 첫 명령 대신
-`jihoop fetch --local compress ../compress --local image ../image`를 실행해도 됩니다.
+`jihoop fetch --locked --local canvas ../canvas --local compress ../compress --local image ../image --local tui ../tui`를 실행해도 됩니다.
 
 ```sh
-jihoop fetch
+jihoop fetch --locked
 jihoop build --offline
 out/hello
 ```
@@ -46,7 +50,7 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 만듭니다. 더 작은 [카운터 예제](../../examples/counter.jhp)는 저장소 루트에서
 `jihoop run examples/counter.jhp`로 실행합니다.
 
-- `jihoop build --list`로 풍경, 카운터, 이미지 뷰어 대상 목록을 확인하세요.
+- `jihoop build --list`로 파일 탐색기, 풍경, 카운터, 이미지 뷰어 대상 목록을 확인하세요.
   `jihoop ci --offline`은 두 최적화 수준에서 기본 검사를 실행합니다.
 - 창을 열려면 Wayland 컴포지터가 필요합니다. `WAYLAND_DISPLAY`의 기본값은
   `wayland-0`입니다. 상대 경로는 `XDG_RUNTIME_DIR`에서 찾습니다.
@@ -60,10 +64,10 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 ## 내 프로젝트에서 그리기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
-출시된 `v0.7.0` 태그를 쓰려면 대신 다음 명령을 실행하세요.
+출시된 `v1.0.0` 태그를 쓰려면 대신 다음 명령을 실행하세요.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.7.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.0.0
 ```
 
 `project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
@@ -78,6 +82,14 @@ jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.7.0
 `zeroed(ui.Window)`로 만든 창을 한 스레드에서 같은 주소에 보관하세요.
 창을 열 때는 `ui.open(&w, title, width, height, argv + argc + 1)`을,
 화면 없이 그릴 때는 `ui.offscreen(&w, width, height)`를 호출합니다.
+
+일부만 갱신하려면 `ui.clear` 뒤에 이전 위치와 새 위치 각각에 대해
+`ui.damage(&w, box)`를 호출합니다. 장면 전체를 그리는 명령을 보낸 다음
+프레임을 제출하세요. 변경 영역을 지정하지 않으면 전체를 갱신합니다.
+제출이 성공하면 `ui.visible_damage(&w)`에서 앱의 변경 영역을 버퍼 픽셀로
+확인할 수 있습니다. `ui.buffer_repair(&w)`에는 이번 버퍼가 놓친 이전 변경까지
+포함됩니다. 새 버퍼는 작은 변경에도 전체를 그릴 수 있습니다. `ui.stats(&w)`는
+렌더링한 픽셀 수, 업로드와 복사 바이트 수, 경과 시간(ns)을 알려 줍니다.
 
 1. `ui.load_font(&w, path)`로 글꼴을 엽니다. 0으로 초기화한 `ui.Label`에
    `ui.prepare(&w, &label, face, 18, "안녕하세요")`로 글자를 준비합니다.

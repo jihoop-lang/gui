@@ -1,0 +1,286 @@
+import "../widgets.jhp" as ui
+import "../mod.jhp" as g
+import std.testing { expect, expect_equal }
+import std.arena as mem
+
+type Action = New | Filter | Confirm | Close | Select(i64) | Open(i64)
+
+fn choose(id: i64) -> Action { Select(id) }
+fn open(id: i64) -> Action { Open(id) }
+
+fn sent(reply: ui.Reply(Action), expected: Action) {
+    match reply {
+        ui.Emit(a) => expect_equal(a, expected)
+        _ => expect(false)
+    }
+}
+
+fn consumed(reply: ui.Reply(Action)) {
+    match reply {
+        ui.Used => {}
+        _ => expect(false)
+    }
+}
+
+fn picker(h: *ui.Host(Action), f: *ui.Field, rows: []ui.Item, selection: i64, now: i64) {
+    ui.begin(h, now)
+    let field = ui.text_field(h, 10, f, "Search", Filter)
+    let list = ui.grow(ui.list(h, 11, rows, selection, choose), 1)
+    ui.results(field, list)
+    ui.on_open(h, list, open)
+    expect(ui.layout(h, ui.column(h, [field, list]), g.rect(0, 0, 300, 200)))
+}
+
+// A pressed item survives reordering, but never opens a different row or a removed item.
+pub fn test_reorder() {
+    let a = mem.arena()
+    let h = ui.host(Action, null, null, null, ui.dark())
+    let f = ui.field(a, 256)
+    var rows = [ui.item(15, "One"), ui.item(21, "Two")]
+    var sorted = [rows[1], rows[0]]
+    picker(h, f, rows[..], 0, 0)
+    let y = ui.lookup(h, 11).bounds.y + 3
+    consumed(ui.event(h, g.Click(4, y)))
+    picker(h, f, sorted[..], 0, 20)
+    consumed(ui.event(h, g.Release(4, y)))
+    consumed(ui.event(h, g.Click(4, y)))
+    picker(h, f, rows[..], 0, 30)
+    sent(ui.event(h, g.Release(4, y + 36)), Select(21))
+    consumed(ui.event(h, g.Click(4, y)))
+    picker(h, f, rows[1..], 0, 40)
+    picker(h, f, rows[..], 0, 50)
+    consumed(ui.event(h, g.Release(4, y)))
+    consumed(ui.event(h, g.Click(4, y)))
+    sent(ui.event(h, g.Release(4, y)), Select(15))
+    picker(h, f, rows[..], 15, 75)
+    consumed(ui.event(h, g.Click(4, y)))
+    sent(ui.event(h, g.Release(4, y)), Open(15))
+    ui.release(h)
+    mem.release(a)
+}
+
+// Keep keyboard focus on a search field while the model follows the selected ID.
+pub fn test_picker() {
+    let a = mem.arena()
+    let h = ui.host(Action, null, null, null, ui.dark())
+    let f = ui.field(a, 256)
+    var rows = [ui.item(15, "한글"), ui.item(21, "한자")]
+    picker(h, f, rows[..], 15, 0)
+    expect_equal(ui.focus_id(h), 10)
+    consumed(ui.event(h, g.Preedit("하", 3, 3, 3)))
+    consumed(ui.event(h, g.Key(13)))
+    expect_equal(ui.value(f), "")
+    sent(ui.event(h, g.Commit("한", 3)), Filter)
+    expect_equal(ui.value(f), "한")
+    sent(ui.event(h, g.Stroke(g.DOWN, 0)), Select(21))
+    picker(h, f, rows[..], 21, 40)
+    expect_equal(ui.focus_id(h), 10)
+    sent(ui.event(h, g.Key(13)), Open(21))
+    consumed(ui.event(h, g.Stroke(9, 0)))
+    expect_equal(ui.focus_id(h), 11)
+    sent(ui.event(h, g.Key(g.HOME)), Select(15))
+    consumed(ui.event(h, g.Stroke(9, g.SHIFT)))
+    expect_equal(ui.focus_id(h), 10)
+    ui.release(h)
+    mem.release(a)
+}
+
+// Focus loss cancels composition. A pending clipboard reply cannot enter the new field.
+pub fn test_blur() {
+    let a = mem.arena()
+    let h = ui.host(Action, null, null, null, ui.dark())
+    let f = ui.field(a, 256)
+    let other = ui.field(a, 256)
+    ui.begin(h, 0)
+    let a1 = ui.text_field(h, 1, f, "A", Filter)
+    let a2 = ui.text_field(h, 2, other, "B", Filter)
+    ui.submit(h, a2, Confirm)
+    expect(ui.layout(h, ui.row(h, [a1, a2]), g.rect(0, 0, 320, 54)))
+    f.paste = true
+    consumed(ui.event(h, g.Preedit("가", 3, 0, 3)))
+    expect(ui.focus(h, 2))
+    expect_equal(f.pending.len, 0)
+    consumed(ui.event(h, g.Commit("가", 3)))
+    expect_equal(ui.value(other), "")
+    consumed(ui.event(h, g.Clipboard("hello", 5)))
+    expect(!f.paste)
+    expect_equal(ui.value(other), "")
+    sent(ui.event(h, g.Key(13)), Confirm)
+    consumed(ui.event(h, g.Preedit("ㄱ", 3, -1, -1)))
+    ui.event(h, g.Focus(false))
+    expect_equal(other.pending.len, 0)
+    ui.event(h, g.Commit("x", 1))
+    expect_equal(ui.value(other), "")
+    ui.release(h)
+    mem.release(a)
+}
+
+fn dialog(h: *ui.Host(Action), opened: bool, now: i64) {
+    ui.begin(h, now)
+    let base = ui.row(h, [ui.button(h, 1, "New", New), ui.button(h, 2, "Filter", Filter)])
+    ui.shortcut(h, 'n', g.CTRL, New)
+    var root = base
+    if opened {
+        let body = ui.column(h, [ui.button(h, 4, "OK", Confirm), ui.disabled(ui.button(h, 5, "Skip", New), true),
+                                 ui.button(h, 6, "Cancel", Close)])
+        root = ui.dialog(h, 3, base, body, Close)
+    }
+    expect(ui.layout(h, root, g.rect(0, 0, 400, 240)))
+}
+
+// A dialog traps Tab and shortcuts, dismisses outside and restores focus on close.
+pub fn test_dialog() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    dialog(h, false, 0)
+    expect(ui.focus(h, 2))
+    sent(ui.event(h, g.Stroke('N', g.CTRL)), New)
+    dialog(h, true, 10)
+    expect_equal(ui.focus_id(h), 4)
+    expect(!ui.focus(h, 2))
+    sent(ui.event(h, g.Key(32)), Confirm)
+    consumed(ui.event(h, g.Key(9)))
+    expect_equal(ui.focus_id(h), 6)
+    consumed(ui.event(h, g.Key(9)))
+    expect_equal(ui.focus_id(h), 4)
+    consumed(ui.event(h, g.Stroke('n', g.CTRL)))
+    sent(ui.event(h, g.Key(27)), Close)
+    sent(ui.event(h, g.Click(4, 4)), Close)
+    dialog(h, false, 20)
+    consumed(ui.event(h, g.Release(4, 4)))
+    expect_equal(ui.focus_id(h), 2)
+    ui.release(h)
+}
+
+// Clamp the dragged divider to both panes' minima and retain it across frames.
+pub fn test_split() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    for i in 0..3 {
+        ui.begin(h, i * 10)
+        let a = ui.minimum(ui.space(h), 40, 0)
+        let b = ui.minimum(ui.space(h), 60, 0)
+        expect(ui.layout(h, ui.split(h, 1, a, b, 100), g.rect(0, 0, 240, 80)))
+        if i == 0 {
+            expect_equal(a.bounds.width, 100)
+            consumed(ui.event(h, g.Click(104, 30)))
+            consumed(ui.event(h, g.Motion(500, 30)))
+            consumed(ui.event(h, g.Release(500, 30)))
+        } else if i == 1 {
+            expect_equal(b.bounds.width, 60)
+            consumed(ui.event(h, g.Key(g.LEFT)))
+        } else {
+            expect_equal(b.bounds.width, 76)
+        }
+    }
+    ui.release(h)
+}
+
+// Fixed-point wheel deltas accumulate. Keyboard traversal reveals an offscreen child.
+pub fn test_scroll() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    ui.begin(h, 0)
+    let rows = [ui.item(1, "One"), ui.item(2, "Two"), ui.item(3, "Three"), ui.item(4, "Four")]
+    let list = ui.table(h, 1, rows[..], 0, choose)
+    expect(ui.layout(h, list, g.rect(0, 0, 260, 72)))
+    consumed(ui.event(h, g.Motion(3, 3)))
+    consumed(ui.event(h, g.Scroll(0, 128)))
+    consumed(ui.event(h, g.Scroll(0, 256 * 35 + 128)))
+    expect_equal(ui.visible(list).first, 1)
+    expect_equal(ui.visible(list).end, 3)
+    ui.begin(h, 10)
+    let first = ui.button(h, 2, "Start", New)
+    let last = ui.button(h, 3, "End", Close)
+    let contents = ui.column(h, [first, ui.size(ui.space(h), 0, 500), last])
+    expect(ui.layout(h, ui.scroll(h, 4, contents), g.rect(0, 0, 260, 72)))
+    expect_equal(last.clip.height, 0)
+    consumed(ui.event(h, g.Key(9)))
+    expect_equal(ui.focus_id(h), 3)
+    expect_equal(last.clip, last.bounds)
+    ui.release(h)
+}
+
+// Idle hosts wait for input. Hover starts a bounded animation with a deterministic end time.
+pub fn test_idle() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    dialog(h, false, 0)
+    expect_equal(ui.wait_ms(h), -1)
+    consumed(ui.event(h, g.Motion(4, 4)))
+    expect_equal(ui.wait_ms(h), 0)
+    dialog(h, false, 40)
+    expect_equal(ui.wait_ms(h), 16)
+    dialog(h, false, 155)
+    expect_equal(ui.wait_ms(h), 5)
+    dialog(h, false, 161)
+    expect_equal(ui.wait_ms(h), -1)
+    ui.release(h)
+}
+
+// Dragging the scroll thumb to the end captures the pointer without selecting a row.
+pub fn test_thumb() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    ui.begin(h, 0)
+    var rows = zeroed([100]ui.Item)
+    for i in 0..rows.len { rows[i] = ui.item(i + 1, "Row") }
+    let list = ui.list(h, 1, rows[..], 1, choose)
+    expect(ui.layout(h, list, g.rect(10, 20, 180, 72)))
+    consumed(ui.event(h, g.Click(186, 24)))
+    consumed(ui.event(h, g.Motion(130, 240)))
+    consumed(ui.event(h, g.Release(100, 92)))
+    expect_equal(ui.visible(list).first, 98)
+    expect_equal(ui.visible(list).end, 100)
+    ui.release(h)
+}
+
+// Sidebar activation follows one click. Keyboard navigation waits for Enter.
+pub fn test_sidebar() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    ui.begin(h, 0)
+    let rows = ui.items(h, [ui.item(30, "Home"), ui.item(40, "Work")])
+    let tree = ui.single_click(ui.tree(h, 1, rows, 30, choose))
+    ui.on_open(h, tree, open)
+    expect(ui.layout(h, tree, g.rect(10, 20, 180, 72)))
+    sent(ui.event(h, g.Key(g.DOWN)), Select(40))
+    sent(ui.event(h, g.Key(13)), Open(30))
+    consumed(ui.event(h, g.Click(50, 65)))
+    sent(ui.event(h, g.Release(50, 65)), Open(40))
+    ui.release(h)
+}
+
+// New preedit text takes ownership after changing fields or refocusing the same window.
+pub fn test_refocus() {
+    let a = mem.arena()
+    let h = ui.host(Action, null, null, null, ui.dark())
+    let first = ui.field(a, 64)
+    let second = ui.field(a, 64)
+    ui.begin(h, 0)
+    let inputs = ui.row(h, [
+        ui.text_field(h, 1, first, "First", Filter),
+        ui.text_field(h, 2, second, "Second", Filter),
+    ])
+    expect(ui.layout(h, inputs, g.rect(0, 0, 360, 48)))
+    consumed(ui.event(h, g.Preedit("하", 3, 3, 3)))
+    expect(ui.focus(h, 2))
+    consumed(ui.event(h, g.Preedit("그", 3, 3, 3)))
+    expect_equal(first.pending.len, 0)
+    expect_equal(second.pending.len, 3)
+    sent(ui.event(h, g.Commit("글", 3)), Filter)
+    expect_equal(ui.value(second), "글")
+    consumed(ui.event(h, g.Preedit("으", 3, 3, 3)))
+    ui.event(h, g.Focus(false))
+    ui.event(h, g.Focus(true))
+    consumed(ui.event(h, g.Preedit("자", 3, 3, 3)))
+    expect_equal(second.pending.len, 3)
+    sent(ui.event(h, g.Commit("자", 3)), Filter)
+    expect_equal(ui.value(second), "글자")
+    consumed(ui.event(h, g.Preedit("아", 3, 3, 3)))
+    ui.event(h, g.Focus(false))
+    ui.event(h, g.Focus(true))
+    sent(ui.event(h, g.Commit("!", 1)), Filter)
+    expect_equal(ui.value(second), "글자!")
+    consumed(ui.event(h, g.Preedit("취", 3, 3, 3)))
+    consumed(ui.event(h, g.Key(27)))
+    consumed(ui.event(h, g.Commit("취", 3)))
+    expect_equal(ui.value(second), "글자!")
+    expect_equal(ui.value(first), "")
+    ui.release(h)
+    mem.release(a)
+}

@@ -1,19 +1,26 @@
 # gui
 
-Draw windows, text and images with Jihoop, Wayland and Vulkan.
+Build a Jihoop app from widgets or draw directly with Wayland and Vulkan.
 
 - [Draw a scene](start.md)
 - [Examples](#examples)
 
 ## Guides
 
+- [Widgets and layout](widgets.md) ![](@/jihoop/folder.svg) Build a counter, filter files and inspect a frame.
 - [Your first frame](window.md) ![](@/jihoop/board.svg) Open a window, draw in paint order and capture a bitmap offscreen.
 - [Controls and input](input.md) ![](@/jihoop/typewriter.svg) Move focus with Tab, accept composed text and handle the clipboard.
 - [Image viewer](images.md) ![](@/jihoop/picture.svg) Fit a texture to its bounds and schedule the next GIF frame.
 
 ## Examples
 
-Compare two renders of the same landscape, then try the smaller counter.
+Browse files, compare two renders of the same landscape or try the smaller counter.
+
+### File browser
+
+![A folder tree, a file table and an image preview](@/explorer.png)
+
+Run `gui` to browse the current directory. Press Ctrl+F to search or F12 to inspect the selected view. [Widgets and layout →](widgets.md)
 
 ### Dark landscape
 

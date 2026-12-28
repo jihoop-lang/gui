@@ -1,0 +1,439 @@
+// A Host owns two alternating view arenas. The current tree remains alive
+// while handling input. The previous tree carries stable per-ID state to
+// the next layout. Each frame discards all of its nodes together.
+import "../mod.jhp" as g
+import "style.jhp" { Theme }
+import "field.jhp" { Field, Edit, Changed, Unhandled, PasteUnavailable, edit, value, draw_field, retire, late_input }
+import "animation.jhp" { Tween, sample, animating, retarget, EaseOut }
+import std.arena as mem
+import std.string { hash, to_c, view }
+import std.bytes { ascii_lower }
+import std.hashmap
+import std.option { None, Some }
+import tui
+
+pub type Kind = Row | Column | Grid | Stack | Center | Panel | Split | Scroll |
+                Space | Label | Button | Input | List | Tree | Table | Tabs |
+                Picture | Custom | Dialog | Menu
+pub type Branch = Leaf | Collapsed | Expanded
+pub type Icon = Blank | Folder | Document | Photo
+pub type Reply(A) = Ignored | Used | Emit(A)
+
+// Lists, trees, tabs and tables share a stable model key. Rows may move
+// between frames. Only the visible rows are laid out and drawn.
+pub struct Item {
+    id: i64, title: str, detail: str, trailing: str
+    level: i64, branch: Branch, icon: Icon
+}
+
+pub fn item(id: i64, title: str) -> Item {
+    Item { id, title, detail: "", trailing: "", level: 0, branch: Leaf, icon: Blank }
+}
+
+pub struct Range { first: i64, end: i64 }
+struct Axis { min: i64, ideal: i64 }
+struct Hit { view: i64, item: i64 }
+struct Cache { labels: [128]g.Label }
+
+pub struct View {
+    kind: Kind, id: i64, bounds: g.Rect, clip: g.Rect
+    private parent: *View, private children: []*View, private prev: *View, private next: *View
+    private frame: *mem.Arena, private depth: i64
+    private x: Axis, private y: Axis, private weight: i64
+    private width: i64, private height: i64, private gap: i64, private pad: i64, private columns: i64
+    private text: str, private pixels: i64, private bold: bool, private muted: bool
+    private accent: bool, private disabled: bool, private modal: bool, private anchor: i64
+    private image: g.Image, private field: *Field, private results: *View
+    private rows: []Item, private selected: i64, private row_height: i64, private single: bool
+    private selected_index: i64, private follow: bool, private offset: i64, private remainder: i64
+    private divider: g.Rect, private split: i64
+    private context: *u8, private painter: fn(*u8, *g.Window, g.Rect) -> bool
+    private fade: Tween
+    private versioned: bool, private version: i64
+}
+
+struct Frame {
+    arena: *mem.Arena, root: *View, first: *View, last: *View, popup: *View
+    index: *hashmap.Map(i64, *View)
+    count: i64, failed: bool
+    theme: Theme, scale: i64, recorded: bool, overlay: bool, incomplete: bool
+    first_record: *Visual, last_record: *Visual, cursor: *Visual
+    changes: [64]Change, count_changes: i64
+}
+
+struct State {
+    memory: *mem.Arena, window: *g.Window, regular: *g.Face, bold: *g.Face
+    theme: Theme, current: Frame, previous: Frame, cache: Cache
+    hover: Hit, press: Hit, focus: i64, restore: i64, active: bool, keyboard: bool
+    pointer_x: i64, pointer_y: i64, inside: bool, grab: i64, scrolling: i64
+    paste: *Field, retired: *Field, clock: i64, wait: i64
+    previous_click: Hit, clicked_at: i64, capture: bool, next_focus: i64
+    inspect: bool, paused: bool, wall: i64, offset: i64
+    metrics: g.Stats
+    visible: g.Region, repaired: g.Region, last_scale: i64
+    snapshot: [64]Change, snapshot_count: i64
+}
+
+type Trigger = Activate | Select | Open | Shortcut | Submit | Dismiss
+struct Binding(A) {
+    target: *View, trigger: Trigger, command: A, choose: fn(i64) -> A
+    code: i64, mods: i64, next: *Binding(A)
+}
+
+pub struct Host(A) {
+    frame: *mem.Arena, window: *g.Window, theme: Theme, now: i64, redraw: bool, last_edit: Edit
+    private state: *State, private bindings: *Binding(A)
+}
+
+// The caller owns its window and faces. Passing null for all three is
+// supported for layout and input tests, which use approximate text sizes.
+pub fn host(comptime A: type, window: *g.Window, regular: *g.Face, bold: *g.Face, theme: Theme) -> *Host(A) {
+    let memory = mem.arena()
+    let h = mem.alloc_one(Host(A), memory)
+    let s = mem.alloc_one(State, memory)
+    h.state = s
+    h.window = window
+    h.theme = theme
+    h.redraw = true
+    h.last_edit = Unhandled
+    s.active = true
+    s.memory = memory
+    s.window = window
+    s.regular = regular
+    s.bold = if bold == null { regular } else { bold }
+    s.current.arena = mem.arena()
+    s.previous.arena = mem.arena()
+    h.frame = s.current.arena
+    s.theme = theme
+    s.wait = -1
+    h
+}
+
+pub fn release(comptime A: type, h: *Host(A)) {
+    if h == null { return }
+    let s = h.state
+    retire(active_field(&s.current, s.focus))
+    for i in 0..s.cache.labels.len { g.release(&s.cache.labels[i]) }
+    mem.release(s.current.arena)
+    mem.release(s.previous.arena)
+    mem.release(s.memory)
+}
+
+pub fn begin(comptime A: type, h: *Host(A), now: i64) {
+    let s = h.state
+    let a = s.previous.arena
+    mem.reset_arena(a)
+    s.previous = s.current
+    s.current = zeroed(Frame)
+    s.current.arena = a
+    s.theme = h.theme
+    if !s.paused { s.clock = now - s.offset }
+    s.wall = now
+    s.wait = -1
+    h.frame = a
+    h.bindings = null
+    h.now = s.clock
+    h.redraw = false
+}
+
+fn find(f: *Frame, id: i64) -> *View {
+    if id == 0 || f.index == null { return null }
+    match hashmap.get(f.index, id) {
+        Some(v) => v
+        None => null
+    }
+}
+
+pub fn lookup(comptime A: type, h: *Host(A), id: i64) -> *View { find(&h.state.current, id) }
+pub fn focus_id(comptime A: type, h: *Host(A)) -> i64 { h.state.focus }
+
+fn node(comptime A: type, h: *Host(A), kind: Kind, id: i64) -> *View {
+    let v = mem.alloc_one(View, h.frame)
+    v.frame = h.frame
+    v.kind = kind
+    v.id = id
+    v.gap = h.theme.gap
+    v.pixels = h.theme.font_size
+    v.row_height = h.theme.row_height
+    v.selected_index = -1
+    v
+}
+
+// Use these modifiers inside a view function. Zero width or height keeps
+// the natural extent. The parent can still shrink a child on a small host.
+pub fn size(v: *View, width: i64, height: i64) -> *View {
+    v.width = width
+    v.height = height
+    v
+}
+
+pub fn minimum(v: *View, width: i64, height: i64) -> *View {
+    v.x.min = width
+    v.y.min = height
+    v
+}
+
+pub fn grow(v: *View, weight: i64) -> *View { v.weight = weight; v }
+pub fn spacing(v: *View, gap: i64) -> *View { v.gap = gap; v }
+pub fn padding(v: *View, pad: i64) -> *View { v.pad = pad; v }
+pub fn accent(v: *View) -> *View { v.accent = true; v }
+pub fn muted(v: *View) -> *View { v.muted = true; v }
+pub fn disabled(v: *View, off: bool) -> *View { v.disabled = off; v }
+pub fn font(v: *View, pixels: i64, bold: bool) -> *View { v.pixels = pixels; v.bold = bold; v }
+
+fn group(comptime A: type, h: *Host(A), kind: Kind, id: i64, children: []*View) -> *View {
+    let v = node(h, kind, id)
+    // Array literals passed by the view function do not outlive that call.
+    let list = mem.alloc_array(*View, h.frame, children.len)
+    for i, child in children { list[i] = child }
+    v.children = slice_from(list, children.len)
+    v
+}
+
+pub fn row(comptime A: type, h: *Host(A), children: []*View) -> *View { group(h, Row, 0, children) }
+pub fn column(comptime A: type, h: *Host(A), children: []*View) -> *View { group(h, Column, 0, children) }
+pub fn stack(comptime A: type, h: *Host(A), children: []*View) -> *View { group(h, Stack, 0, children) }
+pub fn center(comptime A: type, h: *Host(A), child: *View) -> *View { group(h, Center, 0, [child]) }
+pub fn space(comptime A: type, h: *Host(A)) -> *View { grow(node(h, Space, 0), 1) }
+
+pub fn panel(comptime A: type, h: *Host(A), child: *View) -> *View {
+    padding(group(h, Panel, 0, [child]), h.theme.pad)
+}
+
+pub fn grid(comptime A: type, h: *Host(A), columns: i64, children: []*View) -> *View {
+    let v = group(h, Grid, 0, children)
+    v.columns = columns
+    v
+}
+
+pub fn split(comptime A: type, h: *Host(A), id: i64, first: *View, second: *View, initial: i64) -> *View {
+    let v = group(h, Split, id, [first, second])
+    v.split = initial
+    v
+}
+
+pub fn scroll(comptime A: type, h: *Host(A), id: i64, child: *View) -> *View {
+    group(h, Scroll, id, [child])
+}
+
+pub fn label(comptime A: type, h: *Host(A), text: str) -> *View {
+    let v = node(h, Label, 0)
+    v.text = text
+    v
+}
+
+pub fn heading(comptime A: type, h: *Host(A), text: str) -> *View {
+    font(label(h, text), h.theme.font_size + 8, true)
+}
+
+fn bind(comptime A: type, h: *Host(A), target: *View, trigger: Trigger, command: A) -> *Binding(A) {
+    let b = mem.alloc_one(Binding(A), h.frame)
+    b.target = target
+    b.trigger = trigger
+    b.command = command
+    b.next = h.bindings
+    h.bindings = b
+    b
+}
+
+pub fn button(comptime A: type, h: *Host(A), id: i64, text: str, command: A) -> *View {
+    let v = node(h, Button, id)
+    v.text = text
+    v.bold = true
+    bind(h, v, Activate, command)
+    v
+}
+
+pub fn shortcut(comptime A: type, h: *Host(A), code: i64, mods: i64, command: A) {
+    let b = bind(h, null, Shortcut, command)
+    b.code = code
+    b.mods = mods
+}
+
+pub fn text_field(comptime A: type, h: *Host(A), id: i64, f: *Field, hint: str, changed: A) -> *View {
+    let v = node(h, Input, id)
+    v.field = f
+    v.text = hint
+    bind(h, v, Activate, changed)
+    v
+}
+
+pub fn submit(comptime A: type, h: *Host(A), field: *View, command: A) {
+    bind(h, field, Submit, command);
+}
+
+fn model(comptime A: type, h: *Host(A), kind: Kind, id: i64, rows: []Item, selected: i64,
+         choose: fn(i64) -> A) -> *View {
+    let v = node(h, kind, id)
+    v.rows = rows
+    v.selected = selected
+    let b = bind(h, v, Select, zeroed(A))
+    b.choose = choose
+    v
+}
+
+pub fn list(comptime A: type, h: *Host(A), id: i64, rows: []Item, selected: i64, choose: fn(i64) -> A) -> *View {
+    model(h, List, id, rows, selected, choose)
+}
+
+pub fn tree(comptime A: type, h: *Host(A), id: i64, rows: []Item, selected: i64, choose: fn(i64) -> A) -> *View {
+    model(h, Tree, id, rows, selected, choose)
+}
+
+pub fn table(comptime A: type, h: *Host(A), id: i64, rows: []Item, selected: i64, choose: fn(i64) -> A) -> *View {
+    model(h, Table, id, rows, selected, choose)
+}
+
+pub fn tabs(comptime A: type, h: *Host(A), id: i64, rows: []Item, selected: i64, choose: fn(i64) -> A) -> *View {
+    model(h, Tabs, id, items(h, rows), selected, choose)
+}
+
+// Arrow keys stay in the text field while navigating its filtered results.
+pub fn results(input: *View, rows: *View) { input.results = rows }
+
+pub fn on_open(comptime A: type, h: *Host(A), rows: *View, open_row: fn(i64) -> A) {
+    let b = bind(h, rows, Open, zeroed(A))
+    b.choose = open_row
+}
+
+// Activate a sidebar item on the first click. Arrow keys still select it
+// independently so keyboard users can explore the tree before Enter.
+pub fn single_click(v: *View) -> *View { v.single = true; v }
+
+pub fn menu(comptime A: type, h: *Host(A), id: i64, base: *View, anchor: i64, body: *View, dismiss: A) -> *View {
+    let v = group(h, Menu, id, [base, body])
+    v.anchor = anchor
+    bind(h, v, Dismiss, dismiss)
+    v
+}
+
+pub fn dialog(comptime A: type, h: *Host(A), id: i64, base: *View, body: *View, dismiss: A) -> *View {
+    let v = group(h, Dialog, id, [base, body])
+    bind(h, v, Dismiss, dismiss)
+    v
+}
+
+pub fn picture(comptime A: type, h: *Host(A), image: g.Image) -> *View {
+    let v = node(h, Picture, 0)
+    v.image = image
+    v
+}
+
+struct Painter(T) { data: *T, paint: fn(*T, *g.Window, g.Rect) -> bool }
+
+fn draw_custom(comptime T: type, context: *u8, w: *g.Window, box: g.Rect) -> bool {
+    let p = context as *Painter(T)
+    p.paint(p.data, w, box)
+}
+
+// Borrow the data through paint. The callback receives a clipped part of
+// the current frame and leaves clear, present and input to the owner.
+pub fn custom(comptime A: type, comptime T: type, h: *Host(A), id: i64, data: *T,
+              paint: fn(*T, *g.Window, g.Rect) -> bool) -> *View {
+    let v = node(h, Custom, id)
+    let p = mem.alloc_one(Painter(T), h.frame)
+    p.data = data
+    p.paint = paint
+    v.context = p as *u8
+    v.painter = fn(context, w, box) => draw_custom(T, context, w, box)
+    v
+}
+
+include "layout.jhp"
+
+pub fn focus(comptime A: type, h: *Host(A), id: i64) -> bool { set_focus(h, id) }
+pub fn visible(v: *View) -> Range { visible_rows(v) }
+pub fn layout(comptime A: type, h: *Host(A), root: *View, bounds: g.Rect) -> bool {
+    set_layout(h, root, bounds)
+}
+
+include "routing.jhp"
+
+pub fn event(comptime A: type, h: *Host(A), e: g.Event) -> Reply(A) { route(h, e) }
+
+// A negative timeout means no animation needs a frame. Multiple embedded
+// hosts can take the minimum nonnegative timeout with their own deadlines.
+pub fn wait_ms(comptime A: type, h: *Host(A)) -> i64 {
+    if h.redraw { 0 } else { h.state.wait }
+}
+
+// Schedule the next frame from an ordinary view builder. The earliest
+// request wins and the inspector's pause applies to this clock too.
+pub fn request_frame(comptime A: type, h: *Host(A), delay_ms: i64) { schedule(h.state, delay_ms) }
+
+pub fn animate(comptime A: type, h: *Host(A), t: *Tween) -> i64 {
+    frame_time(h.state, t)
+    sample(t, h.now)
+}
+
+// Pictures and custom content are conservatively considered dynamic.
+// Supply a version only if it changes on every visible content update.
+pub fn version(v: *View, token: i64) -> *View {
+    v.versioned = true
+    v.version = token
+    v
+}
+
+pub struct Change { id: i64, item: i64, area: g.Rect }
+pub struct Info {
+    found: bool, kind: Kind, id: i64, item: i64, depth: i64
+    bounds: g.Rect, clip: g.Rect, focused: bool, enabled: bool
+}
+
+include "changes.jhp"
+
+pub fn inspect(comptime A: type, h: *Host(A), x: i64, y: i64) -> Info {
+    describe(h.state, x, y)
+}
+
+pub fn changes(comptime A: type, h: *Host(A)) -> []Change {
+    let f = &h.state.current
+    capture(h.state)
+    f.changes[..f.count_changes]
+}
+
+// Opt in only if the owner reports changes to the rest of the scene too.
+// The inspector is an overlay and never contributes to changes().
+pub fn report_damage(comptime A: type, h: *Host(A)) -> bool {
+    let s = h.state
+    let f = &s.current
+    if f.failed || f.root == null || h.window == null { return false }
+    capture(s)
+    if s.previous.overlay && !g.damage(h.window, s.previous.root.clip) { return false }
+    if f.overlay { return g.damage(h.window, f.root.clip) }
+    if f.count_changes == 0 { return g.damage(h.window, zeroed(g.Rect)) }
+    for i in 0..f.count_changes {
+        if !g.damage(h.window, f.changes[i].area) { return false }
+    }
+    true
+}
+
+// Copy small inline models into this frame. Long virtualized lists can
+// instead borrow a stable model from the application until the next begin.
+pub fn items(comptime A: type, h: *Host(A), rows: []Item) -> []Item {
+    let entries = mem.alloc_array(Item, h.frame, rows.len)
+    for i, row in rows { entries[i] = row }
+    slice_from(entries, rows.len)
+}
+
+pub fn row_height(v: *View, height: i64) -> *View { v.row_height = height; v }
+
+include "drawing.jhp"
+include "inspector.jhp"
+
+// Paint within the owner's open frame. Preserve the caller's clip and
+// leave clearing, damage declaration and presentation to the caller.
+pub fn paint(comptime A: type, h: *Host(A)) -> bool {
+    let s = h.state
+    let f = &s.current
+    if f.failed || f.root == null || s.window == null || !s.window.drawing { return false }
+    if !draw_tree(s, f.root) { return false }
+    if g.atlas_full(s.window) { f.incomplete = true; f.recorded = false }
+    capture(s)
+    if s.inspect { return draw_inspector(s) }
+    true
+}
+
+// Request focus from a view builder before placement, for instance after
+// creating a dialog or in response to a focus-search shortcut.
+pub fn request_focus(comptime A: type, h: *Host(A), id: i64) { h.state.next_focus = id }

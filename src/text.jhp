@@ -1,8 +1,9 @@
 import "emoji.jhp" as emoji
 import "../font/mod.jhp" as font
 import "window.jhp" { Window, cache }
-import "coords.jhp" { Rect, rect, scaled, bounded, physical, intersect }
-import "canvas.jhp" { mask, solid, stroke }
+import canvas.api { Rect, rect, scaled, bounded, physical, intersect }
+import canvas.api { solid, stroke }
+import canvas.atlas { mask }
 import std.arena as mem
 import std.bytes { length }
 import std.env
@@ -82,9 +83,40 @@ pub fn measure(w: *Window, label: *Label) -> bool {
         prepare(w, label, label.face, label.size, label.source)
 }
 
+// If the current atlas is full, clear will rebuild it. The following
+// present requests one redraw so a large frame cannot spin indefinitely.
+pub fn atlas_full(w: *Window) -> bool {
+    w != null && cache(w) != null && cache(w).sheet.full
+}
+
+// Logical x for a UTF-8 byte offset in a single-line label. Call measure
+// after a scale or atlas change, just as for label.width. An offset inside
+// a composed glyph advances to the next placement. End offsets use width.
+pub fn caret_x(label: *Label, byte: i64) -> i64 {
+    if label == null || label.owner == null || label.scale <= 0 || byte <= 0 { return 0 }
+    let t = cache(label.owner)
+    if t == null || label.generation != t.generation { return 0 }
+    var lo = 0
+    var hi = label.run.count
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if label.run.items[mid].byte < byte { lo = mid + 1 } else { hi = mid }
+    }
+    if lo == label.run.count { return label.width }
+    let p = label.run.items + lo
+    ((p.x - p.glyph.left) * 120 + label.scale / 2) / label.scale
+}
+
 pub fn text(w: *Window, label: *Label, x: i64, y: i64, rgb: i64) -> bool {
+    text_scrolled(w, label, x, y, 0, rgb)
+}
+
+// Keep a bounded origin even when a single line is wider than the logical
+// canvas. The caller supplies the clip and a horizontal offset in the run.
+pub fn text_scrolled(w: *Window, label: *Label, x: i64, y: i64, offset: i64, rgb: i64) -> bool {
     if !w.drawing || x < -1048576 || x > 1048576 || y < -1048576 || y > 1048576 || !measure(w, label) { return false }
-    let left = scaled(x, w.scale)
+    if offset < 0 || offset > label.width { return false }
+    let left = scaled(x - offset, w.scale)
     let top = scaled(y, w.scale)
     let brush = solid(rgb)
     var i = 0
@@ -97,6 +129,7 @@ pub fn text(w: *Window, label: *Label, x: i64, y: i64, rgb: i64) -> bool {
     }
     true
 }
+
 // Enable color clusters for this window and return an optional outline
 // face for the caller's fallback list when system shaping is unavailable.
 pub fn emoji_fallback(w: *Window) -> *font.Face {

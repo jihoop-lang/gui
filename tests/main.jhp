@@ -1,7 +1,12 @@
 // The core suite works without opening a display or a Vulkan device.
 pub import "unit.jhp" as unit
-pub import "events.jhp" as input
-pub import "wayland-input.jhp" as wayland
 pub import "fonts.jhp" as fonts
 pub import "compile.jhp" as compile
 pub import "package.jhp" as package
+
+pub import "field.jhp" as field
+pub import "motion.jhp" as motion
+pub import "layout.jhp" as layout
+pub import "routing.jhp" as routing
+pub import "changes.jhp" as changes
+pub import "files.jhp" as files

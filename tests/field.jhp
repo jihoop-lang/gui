@@ -1,0 +1,102 @@
+import "../widgets.jhp" as ui
+import "../mod.jhp" as g
+import std.arena as mem
+import std.string { view }
+import std.testing { expect, expect_equal }
+
+// Delete a whole visible cluster and select text across a composed Hangul syllable.
+pub fn test_clusters() {
+    let a = mem.arena()
+    let f = ui.field(a, 256)
+    expect(ui.set_value(f, "한👩‍⚕️á끝"))
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, 0)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Key(8)), ui.Changed)
+    expect_equal(ui.value(f), "한👩‍⚕️끝")
+    expect_equal(ui.edit(f, null, g.Key(8)), ui.Changed)
+    expect_equal(ui.value(f), "한끝")
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.SHIFT)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit("글", 3)), ui.Changed)
+    expect_equal(ui.value(f), "글끝")
+    expect_equal(ui.edit(f, null, g.Key(g.DELETE)), ui.Changed)
+    expect_equal(ui.value(f), "글")
+    expect_equal(ui.edit(f, null, g.Key(13)), ui.Unhandled)
+    expect_equal(ui.edit(f, null, g.Stroke('a', g.CTRL)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Stroke('b', 0)), ui.Changed)
+    expect_equal(ui.value(f), "b")
+    mem.release(a)
+}
+
+// Own pending text across polls, clear it on blur and apply a commit once.
+pub fn test_composition() {
+    let a = mem.arena()
+    let f = ui.field(a, 16)
+    var bytes = [0xeau8, 0xb0u8, 0x80u8]
+    expect_equal(ui.edit(f, null, g.Preedit(&bytes[0], 3, 0, 3)), ui.Handled)
+    bytes[2] = 0x81
+    expect_equal(str(view(f.pending)), "가")
+    expect_equal(ui.value(f), "")
+    expect_equal(ui.edit(f, null, g.Preedit("글", 3, 1, 1)), ui.InvalidText)
+    expect_equal(ui.edit(f, null, g.Commit(&bytes[0], 3)), ui.Changed)
+    expect_equal(ui.value(f), "각")
+    expect_equal(f.pending.len, 0)
+    expect_equal(ui.edit(f, null, g.Preedit("ㄱ", 3, -1, -1)), ui.Handled)
+    ui.edit(f, null, g.Focus(false))
+    expect_equal(f.pending.len, 0)
+    expect_equal(ui.value(f), "각")
+    mem.release(a)
+}
+
+// Reject an oversized replacement, malformed input and a late paste without losing the selection.
+pub fn test_limits() {
+    let a = mem.arena()
+    expect(ui.field(a, 0) == null && ui.field(a, g.CLIPBOARD_LIMIT + 1) == null)
+    let f = ui.field(a, 4)
+    expect(ui.set_value(f, "한!"))
+    expect(!ui.set_value(f, "longer"))
+    expect_equal(ui.edit(f, null, g.Stroke('a', g.CTRL)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit("한글", 6)), ui.TooLong)
+    expect_equal(ui.edit(f, null, g.Commit("a\n", 2)), ui.InvalidText)
+    expect_equal(ui.edit(f, null, g.Commit("\xff", 1)), ui.InvalidText)
+    expect_equal(ui.value(f), "한!")
+    expect_equal(f.anchor, 0)
+    f.paste = true
+    ui.edit(f, null, g.Focus(false))
+    expect_equal(ui.edit(f, null, g.Clipboard("x", 1)), ui.Handled)
+    expect_equal(ui.value(f), "한!")
+    expect_equal(ui.edit(f, null, g.Clipboard("x", 1)), ui.Unhandled)
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Clipboard("ok", 2)), ui.Changed)
+    expect_equal(ui.value(f), "ok")
+    expect_equal(ui.edit(f, null, g.Stroke('u', g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "")
+    mem.release(a)
+}
+
+// A dismissed overlay consumes its own late replies while the next target receives new edits.
+pub fn test_retire() {
+    let a = mem.arena()
+    let f = ui.field(a, 24)
+    ui.edit(f, null, g.Preedit("하", 3, 3, 3))
+    f.paste = true
+    ui.retire(f)
+    expect(ui.set_value(f, ""))
+    expect(!ui.late_input(f, g.Motion(1, 3)))
+    expect(ui.late_input(f, g.Clipboard("discard", 7)))
+    expect(ui.late_input(f, g.Commit("한", 3)))
+    expect(!ui.late_input(f, g.Commit("글", 3)))
+    expect(!ui.late_input(f, g.Clipboard("new", 3)))
+    for ev in [g.Stroke('x', 0), g.Focus(true), g.Click(4, 8), g.Preedit("ㄱ", 3, 3, 3)] {
+        ui.edit(f, null, g.Preedit("하", 3, 3, 3))
+        ui.retire(f)
+        expect(!ui.late_input(f, ev))
+        expect(!ui.late_input(f, g.Commit("가", 3)))
+    }
+    ui.edit(f, null, g.Preedit("하", 3, 3, 3))
+    ui.retire(f)
+    expect(ui.late_input(f, g.Preedit(null, 0, 0, 0)))
+    expect(!ui.late_input(f, g.Commit("A", 1)))
+    ui.retire(f)
+    expect(!ui.late_input(f, g.Commit("B", 1)))
+    expect(!ui.late_input(null, g.Commit("C", 1)))
+    mem.release(a)
+}

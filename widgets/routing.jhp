@@ -1,0 +1,429 @@
+// Pointer, keyboard and text input all target the last completed layout.
+// Release checks both the widget and the item that took the original press.
+fn item_box(v: *View, i: i64) -> g.Rect {
+    let box = inset(v.bounds, v.pad)
+    if v.kind == Tabs {
+        let x = portion(box.width, i, v.rows.len)
+        return g.rect(box.x + x, box.y, portion(box.width, i + 1, v.rows.len) - x, box.height)
+    }
+    g.rect(box.x, box.y + v.row_height * i - v.offset, box.width, v.row_height)
+}
+
+fn item_at(v: *View, x: i64, y: i64) -> i64 {
+    let box = inset(v.bounds, v.pad)
+    if !collection(v) || !g.contains(box, x, y) { return 0 }
+    if v.kind == Tabs {
+        for i in 0..v.rows.len {
+            if g.contains(item_box(v, i), x, y) { return v.rows[i].id }
+        }
+        return 0
+    }
+    let i = (y - box.y + v.offset) / v.row_height
+    if i < v.rows.len { v.rows[i].id } else { 0 }
+}
+
+fn hit(s: *State, x: i64, y: i64, scroll: bool) -> *View {
+    let f = &s.current
+    var v = f.last
+    while v != null {
+        if !v.disabled && (f.popup == null || v.modal) && g.contains(v.clip, x, y) {
+            if scroll {
+                if v.kind == Scroll || (collection(v) && v.kind != Tabs) { return v }
+            } else if control(v) && (v.kind != Split || g.contains(v.divider, x, y)) { return v }
+        }
+        v = v.prev
+    }
+    null
+}
+
+fn point(s: *State, x: i64, y: i64) -> Hit {
+    let v = hit(s, x, y, false)
+    if v == null { return zeroed(Hit) }
+    Hit { view: v.id, item: item_at(v, x, y) }
+}
+
+fn equal(a: Hit, b: Hit) -> bool { a.view == b.view && a.item == b.item }
+
+fn present(f: *Frame, key: Hit) -> bool {
+    let v = find(f, key.view)
+    if !focusable(f, v) { return false }
+    if key.item == 0 { return true }
+    for row in v.rows { if row.id == key.item { return true } }
+    false
+}
+
+fn schedule(s: *State, ms: i64) {
+    if !s.paused && ms >= 0 && (s.wait < 0 || ms < s.wait) { s.wait = ms }
+}
+
+fn frame_time(s: *State, t: *Tween) {
+    if animating(t, s.clock) { schedule(s, clamp(t.start_ms + t.duration_ms - s.clock, 1, 16)) }
+}
+
+fn maintain(s: *State) {
+    if s.scrolling != 0 {
+        let target = find(&s.current, s.scrolling)
+        if target == null || target.disabled || (s.current.popup != null && !target.modal) { s.scrolling = 0 }
+    }
+    if s.press.view != 0 && !present(&s.current, s.press) { s.press = zeroed(Hit) }
+    if s.previous_click.view != 0 && (s.wall - s.clicked_at > 400 || !present(&s.current, s.previous_click)) {
+        s.previous_click = zeroed(Hit)
+    }
+    if s.inside { s.hover = point(s, s.pointer_x, s.pointer_y) }
+    var v = s.current.first
+    while v != null {
+        if v.kind == Button || v.kind == Split {
+            let to = if s.hover.view == v.id { 1000 } else { 0 }
+            let t = &v.fade
+            if t.to != to || s.theme.motion_ms == 0 {
+                retarget(t, to, s.clock, s.theme.motion_ms, EaseOut)
+            }
+            frame_time(s, t)
+        }
+        v = v.next
+    }
+}
+
+fn reveal(s: *State, target: *View) {
+    var p = target.parent
+    while p != null {
+        if p.kind == Scroll {
+            let box = inset(p.bounds, p.pad)
+            let pos = target.bounds.y - box.y
+            if pos < 0 { p.offset += pos }
+            else if pos + target.bounds.height > box.height {
+                p.offset += min(pos, pos + target.bounds.height - box.height)
+            }
+            place(s, p, p.bounds, p.clip)
+        }
+        p = p.parent
+    }
+}
+
+fn traverse(s: *State, back: bool) {
+    let f = &s.current
+    var v = find(f, s.focus)
+    for i in 0..f.count {
+        if v != null { v = if back { v.prev } else { v.next } }
+        if v == null { v = if back { f.last } else { f.first } }
+        if focusable(f, v) {
+            change_focus(s, v.id, true)
+            reveal(s, v)
+            return
+        }
+    }
+}
+
+fn send(comptime A: type, h: *Host(A), v: *View, trigger: Trigger, id: i64) -> Reply(A) {
+    var b = h.bindings
+    while b != null {
+        if b.target == v && b.trigger == trigger {
+            h.redraw = true
+            if trigger == Open || trigger == Select { return Emit(b.choose(id)) }
+            return Emit(b.command)
+        }
+        b = b.next
+    }
+    Ignored
+}
+
+fn selected(comptime A: type, h: *Host(A), v: *View, id: i64, open: bool) -> Reply(A) {
+    if id == 0 { return Used }
+    if open {
+        let reply = send(h, v, Open, id)
+        match reply {
+            Ignored => {}
+            _ => { return reply }
+        }
+    }
+    send(h, v, Select, id)
+}
+
+fn navigate(comptime A: type, h: *Host(A), v: *View, code: i64) -> Reply(A) {
+    if !collection(v) || !focusable(&h.state.current, v) { return Ignored }
+    let n = v.rows.len
+    var i = v.selected_index
+    let page = max(1, inset(v.bounds, v.pad).height / v.row_height)
+    if code == g.UP || (v.kind == Tabs && code == g.LEFT) { i = if i < 0 { n - 1 } else { i - 1 } }
+    else if code == g.DOWN || (v.kind == Tabs && code == g.RIGHT) { i += 1 }
+    else if code == g.HOME { i = 0 }
+    else if code == g.END { i = n - 1 }
+    else if code == g.PAGE_DOWN { i += page }
+    else if code == g.PAGE_UP { i -= page }
+    else if code == 13 { return selected(h, v, if i < 0 { 0 } else { v.selected }, true) }
+    else { return Ignored }
+    if n <= 0 { return Used }
+    selected(h, v, v.rows[clamp(i, 0, n - 1)].id, false)
+}
+
+fn edit_field(comptime A: type, h: *Host(A), v: *View, e: g.Event) -> Reply(A) {
+    let f = v.field
+    let s = h.state
+    h.last_edit = edit(f, h.window, e)
+    if f.paste { s.paste = f }
+    if h.last_edit == Unhandled { return Ignored }
+    h.redraw = true
+    if h.last_edit == Changed { return send(h, v, Activate, 0) }
+    Used
+}
+
+fn lower(code: i64) -> i64 {
+    if code >= 0 && code < 128 { ascii_lower(code as u8) as i64 } else { code }
+}
+
+fn adjust(v: *View, x: i64) {
+    let box = inset(v.bounds, v.pad)
+    let room = box.width - v.divider.width
+    v.split = clamp(x - box.x, 0, room)
+    v.split = right_pane(v, room)
+}
+
+fn key_event(comptime A: type, h: *Host(A), e: g.Event, code: i64, mods: i64) -> Reply(A) {
+    let s = h.state
+    if !s.active { return Ignored }
+    let popup = s.current.popup
+    if code == g.F12 && mods == 0 {
+        s.inspect = !s.inspect
+        if s.inspect { freeze(s) }
+        if s.paused { s.paused = false; s.offset = s.wall - s.clock }
+        h.redraw = true
+        return Used
+    }
+    if s.inspect && mods == 0 && (code == g.F12 - 1 || code == g.F12 - 2) {
+        if code == g.F12 - 1 { s.paused = !s.paused; s.offset = s.wall - s.clock }
+        else if s.paused { s.clock += 16 }
+        h.redraw = true
+        return Used
+    }
+    if popup != null && code == 27 && mods == 0 { return send(h, popup, Dismiss, 0) }
+    if (code == 9 || code == g.BACK_TAB) && (mods == 0 || mods == g.SHIFT) {
+        traverse(s, code == g.BACK_TAB || mods == g.SHIFT)
+        h.redraw = true
+        return Used
+    }
+    let v = find(&s.current, s.focus)
+    if v != null && v.field != null {
+        if v.field.pending.len > 0 && code == 27 && mods == 0 {
+            retire_target(s, v.field)
+            h.redraw = true
+            return Used
+        }
+        if s.paste != null && s.paste != v.field &&
+           ((mods == g.CTRL && lower(code) == 'v' as i64) || (mods == g.SHIFT && code == g.INSERT)) {
+            h.last_edit = PasteUnavailable
+            return Used
+        }
+        let reply = edit_field(h, v, e)
+        match reply {
+            Ignored => {}
+            _ => { return reply }
+        }
+        if v.field.pending.len != 0 && code != 27 { return Used }
+        if code == 13 && mods == 0 {
+            let result = send(h, v, Submit, 0)
+            match result {
+                Ignored => {}
+                _ => { return result }
+            }
+        }
+        if mods == 0 && v.results != null && v.results.frame == h.frame {
+            let at = navigate(h, v.results, code)
+            match at {
+                Ignored => {}
+                _ => { return at }
+            }
+        }
+    }
+    if v != null && mods == 0 {
+        if v.kind == Button && (code == 13 || code == 32) { return send(h, v, Activate, 0) }
+        if v.kind == Split && (code == g.LEFT || code == g.RIGHT) {
+            adjust(v, v.divider.x + (if code == g.LEFT { -16 } else { 16 }))
+            h.redraw = true
+            return Used
+        }
+        if collection(v) {
+            let reply = navigate(h, v, code)
+            match reply {
+                Ignored => {}
+                _ => { return reply }
+            }
+        }
+    }
+    if popup != null {
+        if popup.kind == Menu && mods == 0 && (code == g.UP || code == g.DOWN) {
+            traverse(s, code == g.UP)
+            h.redraw = true
+        }
+        return Used
+    }
+    var b = h.bindings
+    while b != null {
+        if b.trigger == Shortcut && mods == b.mods && lower(code) == lower(b.code) {
+            h.redraw = true
+            return Emit(b.command)
+        }
+        b = b.next
+    }
+    Ignored
+}
+
+fn scroll_by(v: *View, dy: i64) -> bool {
+    let sum = v.remainder + dy
+    let n = sum / 256
+    let old = v.offset
+    let offset = clamp(old + n, 0, max_scroll(v))
+    if (offset == 0 && sum < 0) || (offset == max_scroll(v) && sum > 0) { v.remainder = 0 }
+    else { v.remainder = sum - n * 256 }
+    v.offset = offset
+    offset != old || v.remainder != 0
+}
+
+fn thumb(v: *View) -> g.Rect {
+    let box = inset(v.bounds, v.pad)
+    let length = max_scroll(v)
+    if length <= 0 || box.width < 10 || box.height < 20 { return zeroed(g.Rect) }
+    let track = box.height - 4
+    let size = clamp(track * box.height / (box.height + length), 16, track)
+    let y = box.y + 2 + v.offset * (track - size) / length
+    g.rect(box.x + box.width - 5, y, 3, size)
+}
+
+fn slide(v: *View, y: i64) {
+    let box = inset(v.bounds, v.pad)
+    let room = max(0, box.height - 4 - thumb(v).height)
+    v.offset = portion(max_scroll(v), clamp(y - box.y - 2, 0, room), room)
+    v.remainder = 0
+}
+
+fn pointer(comptime A: type, h: *Host(A), e: g.Event, x: i64, y: i64, down: bool, up: bool) -> Reply(A) {
+    let s = h.state
+    let popup = s.current.popup
+    let key = point(s, x, y)
+    if !equal(s.hover, key) || s.inspect { h.redraw = true }
+    s.hover = key
+    s.pointer_x = x
+    s.pointer_y = y
+    s.inside = true
+    if down {
+        if !equal(s.previous_click, key) { s.previous_click = zeroed(Hit) }
+        if popup != null && !g.contains(popup.children[1].clip, x, y) {
+            s.capture = true
+            return send(h, popup, Dismiss, 0)
+        }
+        let track = hit(s, x, y, true)
+        if track != null {
+            let knob = thumb(track)
+            let box = inset(track.bounds, track.pad)
+            if knob.height > 0 && g.contains(g.rect(knob.x - 4, box.y, 9, box.height), x, y) {
+                s.scrolling = track.id
+                s.capture = true
+                s.press = zeroed(Hit)
+                s.grab = y - knob.y
+                if s.grab < 0 || s.grab >= knob.height {
+                    s.grab = knob.height / 2
+                    slide(track, y - s.grab)
+                }
+                h.redraw = true
+                return Used
+            }
+        }
+        if key.view == 0 { return if popup != null { Used } else { Ignored } }
+        let v = find(&s.current, key.view)
+        s.capture = true
+        s.press = key
+        change_focus(s, v.id, false)
+        if v.kind == Split { s.grab = x - v.divider.x }
+        if v.field != null { edit_field(h, v, e); }
+        h.redraw = true
+        return Used
+    }
+    if !s.capture { return if key.view != 0 || popup != null { Used } else { Ignored } }
+    if s.scrolling != 0 {
+        let track = find(&s.current, s.scrolling)
+        if track != null { slide(track, y - s.grab) }
+        if up { s.capture = false; s.scrolling = 0 }
+        h.redraw = true
+        return Used
+    }
+    let pressed = s.press
+    let v = find(&s.current, pressed.view)
+    if up { s.capture = false; s.press = zeroed(Hit); h.redraw = true }
+    if v == null { return Used }
+    if v.field != null { edit_field(h, v, e); }
+    else if v.kind == Split { adjust(v, x - s.grab); h.redraw = true }
+    else if up && equal(key, pressed) {
+        if v.kind == Button { return send(h, v, Activate, 0) }
+        if collection(v) && key.item != 0 {
+            let again = equal(s.previous_click, key) && s.wall - s.clicked_at >= 0 && s.wall - s.clicked_at <= 400
+            s.previous_click = if again { zeroed(Hit) } else { key }
+            s.clicked_at = s.wall
+            return selected(h, v, key.item, v.single || again)
+        }
+    }
+    Used
+}
+
+fn route(comptime A: type, h: *Host(A), e: g.Event) -> Reply(A) {
+    let s = h.state
+    let f = &s.current
+    if f.failed || f.root == null { return Ignored }
+    h.last_edit = Unhandled
+    // Standalone overlays and a host switching between fields follow the
+    // same cancellation rule. A new preedit or key starts a fresh edit.
+    if late_input(s.retired, e) {
+        if s.paste != null && !s.paste.paste { s.paste = null }
+        return Used
+    }
+    var text = false
+    match e {
+        g.Click(x, y) => { return pointer(h, e, x, y, true, false) }
+        g.Release(x, y) => { return pointer(h, e, x, y, false, true) }
+        g.Motion(x, y) => { return pointer(h, e, x, y, false, false) }
+        g.Leave => {
+            s.hover = zeroed(Hit)
+            s.inside = false
+            h.redraw = true
+        }
+        g.Scroll(_, dy) => {
+            var v = if s.inside { hit(s, s.pointer_x, s.pointer_y, true) } else { find(f, s.focus) }
+            while v != null {
+                if (v.kind == Scroll || (collection(v) && v.kind != Tabs)) && scroll_by(v, dy) {
+                    h.redraw = true
+                    return Used
+                }
+                v = v.parent
+            }
+        }
+        g.Key(code) => { return key_event(h, e, code, 0) }
+        g.Stroke(code, mods) => { return key_event(h, e, code, mods) }
+        g.Focus(active) => {
+            s.active = active
+            if !active {
+                s.press = zeroed(Hit)
+                s.previous_click = zeroed(Hit)
+                s.capture = false
+                s.scrolling = 0
+                retire_target(s, active_field(f, s.focus))
+            }
+            h.redraw = true
+        }
+        g.Clipboard(_, _) => {
+            let target = s.paste
+            if target == null { return Ignored }
+            s.paste = null
+            let v = find(f, s.focus)
+            if s.active && v != null && v.field == target { return edit_field(h, v, e) }
+            retire(target)
+            late_input(target, e)
+            return Used
+        }
+        g.Preedit(_, _, _, _) => { text = true }
+        g.Commit(_, _) => { text = true }
+        _ => { return Ignored }
+    }
+    if text {
+        let v = find(f, s.focus)
+        if s.active && v != null && v.field != null { return edit_field(h, v, e) }
+    }
+    if f.popup != null { Used } else { Ignored }
+}

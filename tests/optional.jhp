@@ -5,8 +5,8 @@ pub import "dma-test.jhp" as dmabuf
 pub import "snapshots.jhp" as snapshots
 pub import "headless.jhp" as headless
 pub import "display.jhp" as display
-pub import "shader-test.jhp" as shaders
-pub import "abi.jhp" as abi
 pub import "clipboard.jhp" as selection
 pub import "images.jhp" as images
 pub import "viewer.jhp" as viewer
+pub import "widgets.jhp" as widgets
+pub import "widget-apps.jhp" as apps
