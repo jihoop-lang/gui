@@ -1,0 +1,27 @@
+// GUI captures and jway snapshots use top-down BGRA8. Read an opaque
+// sample in the same RGB space as the drawing API and theme roles.
+pub fn rgb(image: str, offset: i64) -> i64 {
+    if offset < 0 || offset > image.len - 4 || image[offset + 3] != 255 { return -1 }
+    (image[offset] as i64) | ((image[offset + 1] as i64) << 8) | ((image[offset + 2] as i64) << 16)
+}
+
+pub fn at(image: str, width: i64, x: i64, y: i64) -> i64 {
+    if width <= 0 || x < 0 || x >= width || y < 0 || y >= image.len / 4 / width { return -1 }
+    rgb(image, (y * width + x) * 4)
+}
+
+pub fn has(image: str, width: i64, x0: i64, y0: i64, x1: i64, y1: i64, color: i64) -> bool {
+    if width <= 0 || color < 0 { return false }
+    let height = image.len / 4 / width
+    let left = if x0 < 0 { 0 } else { x0 }
+    let top = if y0 < 0 { 0 } else { y0 }
+    let right = if x1 > width { width } else { x1 }
+    let bottom = if y1 > height { height } else { y1 }
+    if left >= right || top >= bottom { return false }
+    for y in top..bottom {
+        for x in left..right {
+            if rgb(image, (y * width + x) * 4) == color { return true }
+        }
+    }
+    false
+}

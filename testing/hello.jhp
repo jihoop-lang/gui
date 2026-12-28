@@ -4,10 +4,8 @@ import "../../jway/automation.jhp" as way
 import std.task { context, read }
 import std.testing { expect, expect_equal }
 
-fn pixel(image: str, x: i64, y: i64) -> str {
-    let at = (y * 864 + x) * 4
-    image[at..at + 4]
-}
+// Exclude the toolbar, whose hover and focus change during navigation.
+fn art(image: str) -> str { image[..864 * 536 * 4] }
 
 fn main(argc: i64, argv: **u8) {
     let ctx = context(argc, argv)
@@ -29,12 +27,17 @@ fn main(argc: i64, argv: **u8) {
     way.wait_pixels(w, fn img => img == dark)
     way.key(w, "Space")
     way.wait_pixels(w, fn img => img == light)
-    way.motion(w, 522, 466)
+    way.motion(w, 784, 570)
     way.click(w)
-    way.wait_pixels(w, fn img => pixel(img, 140, 102) != pixel(light, 140, 102))
+    let headland = way.wait_pixels(w, fn img => art(img) != art(light))
+    way.key(w, "Return")
+    let towers = way.wait_pixels(w, fn img => art(img) != art(headland))
+    expect(art(towers) != art(light))
+    way.key(w, "Return")
+    way.wait_pixels(w, fn img => art(img) == art(light))
     way.key(w, "Shift+Tab")
     way.key(w, "Return")
-    let dusk = way.wait_pixels(w, fn img => pixel(img, 10, 10) == pixel(dark, 10, 10))
+    let dusk = way.wait_pixels(w, fn img => art(img) == art(dark))
     way.move(w, 96, 120)
     let moved = way.info(w)
     expect(moved.x == 96 && moved.y == 120 && way.pixels(w) == dusk)

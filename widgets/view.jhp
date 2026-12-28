@@ -2,6 +2,7 @@
 // while handling input. The previous tree carries stable per-ID state to
 // the next layout. Each frame discards all of its nodes together.
 import "../mod.jhp" as g
+import "../icons.jhp" as icons
 import "style.jhp" { Theme }
 import "field.jhp" { Field, Edit, Changed, Unhandled, PasteUnavailable, edit, value, draw_field, retire, late_input }
 import "animation.jhp" { Tween, sample, animating, retarget, EaseOut }
@@ -10,13 +11,12 @@ import std.string { hash, to_c, view }
 import std.bytes { ascii_lower }
 import std.hashmap
 import std.option { None, Some }
-import tui
 
 pub type Kind = Row | Column | Grid | Stack | Center | Panel | Split | Scroll |
                 Space | Label | Button | Input | List | Tree | Table | Tabs |
                 Picture | Custom | Dialog | Menu
 pub type Branch = Leaf | Collapsed | Expanded
-pub type Icon = Blank | Folder | Document | Photo
+pub type Icon = Blank | Folder | Document | Photo | Symbol(icons.Icon)
 pub type Reply(A) = Ignored | Used | Emit(A)
 
 // Lists, trees, tabs and tables share a stable model key. Rows may move
@@ -41,7 +41,7 @@ pub struct View {
     private frame: *mem.Arena, private depth: i64
     private x: Axis, private y: Axis, private weight: i64
     private width: i64, private height: i64, private gap: i64, private pad: i64, private columns: i64
-    private text: str, private pixels: i64, private bold: bool, private muted: bool
+    private text: str, private pixels: i64, private bold: bool, private muted: bool, private symbol: Icon
     private accent: bool, private disabled: bool, private modal: bool, private anchor: i64
     private image: g.Image, private field: *Field, private results: *View
     private rows: []Item, private selected: i64, private row_height: i64, private single: bool
@@ -180,6 +180,13 @@ pub fn accent(v: *View) -> *View { v.accent = true; v }
 pub fn muted(v: *View) -> *View { v.muted = true; v }
 pub fn disabled(v: *View, off: bool) -> *View { v.disabled = off; v }
 pub fn font(v: *View, pixels: i64, bold: bool) -> *View { v.pixels = pixels; v.bold = bold; v }
+
+// The symbol participates in sizing, clipping and damage. When a button
+// cannot fit both symbol and text, the symbol remains a usable target.
+pub fn with_icon(v: *View, icon: icons.Icon) -> *View {
+    if v.kind == Button || v.kind == Label { v.symbol = Symbol(icon) }
+    v
+}
 
 fn group(comptime A: type, h: *Host(A), kind: Kind, id: i64, children: []*View) -> *View {
     let v = node(h, kind, id)

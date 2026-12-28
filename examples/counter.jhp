@@ -1,12 +1,12 @@
 import "../mod.jhp" as ui
+import "../design.jhp" as d
 import std.bytes { IntBuffer, format_int, equal }
 
-// Run from the checkout. In another package use 'import gui as ui' and
-// supply a path to a TrueType face that contains the labels you need.
-fn count(w: *ui.Window, labels: *[3]ui.Label, snapshot: bool) -> i64 {
-    let face = ui.load_font(w, "assets/NanumGothic-Bold.ttf")
-    if face == null || !ui.prepare(w, &(*labels)[0], face, 17, "빼기") ||
-       !ui.prepare(w, &(*labels)[1], face, 17, "더하기") { return 2 }
+// Run from the checkout or use a package that includes the bundled fonts.
+fn count(w: *ui.Window, labels: *[3]ui.Label, snapshot: bool, entries: **u8) -> i64 {
+    let face = ui.interface_font(w, entries, true)
+    if face == null || !ui.prepare(w, &(*labels)[0], face, 16, "Subtract") ||
+       !ui.prepare(w, &(*labels)[1], face, 16, "Add") { return 2 }
     var state = zeroed(ui.Controls)
     state.focus = 1
     var n = 0
@@ -22,13 +22,13 @@ fn count(w: *ui.Window, labels: *[3]ui.Label, snapshot: bool) -> i64 {
         let y = w.height / 2
         bounds[0] = ui.rect(middle - 130, y + 22, 120, 46)
         bounds[1] = ui.rect(middle + 10, y + 22, 120, 46)
-        if !ui.clear(w, 0x141521) || !ui.measure(w, &(*labels)[2]) ||
-           !ui.text(w, &(*labels)[2], middle - (*labels)[2].width / 2, y - 78, 0xf5f2ff) { return 4 }
+        if !ui.clear(w, d.CANVAS) || !ui.measure(w, &(*labels)[2]) ||
+           !ui.text(w, &(*labels)[2], middle - (*labels)[2].width / 2, y - 78, d.TEXT) { return 4 }
         var i = 0
         while i < 2 {
             let b = ui.Button { bounds: bounds[i], focused: state.keyboard && state.focus == i }
-            let fill = if ui.hovered(&state, i) { 0xe0d9ff } else { 0xb9abff }
-            if !ui.button(w, b, &(*labels)[i], fill, 0x24213b) { return 5 }
+            let fill = if ui.pressed(&state, i) { d.SELECTION } else if ui.hovered(&state, i) { d.HOVER } else { d.CONTROL }
+            if !ui.button(w, b, &(*labels)[i], fill, if b.focused { d.ACCENT } else { d.TEXT }) { return 5 }
             i += 1
         }
         if !ui.present(w) { return 6 }
@@ -54,7 +54,7 @@ fn main(argc: i64, argv: **u8) -> i64 {
     let ok = if snapshot { ui.offscreen(&w, 420, 280) }
              else { ui.open(&w, "Counter", 420, 280, argv + argc + 1) }
     if !ok { return 1 }
-    let result = count(&w, &labels, snapshot)
+    let result = count(&w, &labels, snapshot, argv + argc + 1)
     ui.release(&labels[0])
     ui.release(&labels[1])
     ui.release(&labels[2])

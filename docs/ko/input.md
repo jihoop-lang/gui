@@ -1,6 +1,6 @@
 # 포커스, 키보드와 클립보드
 
-gui 저장소에서 `jihoop run examples/counter.jhp`를 실행하세요. Enter로 **더하기**를 누르면 0이 1이 됩니다. Tab으로 **빼기**로 이동하고 Enter를 누르면 다시 0이 됩니다. Esc로 창을 닫습니다.
+gui 저장소에서 `jihoop run examples/counter.jhp`를 실행하세요. Enter로 **Add**를 누르면 0이 1이 됩니다. Tab으로 **Subtract**로 이동하고 Enter를 누르면 다시 0이 됩니다. Esc로 창을 닫습니다.
 
 ## 버튼 처리
 
@@ -56,6 +56,11 @@ if choice == 1 { n += 1 }
   `poll_fd`로 만든 `libjihoop.linux.PollFd` 항목을 최대 32개까지 함께
   기다립니다. `Wake(index, mask)`는 준비된 첫 항목의 인덱스와 Linux poll
   플래그를 전달합니다. 읽기, 쓰기, 연결 종료와 닫기는 호출자가 처리합니다.
+- `ui.interface_font(&w, entries, bold)`는 IBM Plex Sans Regular나 SemiBold를,
+  `ui.mono_font(&w, entries, bold, italic)`는 IBM Plex Mono의 네 가지 서식 중
+  하나를 불러옵니다. 같은 창에서는 `ui.close`를 호출할 때까지 글꼴을 공유합니다.
+  글꼴 파일이 없으면 `null`을 반환합니다. 레이블은 기본 글꼴에 없는 글자를
+  나눔고딕으로 표시하며 같은 기준선에 맞춥니다.
 - `ui.bundled_font(&w, entries, bold)`로 에셋 디렉터리에서 나눔고딕을 찾습니다.
   자주 바뀌는 글자 격자는 `ui.CellFont`의 `face`, 최대 두 개의 `fallback`,
   `pixels`를 설정하고 프레임 안에서 글자마다

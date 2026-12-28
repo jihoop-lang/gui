@@ -1,55 +1,87 @@
+// Three coastal prints. Compose in logical pixels and reuse one translucent
+// grain texture for all three scenes.
 import "../mod.jhp" as ui
+import std.arena as mem
 
-// Every layer uses the same canvas primitives as the controls. The sky
-// and reflections share one rounded clipping region and one draw batch.
-struct Scene {
-    w: *ui.Window, area: ui.Rect, dark: bool, variant: i64, seed: i64
-    sky: i64, dusk: i64, edge: i64, sun: i64
-    far: i64, mid: i64, front: i64, tree: i64
-    water: i64, deep: i64, shine: i64
+struct Palette {
+    sky: i64, horizon: i64, sun: i64, shine: i64
+    far: i64, middle: i64, coast: i64, ink: i64
+    water: i64, deep: i64, light: i64
 }
 
-fn colors(s: *Scene) {
-    if s.dark {
-        s.sky = 0x282654
-        s.dusk = 0x7863af
-        s.edge = 0xffaa93
-        s.sun = 0xffefc9
-        s.far = 0x7768af
-        s.mid = 0x49467f
-        s.front = 0x282b54
-        s.tree = 0x171c38
-        s.water = 0xb88ab9
-        s.deep = 0x414072
-        s.shine = 0xffcea6
-        if s.variant == 1 {
-            s.sky = 0x102a46; s.dusk = 0x196578; s.edge = 0x85dfca
-            s.far = 0x43818d; s.mid = 0x28536c; s.front = 0x183a51; s.tree = 0x10253b
-            s.water = 0x6fbdbe; s.deep = 0x214665; s.shine = 0xcaf7ed
-        } else if s.variant == 2 {
-            s.sky = 0x422454; s.dusk = 0xb75881; s.edge = 0xffbd88
-            s.far = 0xad657d; s.mid = 0x73436d; s.front = 0x432e56; s.tree = 0x291e3c
-            s.water = 0xe19591; s.deep = 0x75416c; s.shine = 0xffdea5
+fn colors(dark: bool, scene: i64) -> Palette {
+    if dark {
+        if scene == 1 {
+            return Palette {
+                sky: 0x132634, horizon: 0x78989b, sun: 0xf3e5bf, shine: 0xc9d7c6,
+                far: 0x536f79, middle: 0x365561, coast: 0x1c3642, ink: 0x0d2029,
+                water: 0x65878c, deep: 0x193441, light: 0xff9058,
+            }
         }
-    } else {
-        s.sky = 0x69baf2; s.dusk = 0xb4def8; s.edge = 0xffedc9; s.sun = 0xfff6d2
-        s.far = 0x9ebcd9; s.mid = 0x6897b6; s.front = 0x386e88; s.tree = 0x204a61
-        s.water = 0xb6e1ef; s.deep = 0x5da2ca; s.shine = 0xfffbd3
-        if s.variant == 1 {
-            s.sky = 0x69c7c3; s.dusk = 0xbcead8; s.edge = 0xffefbf
-            s.far = 0x92caba; s.mid = 0x5aa298; s.front = 0x307775; s.tree = 0x124e53
-            s.water = 0xabe3cd; s.deep = 0x469baf
-        } else if s.variant == 2 {
-            s.sky = 0xf29f9b; s.dusk = 0xffd6b8; s.edge = 0xffecc3
-            s.far = 0xdd9c9a; s.mid = 0xaa728a; s.front = 0x745578; s.tree = 0x493f65
-            s.water = 0xffd4ae; s.deep = 0xcb85a0
+        if scene == 2 {
+            return Palette {
+                sky: 0x312b37, horizon: 0xc78d77, sun: 0xffc681, shine: 0xffcd9c,
+                far: 0x9e726c, middle: 0x6c5355, coast: 0x402f3a, ink: 0x211d26,
+                water: 0xb17b66, deep: 0x503437, light: 0xffc884,
+            }
         }
+        return Palette {
+            sky: 0x243444, horizon: 0xe3ad89, sun: 0xff7045, shine: 0xfeb177,
+            far: 0x927d79, middle: 0x5b6066, coast: 0x31414d, ink: 0x16212a,
+            water: 0xc68563, deep: 0x324451, light: 0xffdb9d,
+        }
+    }
+    if scene == 1 {
+        return Palette {
+            sky: 0xb3c7bf, horizon: 0xf3e6bf, sun: 0xf45038, shine: 0xfff3c7,
+            far: 0xa7afa1, middle: 0x728c85, coast: 0x405d5a, ink: 0x233d40,
+            water: 0xb0c3ac, deep: 0x547c7b, light: 0xffdb9a,
+        }
+    }
+    if scene == 2 {
+        return Palette {
+            sky: 0xedbc8b, horizon: 0xf8ebcd, sun: 0xd33227, shine: 0xfff4d6,
+            far: 0xc9afa0, middle: 0xac7d69, coast: 0x694c45, ink: 0x2c2930,
+            water: 0xe3b88c, deep: 0xaa6448, light: 0xffd882,
+        }
+    }
+    Palette {
+        sky: 0xb7c8cb, horizon: 0xf5e1bc, sun: 0xe04e2f, shine: 0xffedc3,
+        far: 0xc1ac8d, middle: 0x8d9489, coast: 0x536c6b, ink: 0x233c40,
+        water: 0xdbb989, deep: 0x658a8d, light: 0xffebab,
     }
 }
 
-fn pick(s: *Scene, n: i64) -> i64 {
-    s.seed = (1664525 * s.seed + 1013904223) & 0xffffffff
-    (s.seed >> 8) % n
+struct Scene {
+    w: *ui.Window, a: ui.Rect, c: Palette, variant: i64, dark: bool, seed: i64
+    horizon: i64, sun_x: i64
+}
+
+fn random(seed: *i64, size: i64) -> i64 {
+    *seed = (*seed * 48271) % 2147483647
+    if size > 1 { *seed % size } else { 0 }
+}
+
+fn pick(s: *Scene, n: i64) -> i64 { random(&s.seed, n) }
+
+// Generate straight RGBA ink and light flecks once, without an image asset.
+pub fn paper(w: *ui.Window) -> ui.Image {
+    let a = mem.arena()
+    let n = 832 * 520
+    let pixels = mem.alloc(a, 4 * n)
+    var seed = 22663
+    for i in 0..n {
+        let k = random(&seed, 2)
+        let value = if k == 0 { 0 } else { 255 }
+        let r = random(&seed, 256)
+        pixels[4 * i] = value as u8
+        pixels[4 * i + 1] = value as u8
+        pixels[4 * i + 2] = value as u8
+        pixels[4 * i + 3] = (r * r / 2400) as u8
+    }
+    let image = ui.image_rgba(w, 832, 520, pixels, 4 * n)
+    mem.release(a)
+    image
 }
 
 fn tone(rgb: i64, opacity: f32) -> ui.Paint {
@@ -57,154 +89,296 @@ fn tone(rgb: i64, opacity: f32) -> ui.Paint {
     ui.Paint { top: color, bottom: color, stroke: 0.0, softness: 0.0 }
 }
 
-fn sparkle(w: *ui.Window, x: i64, y: i64, size: i64, ink: i64) -> bool {
-    ui.line(w, x - size, y, x + size, y, 1.25, ink) &&
-    ui.line(w, x, y - size, x, y + size, 1.25, ink)
-}
-
-fn sky(s: *Scene, cx: i64, cy: i64, horizon: i64) -> bool {
-    let a = s.area
+fn sky(s: *Scene) -> bool {
+    let a = s.a
     let w = s.w
-    let split = a.y + a.height * 38 / 100
-    if !ui.paint(w, ui.rect(a.x, a.y, a.width, split - a.y), 0.0, ui.gradient(s.sky, s.dusk)) ||
-       !ui.paint(w, ui.rect(a.x, split, a.width, horizon - split), 0.0, ui.gradient(s.dusk, s.edge)) { return false }
-    let radius = a.height / 9
-    var glow = tone(s.sun, 0.38)
-    glow.softness = radius as f32 * 4.0f32
-    let disk = ui.rect(cx - radius, cy - radius, 2 * radius, 2 * radius)
-    if !ui.paint(w, disk, radius as f32, glow) || !ui.rounded(w, disk, radius, s.sun) { return false }
-    var i = 0
-    if s.dark {
-        while i < a.width / 8 {
-            let x = a.x + 6 + pick(s, a.width - 12)
-            let y = a.y + 6 + pick(s, a.height * 45 / 100)
-            let size = 1 + pick(s, 2)
-            let opacity = (25 + pick(s, 68)) as f32 / 100.0f32
-            if (x - cx) * (x - cx) + (y - cy) * (y - cy) > (radius + 12) * (radius + 12) {
-                if i % 19 == 0 {
-                    if !sparkle(w, x, y, 2 + size, s.sun) { return false }
-                } else if !ui.paint(w, ui.rect(x, y, size, size), 1.0, tone(0xffffff, opacity)) { return false }
+    let c = s.c
+    let radius = (if a.width < a.height * 3 / 2 { a.width * 12 / 100 } else { a.height * 18 / 100 })
+    let r = if s.variant == 0 { radius } else if s.variant == 1 { radius / 2 } else { radius * 2 / 3 }
+    let cy = a.y + a.height * (if s.variant == 1 { 25 } else { 35 }) / 100
+    let disk = ui.rect(s.sun_x - r, cy - r, 2 * r, 2 * r)
+    if !ui.paint(w, ui.rect(a.x, a.y, a.width, s.horizon - a.y), 0.0, ui.gradient(c.sky, c.horizon)) ||
+       !ui.rounded(w, disk, r, c.sun) { return false }
+    // High, narrow bands of haze cross the disc.
+    for i in 0..13 {
+        let x = a.x + pick(s, a.width + 80) - 80
+        let y = a.y + a.height / 6 + pick(s, a.height / 3)
+        let width = a.width / 12 + pick(s, a.width / 4)
+        let h = 1 + pick(s, a.height / 145)
+        if !ui.paint(w, ui.rect(x, y, width, h), 0.0, tone(c.horizon, 0.32)) ||
+           !ui.paint(w, ui.rect(x + width / 3, y - 3, width * 3 / 4, 1), 0.0, tone(c.horizon, 0.41)) { return false }
+    }
+    if a.width >= 425 {
+        for bird in [[33, 28, 12, 2], [36, 26, 8, -2], [38, 30, 6, 0]] {
+            let x = a.x + a.width * (if s.variant == 1 { 100 - bird[0] } else { bird[0] }) / 100
+            let y = a.y + a.height * bird[1] / 100
+            let span = bird[2] * a.width / 1200 + 2
+            let roll = bird[3]
+            for side in [-1, 1] {
+                let mid = x + span * side / 2
+                let arch = y - span / 3 + roll * side
+                if !ui.line(w, x, y, mid, arch, 1.4, c.ink) ||
+                   !ui.line(w, mid, arch, x + span * side, arch + 1, 1.0, c.ink) { return false }
             }
-            i += 1
-        }
-    } else {
-        while i < 9 {
-            let x = a.x + pick(s, a.width)
-            let y = a.y + 20 + pick(s, a.height / 3)
-            let width = 35 + pick(s, 90)
-            if !ui.paint(w, ui.rect(x, y, width, 5), 2.5, tone(0xffffff, 0.48)) ||
-               !ui.paint(w, ui.rect(x + width / 3, y - 6, width / 2, 4), 2.0, tone(0xffffff, 0.36)) { return false }
-            i += 1
         }
     }
     true
 }
 
-// Interpolate the silhouette through 13 control heights. A fractional
-// first pixel keeps the edge smooth even when the window grows.
+// Piecewise linear ridges. Each column carries a fraction of the
+// preceding deviation so the silhouette has short, irregular ledges.
 fn height(profile: [13]i64, x: i64, width: i64) -> f32 {
     let at = (x * 12) as f32 / width as f32
     let i = at as i64
     let t = at - i as f32
-    let smooth = t * t * (3.0f32 - 2.0f32 * t)
-    profile[i] as f32 + (profile[i + 1] - profile[i]) as f32 * (0.68f32 * smooth + 0.32f32 * t)
+    profile[i] as f32 + (profile[i + 1] - profile[i]) as f32 * t
 }
 
-fn ridge(s: *Scene, profile: [13]i64, bottom: i64, color: i64) -> bool {
-    let a = s.area
-    var i = 0
-    while i < a.width {
-        let k = if s.variant == 1 { a.width - 1 - i } else { i }
-        let size = height(profile, k, a.width) * a.height as f32 / 100.0f32
+fn ridge(s: *Scene, profile: [13]i64, base: i64, ink: i64) -> bool {
+    let a = s.a
+    var detail = 0
+    for i in 0..a.width {
+        let p = if s.variant == 1 { a.width - i - 1 } else { i }
+        let h = height(profile, p, a.width)
+        detail = (detail * 23) / 24 + pick(s, 7) - 3
+        let size = (h + detail as f32 * 0.08f32) * a.height as f32 / 100.0f32
         let n = size as i64
-        if n > 0 && !ui.fill(s.w, ui.rect(a.x + i, bottom - n, 1, n), color) { return false }
-        if size > 0.0f32 && !ui.paint(s.w, ui.rect(a.x + i, bottom - n - 1, 1, 1),
-                                               0.0, tone(color, size - n as f32)) { return false }
-        i += 1
+        let x = a.x + i
+        if n > 0 && !ui.fill(s.w, ui.rect(x, base - n, 1, n), ink) { return false }
+        if size > 0.0f32 && !ui.paint(s.w, ui.rect(x, base - n - 1, 1, 1),
+            0.0, tone(ink, size - n as f32)) { return false }
     }
     true
 }
 
-fn lake(s: *Scene, cx: i64, horizon: i64) -> bool {
-    let a = s.area
-    let h = a.y + a.height - horizon
-    if !ui.paint(s.w, ui.rect(a.x, horizon, a.width, h), 0.0, ui.gradient(s.water, s.deep)) { return false }
-    var i = 0
-    while i < 135 {
+fn sea(s: *Scene) -> bool {
+    let a = s.a
+    let c = s.c
+    let h = a.y + a.height - s.horizon
+    if !ui.paint(s.w, ui.rect(a.x, s.horizon, a.width, h), 0.0, ui.gradient(c.water, c.deep)) { return false }
+    for i in 0..a.width {
         let x = a.x + pick(s, a.width)
-        let y = horizon + pick(s, h)
-        let tint = if i % 3 == 0 { s.deep } else { s.shine }
-        if !ui.paint(s.w, ui.rect(x, y, 3 + pick(s, 30), 1), 0.0, tone(tint, 0.23)) { return false }
-        i += 1
+        let y = pick(s, h)
+        let len = 2 + pick(s, 4 + y / 3)
+        let tint = if i % 4 < 2 { c.deep } else { c.shine }
+        if !ui.paint(s.w, ui.rect(x, s.horizon + y, len, 1), 0.0, tone(tint, 0.23)) { return false }
     }
-    i = 0
-    while i < h {
-        let width = 2 + pick(s, 12 + (h - i) * 2 / 3)
-        let x = cx - width / 2 + pick(s, 17) - 8
-        let alpha = (h - i) as f32 / h as f32 * 0.86f32
-        if !ui.paint(s.w, ui.rect(x, horizon + i, width, 2), 1.0, tone(s.shine, alpha)) { return false }
-        i += 3 + pick(s, 3)
-    }
-    true
-}
-
-fn pine(s: *Scene, x: i64, y: i64, h: i64, ink: i64) -> bool {
-    let stem = 1 + h / 25
-    if !ui.fill(s.w, ui.rect(x - stem / 2, y - h, stem, h), ink) { return false }
-    var i = 0
-    while i < 5 {
-        let top = y - h + h * i / 7
-        let span = 1 + h * (i + 3) / 42
-        let thickness = 1.0f32 + h as f32 / 28.0f32
-        if !ui.line(s.w, x, top, x - span, top + h / 4, thickness, ink) ||
-           !ui.line(s.w, x, top, x + span, top + h / 4, thickness, ink) ||
-           !ui.fill(s.w, ui.rect(x - span / 2, top + h / 8, span, h / 8 + 1), ink) { return false }
-        i += 1
+    for j in 0..h {
+        let span = h * 3 / 5 - j / 3
+        let x = s.sun_x + pick(s, span) - span / 2
+        let width = 1 + pick(s, 5 + span / 2)
+        let alpha = (h - j) as f32 / h as f32 * 0.80f32
+        if !ui.paint(s.w, ui.rect(x - width / 2, s.horizon + j, width, 1), 0.0, tone(c.shine, alpha)) { return false }
     }
     true
 }
 
-fn shore(s: *Scene, reverse: bool) -> bool {
-    let a = s.area
-    let ink = s.tree
-    let n = if reverse { a.width / 5 } else { a.width * 29 / 100 }
-    var x = 0
-    while x < n {
-        let left = if reverse { a.x + a.width - 1 - x } else { a.x + x }
-        let height = (n - x) * a.height / (n * 5)
-        let y = a.y + a.height - height
-        if !ui.fill(s.w, ui.rect(left, y, 1, height), ink) { return false }
-        if pick(s, 8) == 0 && height > 2 {
-            if !pine(s, left, y + 3, 10 + pick(s, height + 10), ink) { return false }
+fn wire(s: *Scene, x0: i64, y0: i64, x1: i64, y1: i64, sag: i64) -> bool {
+    var x = x0
+    var y = y0
+    for i in 1..17 {
+        let u = x0 + (x1 - x0) * i / 16
+        let v = y0 + (y1 - y0) * i / 16 + i * (16 - i) * sag / 64
+        if !ui.line(s.w, x, y, u, v, 1.0, s.c.ink) { return false }
+        x = u
+        y = v
+    }
+    true
+}
+
+fn train(s: *Scene) -> bool {
+    let a = s.a
+    let w = s.w
+    let c = s.c
+    let spacing = (a.width + 6) / 7
+    let height = a.height / 23
+    let width = a.width * 11 / 100
+    let track = s.horizon + a.height / 16
+    let bottom = a.y + a.height * 90 / 100
+    let cable = track - height * 3
+    // Concrete piers, parapet and overhead cables.
+    for i in 0..8 {
+        let x = a.x + spacing * i - spacing / 2
+        let n = 3 + spacing / 14
+        let base = bottom - pick(s, height / 2)
+        let cap = track + height / 3 + 1
+        if !ui.fill(w, ui.rect(x - n / 2, track, n, base - track), c.ink) ||
+           !ui.fill(w, ui.rect(x - n, cap, n * 2, n / 2), c.ink) ||
+           !ui.fill(w, ui.rect(x - n, base - n / 2, n * 2, n / 2 + 1), c.ink) ||
+           !ui.line(w, x - n, cap, x, cap + n, 1.5, c.ink) ||
+           !ui.line(w, x + n, cap, x, cap + n, 1.5, c.ink) ||
+           !ui.fill(w, ui.rect(x - 1, cable - 7, 2, track - cable + 10), c.ink) ||
+           !ui.fill(w, ui.rect(x - 7, cable - 3, 16, 2), c.ink) ||
+           !ui.line(w, x, cable + 7, x + 8, cable - 2, 1.0, c.ink) ||
+           !wire(s, x, cable, x + spacing, cable, height / 3) { return false }
+        for k in 1..4 {
+            let drop = x + k * spacing / 4
+            let start = cable + k * (4 - k) * (height / 3) / 4
+            if !ui.fill(w, ui.rect(drop, start, 1, track - height * 8 / 5 - start), c.ink) { return false }
         }
-        x += 1
+        for row in 0..(a.y + a.height - base) / 2 {
+            let dx = pick(s, n) - n / 2
+            let alpha = 0.75f32 - row as f32 / (a.height / 8) as f32
+            if !ui.paint(w, ui.rect(x - n / 2 + dx, base + row * 2 + 1, n + pick(s, n), 1),
+                         0.0, tone(c.ink, alpha)) { return false }
+        }
     }
-    if !reverse {
-        return pine(s, a.x + n / 4, a.y + a.height * 86 / 100, a.height / 3, ink) &&
-               pine(s, a.x + 3 * n / 8, a.y + a.height * 89 / 100, a.height / 4, ink)
+    if !ui.fill(w, ui.rect(a.x, track, a.width, height / 3 + 2), c.ink) ||
+       !ui.fill(w, ui.rect(a.x, track + 2, a.width, 1), c.coast) ||
+       !ui.fill(w, ui.rect(a.x, track - height * 8 / 5, a.width, 1), c.ink) { return false }
+    for i in 0..5 {
+        let x = a.x + a.width * 17 / 100 + width * i
+        let y = track - height - 2
+        if !ui.rounded(w, ui.rect(x, y, width - 2, height), 3, c.ink) ||
+           !ui.fill(w, ui.rect(x + 4, y + height, width - 10, 2), c.ink) ||
+           !ui.fill(w, ui.rect(x + width / 3, y - 2, width / 3, 2), c.ink) ||
+           !ui.fill(w, ui.rect(x, y + height * 3 / 4, width - 2, 1), c.sun) { return false }
+        if i % 2 == 1 {
+            let mid = x + width / 2
+            let top = track - height * 8 / 5
+            if !ui.line(w, mid, y, mid + 9, top + 5, 1.0, c.ink) ||
+               !ui.line(w, mid + 9, top + 5, mid, top, 1.0, c.ink) { return false }
+        }
+        for j in 0..8 {
+            let door = j == 1 || j == 6
+            let left = x + (j * 2 + 1) * width / 17
+            let size = if door { width / 20 } else { width / 13 }
+            let bright = pick(s, 7) != 0
+            let lit = if !bright { c.middle } else if pick(s, 3) == 0 { c.horizon } else { c.light }
+            let top = y + height / 5
+            if !ui.fill(w, ui.rect(left, top, size, height * 2 / 5), lit) { return false }
+            if bright && !door && size >= 5 && pick(s, 3) == 0 {
+                let passenger = left + pick(s, size - 3)
+                if !ui.rounded(w, ui.rect(passenger, top + height / 5, 3, height / 5 + 2), 1, c.ink) { return false }
+            }
+        }
+        if i == 0 && !ui.fill(w, ui.rect(x, y + height / 2, 2, 2), 0xff4527) { return false }
+        if i == 4 && !ui.fill(w, ui.rect(x + width - 4, y + height / 2, 3, 2), 0xfff3c3) { return false }
     }
-    pine(s, a.x + a.width - n / 3, a.y + a.height * 88 / 100, a.height / 4, ink)
+    true
 }
 
-pub fn draw(w: *ui.Window, bounds: ui.Rect, dark: bool, variant: i64) -> bool {
-    if bounds.width < 240 || bounds.height < 112 { return false }
-    var s = zeroed(Scene)
+fn lighthouse(s: *Scene) -> bool {
+    let a = s.a
+    let x = a.x + a.width * 68 / 100
+    let y = s.horizon + a.height / 15
+    let h = a.height / 4
+    let r = h / 10
+    let ink = s.c.ink
+    let w = s.w
+    for j in 0..h {
+        let side = r * (2 * h - j) / h
+        if !ui.fill(w, ui.rect(x - side, y - j, 2 * side, 1), ink) { return false }
+    }
+    let deck = y - h
+    let roof = deck - r * 2
+    if s.dark {
+        let span = a.width / 3
+        for i in 0..span {
+            let beam = ui.rect(x - i, deck - r - r / 3 - i / 6, 1, 1 + i / 5)
+            let alpha = 0.40f32 * (span - i) as f32 / span as f32
+            if !ui.paint(w, beam, 0.0, tone(s.c.light, alpha)) { return false }
+        }
+    }
+    if !ui.fill(w, ui.rect(x - 2 * r, deck, 4 * r, 4), ink) ||
+       !ui.fill(w, ui.rect(x - r, roof, r * 2, r * 2), ink) ||
+       !ui.fill(w, ui.rect(x - r + 1, roof + 2, r * 2 - 2, r), s.c.light) ||
+       !ui.fill(w, ui.rect(x, roof - 2 * r, 1, r * 3), ink) ||
+       !ui.fill(w, ui.rect(x - 2 * r, deck - r / 2, r * 4, 1), ink) { return false }
+    for j in 0..r {
+        if !ui.fill(w, ui.rect(x - j - 1, roof - r + j, 2 * j + 2, 1), ink) { return false }
+    }
+    for k in 0..9 {
+        if !ui.fill(w, ui.rect(x - 2 * r + k * r / 2, deck - r / 2, 1, r / 2 + 1), ink) { return false }
+    }
+    for k in 1..4 {
+        if !ui.fill(w, ui.rect(x + 2, y - h + h * k / 5, 3, 6), s.c.light) { return false }
+    }
+    ridge(s, [2, 7, 8, 17, 13, 10, 2, -2, -4, -2, -1, -3, -3], y + 4, ink)
+}
+
+fn towers(s: *Scene) -> bool {
+    let a = s.a
+    let ink = s.c.ink
+    var previous_x = a.x - a.width / 5
+    var previous_y = s.horizon - a.height / 8
+    var previous_size = a.height / 80
+    for i in 0..4 {
+        let x = a.x + (1 + i * 5) * a.width / 13
+        let h = a.height * (24 + 8 * i) / 100
+        let size = h / 15
+        let y = s.horizon + a.height / 24
+        for j in 0..3 {
+            let yy = y - h + j * size * 2
+            let span = (2 + j) * size / 2
+            let x0 = previous_x - (2 + j) * previous_size / 2
+            let y0 = previous_y + j * previous_size * 2
+            if !ui.fill(s.w, ui.rect(x - span, yy, span * 2, 2), ink) ||
+               !wire(s, x0, y0, x - span, yy, h / 6) { return false }
+        }
+        for sign in [-1, 1] {
+            if !ui.line(s.w, x, y - h - 7, x + sign * size, y, 1.5, ink) { return false }
+            for k in 0..10 {
+                if !ui.line(s.w, x + sign * k * size / 10, y - h + k * h / 10,
+                    x - sign * (k + 1) * size / 10, y - h + (k + 1) * h / 10, 1.0, ink) { return false }
+            }
+        }
+        previous_x = x
+        previous_y = y - h
+        previous_size = size
+    }
+    ridge(s, [12, 8, 4, 3, 6, 9, 5, 3, 4, 1, 8, 16, 18], s.horizon + a.height / 24, ink)
+}
+
+// Sparser, windblown crowns along the near bank. Keep their positions
+// separate from the random sequence that determines the ridge.
+fn bank(s: *Scene, profile: [13]i64) -> bool {
+    let a = s.a
+    let ink = s.c.ink
+    let bottom = a.y + a.height
+    if !ridge(s, profile, bottom, ink) { return false }
+    for i in 0..34 {
+        let at = pick(s, a.width / 3)
+        let right = i % 3 == 0
+        let x = if right { a.width - at - 1 } else { at }
+        let sample = if s.variant == 1 { a.width - x - 1 } else { x }
+        let ground = height(profile, sample, a.width) as i64
+        if ground < 4 { continue }
+        let base = bottom - (ground - 3) * a.height / 100
+        let h = a.height / 18 + pick(s, a.height / 10)
+        let top = base - h
+        let left = a.x + x
+        if !ui.line(s.w, left, base, left, top, 1.75, ink) { return false }
+        for j in 0..h / 2 {
+            let y = j + pick(s, h / 5)
+            let span = 1 + y / 4 + pick(s, 3)
+            let end = left + pick(s, span * 2) - span
+            if !ui.line(s.w, left, top + y, end, top + y + 1 + span / 2, 2.0, ink) { return false }
+        }
+    }
+    true
+}
+
+pub fn draw(w: *ui.Window, grain: ui.Image, a: ui.Rect, dark: bool, variant: i64) -> bool {
+    if a.width < 240 || a.height < 112 { return false }
+    var scene = zeroed(Scene)
+    let s = &scene
     s.w = w
-    s.area = bounds
-    s.dark = dark
+    s.a = a
     s.variant = variant
-    s.seed = 207 + variant * 173
-    colors(&s)
-    let a = bounds
-    let cx = a.x + a.width * (if variant == 1 { 40 } else { 60 }) / 100
-    let cy = a.y + a.height * 33 / 100
-    let horizon = a.y + a.height * 72 / 100
-    let far = [19, 27, 18, 29, 17, 9, 15, 8, 12, 23, 15, 28, 17]
-    let mid = [26, 19, 21, 12, 14, 6, 4, 1, 5, 10, 17, 13, 22]
-    let front = [26, 18, 13, 9, 3, 0, 0, 0, 0, 3, 9, 20, 27]
-    if !ui.round_clip(w, a, 24) { return false }
-    let ok = sky(&s, cx, cy, horizon) && ridge(&s, far, horizon, s.far) && ridge(&s, mid, horizon, s.mid) &&
-             lake(&s, cx, horizon) && ridge(&s, front, horizon + a.height / 14, s.front) &&
-             shore(&s, false) && shore(&s, true)
+    s.dark = dark
+    s.c = colors(dark, variant)
+    s.seed = 507 + variant * 892
+    s.horizon = a.y + a.height * 61 / 100
+    s.sun_x = a.x + a.width * (if variant == 0 { 68 } else if variant == 1 { 30 } else { 56 }) / 100
+    let far = [12, 14, 17, 25, 18, 16, 13, 8, 5, 9, 6, 9, 17]
+    let mid = [24, 19, 12, 15, 14, 10, 7, 2, -2, -1, 1, 6, 7]
+    let near = [29, 25, 22, 17, 11, 5, 0, -1, -1, -1, 3, 9, 14]
+    let front = [22, 20, 18, 12, 7, 4, 2, 0, -2, -3, 0, 6, 12]
+    if !ui.clip(w, a) { return false }
+    let ok = sky(s) && ridge(s, far, s.horizon, s.c.far) && ridge(s, mid, s.horizon, s.c.middle) &&
+        sea(s) && ridge(s, near, s.horizon + a.height / 25, s.c.coast) &&
+        (if variant == 0 { train(s) } else if variant == 1 { lighthouse(s) } else { towers(s) }) &&
+        bank(s, front) && ui.image(w, grain, a)
     ui.unclip(w) && ok
 }

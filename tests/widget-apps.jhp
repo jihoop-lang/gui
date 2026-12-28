@@ -1,4 +1,6 @@
 import "../../jway/automation.jhp" as way
+import "../widgets.jhp" as ui
+import "../testing/pixels.jhp" as px
 import "../testing/fixture.jhp" { compile, private_display, validate }
 import libjihoop.linux { os_create_private, os_close }
 import std.build { Context, command, mkdir, read, set_env, write }
@@ -36,8 +38,7 @@ pub fn test_actions(ctx: *Context) {
 
 fn ready(w: *way.Window) {
     // The search field receives focus only after the directory worker completes.
-    let index = (96 * 1152 + 278) * 4
-    way.wait_pixels(w, fn img => img[index..index + 4] == "\xc7\xe8\x7f\xff");
+    color(w, 278, 96, ui.dark().accent)
 }
 
 // Filter by a composed Korean name, inspect dialogs and choose the matched file after a resize.
@@ -89,9 +90,9 @@ pub fn test_snapshot(ctx: *Context) {
     expect_equal(bmp[red..red+4], "\0\0\xff\xff")
 }
 
-fn color(w: *way.Window, x: i64, y: i64, pixel: str) {
-    let i = (y * 1152 + x) * 4
-    way.wait_pixels(w, fn img => img[i..i + 4] == pixel);
+fn color(w: *way.Window, x: i64, y: i64, rgb: i64) {
+    let width = way.info(w).width
+    way.wait_pixels(w, fn img => px.at(img, width, x, y) == rgb);
 }
 
 fn click(w: *way.Window, x: i64, y: i64) {
@@ -116,9 +117,9 @@ pub fn test_pointer(ctx: *Context) {
     ready(w)
     click(w, 1103, 35)
     click(w, 1032, 139)
-    color(w, 0, 0, "\xf3\xed\xe9\xff")
+    color(w, 0, 0, ui.light().background)
     click(w, 400, 216)
-    color(w, 500, 216, "\xf6\xe6\xd3\xff")
+    color(w, 500, 216, ui.light().selected)
     action(w, "Ctrl+c")
     way.sync(w)
     expect_equal(way.clipboard_get(d), z)
@@ -127,7 +128,7 @@ pub fn test_pointer(ctx: *Context) {
     way.key(w, "Ctrl+v")
     way.sync(w)
     way.motion(w, 0, 0)
-    color(w, 500, 216, "\xff\xff\xff\xff")
+    color(w, 500, 216, ui.light().background)
     action(w, "Ctrl+c")
     way.sync(w)
     expect_equal(way.clipboard_get(d), a)
@@ -135,7 +136,7 @@ pub fn test_pointer(ctx: *Context) {
     action(w, "Ctrl+l")
     way.type_text(w, "zeta.txt")
     way.key(w, "Return")
-    color(w, 500, 216, "\xf6\xe6\xd3\xff")
+    color(w, 500, 216, ui.light().selected)
     action(w, "Ctrl+c")
     way.sync(w)
     expect_equal(way.clipboard_get(d), z)

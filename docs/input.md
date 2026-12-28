@@ -56,8 +56,13 @@ if choice == 1 { n += 1 }
   event or up to 32 caller-owned `libjihoop.linux.PollFd` entries made
   with `poll_fd`. `Wake(index, mask)` reports the first ready index and
   Linux poll flags. The caller handles reads, writes, hangup and closure.
-- `ui.bundled_font(&w, entries, bold)` finds Nanum Gothic in the asset
-  directory. For a changing text grid, set `face`, up to two `fallback`
+- `ui.interface_font(&w, entries, bold)` selects IBM Plex Sans Regular
+  or SemiBold. `ui.mono_font(&w, entries, bold, italic)` selects one of
+  four IBM Plex Mono styles. A window shares each face until `ui.close`.
+  Both calls return `null` if an asset is missing. Labels fall back to
+  Nanum Gothic for missing glyphs and keep a common baseline.
+- For a changing text grid, get Nanum Gothic explicitly with
+  `ui.bundled_font(&w, entries, bold)`. Set `face`, up to two `fallback`
   faces and `pixels` on a `ui.CellFont`. Call
   `ui.cell_text(&w, style, rect, data, bytes, rgb)` once per UTF-8 cluster
   during a frame. It clips to the cell without retaining the input.

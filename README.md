@@ -1,4 +1,4 @@
-# gui 1.0.0
+# gui 1.1.0
 
 [Manual](https://jihoop-lang.github.io/gui/) · [Korean](README.ko.md) · [Widgets](docs/widgets.md) · [Counter](examples/actions.jhp) · [File browser](examples/explorer.jhp)
 
@@ -13,12 +13,10 @@ embed a `Host` in a frame you already draw.
 filter the folder and **F12** to inspect a frame. Use `gui --pick PATH`
 to print a selected file path. **F1** opens the shortcut guide.
 
-**Upgrading from 0.7.** The installed `gui` command opens Jihoop Files.
-Run `gui --landscape` for the [original example](examples/hello.jhp).
-Existing `import gui` drawing calls, `--smoke` and `--snapshot` still work.
-The renderer and Wayland client now live in [canvas](#choose-the-lightweight-canvas).
-The gui library adds Korean TrueType fonts, optional color emoji, image
-decoding and [GIF playback](#display-an-image).
+**Upgrading from 1.0.** Widgets use IBM Plex Sans with Nanum Gothic for
+Hangul. Include the entire [assets directory](assets/) when updating.
+Use [shared icons](docs/widgets.md#add-icons) in buttons, labels and lists.
+If you match every `widgets.Icon` variant, add a case for `widgets.Symbol(icon)`.
 
 ## Run
 
@@ -52,9 +50,12 @@ out/gui
 Run `out/gui --files --snapshot out/files.bmp examples` for an offscreen
 preview. Open the landscape with `out/gui --landscape`. Click either
 button or use Tab, Shift+Tab or the arrows to move focus.
-Space and Enter activate the focused control. Esc closes the window. The
-[light theme](examples/light.png) and three landscape palettes are drawn
-from the same Jihoop primitives. The [counter](examples/counter.jhp)
+Space and Enter activate the focused control. Esc closes the window.
+**Next scene** cycles through a coastal train, a lighthouse and power lines.
+Use **Daylight** and **Night** to see the same view by
+[day](examples/light.png) or [night](examples/hello.png).
+[The renderer](examples/landscape.jhp) draws everything from the sky and
+sea to the paper grain in Jihoop. The [counter](examples/counter.jhp)
 is a smaller starting point. Run it from the checkout with
 `jihoop run examples/counter.jhp`.
 
@@ -86,15 +87,15 @@ on one commit. Replace imports of the old private `gui.vulkan` and
 ## Use in another project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.
-To use the published `v1.0.0` tag instead, run
+To pin the `v1.1.0` release, run
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.0.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.1.0
 ```
 
 Commit `project.jhp` and `jihoop.lock` together. Import the
 [module](mod.jhp) with `import gui as ui`. If your application uses
-`ui.bundled_font`, add `pub fn resources() = [tree("@gui/assets", "assets")]`
+bundled fonts, add `pub fn resources() = [tree("@gui/assets", "assets")]`
 to `project.jhp`. Both `jihoop stage` and `jihoop install` copy fonts
 from the locked gui commit. For a local build, run
 `export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"` in the project.
@@ -115,8 +116,15 @@ nanoseconds. A new slot can need a full render even for a small update.
    `ui.Label` with `ui.prepare(&w, &label, face, 18, "Hello")`.
    Replacement leaves the old label usable on failure. Call `ui.measure`
    before reading a label's width, height or baseline after a scale change.
-2. Start a frame with `ui.clear(&w, 0x11131f)`. Use `ui.rect`, `fill`,
+   To fit a measured line in a narrow space, use
+   `ui.ellipsize(arena, &label, width)`. It copies the result into the
+   arena, preserves character clusters and appends an ellipsis if needed.
+   If even the ellipsis cannot fit, it returns an empty string.
+2. Start a frame with `ui.clear(&w, 0x191918)`. Use `ui.rect`, `fill`,
    `rounded`, `stroke`, `line`, `text`, and `button` in paint order.
+   Add `import gui.design as d` and `import gui.icons as icons` for shared
+   colors and symbols. `icons.draw(&w, icons.Search, box, d.TEXT)` centers
+   a 16 logical pixel symbol in the box and clips it at the edges.
    `paint` accepts a `Paint` with two RGBA stops, a stroke and edge
    softness. Use `ui.gradient` or `ui.solid` for defaults. A zero stroke fills
    the shape. Coordinates are logical pixels from the upper left.
@@ -157,7 +165,7 @@ Load once after opening the window and reuse the handle across redraws.
 ```jihoop
 let img = ui.load_image(&w, "photo.png")
 if img.width == 0 { return 1 }
-let ok = ui.clear(&w, 0x11131f) &&
+let ok = ui.clear(&w, 0x191918) &&
          ui.image(&w, img, ui.rect(20, 20, 400, 300)) && ui.present(&w)
 ui.free_image(&w, img)
 if !ok { return 2 }
@@ -246,8 +254,13 @@ Release the texture with `ui.free_image(&w, img)`.
   event or up to 32 caller-owned `libjihoop.linux.PollFd` entries made
   with `poll_fd`. `Wake(index, mask)` reports the first ready index and
   Linux poll flags. The caller handles reads, writes, hangup and closure.
-- `ui.bundled_font(&w, entries, bold)` finds Nanum Gothic in the asset
-  directory. For a changing text grid, set `face`, up to two `fallback`
+- `ui.interface_font(&w, entries, bold)` selects IBM Plex Sans Regular
+  or SemiBold. `ui.mono_font(&w, entries, bold, italic)` selects one of
+  four IBM Plex Mono styles. A window shares each face until `ui.close`.
+  Both calls return `null` if an asset is missing. Labels fall back to
+  Nanum Gothic for missing glyphs and keep a common baseline.
+- For a changing text grid, get Nanum Gothic explicitly with
+  `ui.bundled_font(&w, entries, bold)`. Set `face`, up to two `fallback`
   faces and `pixels` on a `ui.CellFont`. Call
   `ui.cell_text(&w, style, rect, data, bytes, rgb)` once per UTF-8 cluster
   during a frame. It clips to the cell without retaining the input.
@@ -283,7 +296,8 @@ Release the texture with `ui.free_image(&w, img)`.
   GPU completion is synchronous. The maximum target is 8192×8192 device
   pixels, subject to device limits.
 
-The unmodified Nanum Gothic Regular and Bold files are from
+IBM Plex Sans and Mono are copyright IBM Corp. and distributed under the
+[SIL Open Font License](assets/OFL-Plex.txt). The unmodified Nanum Gothic Regular and Bold files are from
 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/nanumgothic),
 copyright NHN Corporation, under the [SIL Open Font License](assets/OFL.txt).
 
@@ -297,6 +311,7 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 | --- | --- |
 | `jihoop test` | Layout, routing, editing, file loading, bundled fonts, package import and cross-builds. No display or GPU needed. |
 | `jihoop test smoke/bgra widgets apps` | BGRA updates, widget pixels and interaction in a private jway session. |
+| `jihoop test smoke/typography` | Font reuse, fallback glyphs and caret positions at 100%, 125% and 200% scale. |
 | `jihoop -C ../canvas test input/raw input/wake wayland/keyboard wayland/strokes wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
 | `jihoop -C ../canvas test queue/text wayland/text` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
 | `jihoop -C ../canvas test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |

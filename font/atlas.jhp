@@ -154,9 +154,38 @@ fn nearest(x: f32) -> i64 {
     (x + 0.5f32) as i64
 }
 
+// A measured glyph can be followed by a different neighbor when a label
+// ends in an ellipsis. Keep fractional advances until the pen is sampled.
+pub struct Pen { private x: f32, private previous: *Glyph }
+
+pub fn advance_glyph(p: *Pen, g: *Glyph) -> i64 {
+    if p.previous != null && p.previous.face == g.face {
+        p.x += kerning(g.face, p.previous.id, g.id) as f32 * g.size as f32 / g.face.em as f32
+    }
+    let start = nearest(p.x)
+    p.x += g.advance
+    p.previous = g
+    start
+}
+
+pub fn advance_tab(p: *Pen, pixels: i64) {
+    let tab = (pixels * 2) as f32
+    p.x = ((p.x / tab) as i64 + 1) as f32 * tab
+    p.previous = null
+}
+
+pub fn pen_width(p: Pen) -> i64 { nearest(p.x) }
+
 // Layout in logical (unhinted) advances, rounding only each pen position.
 // The run owns no glyphs. Keep its atlas and face alive while drawing.
 pub fn layout(a: *memory.Arena, sheet: *Atlas, f: *Face, pixels: i64, text: *u8, bytes: i64, out: *Run) -> bool {
+    layout_with_fallback(a, sheet, f, null, pixels, text, bytes, out)
+}
+
+// Keep a common baseline and line spacing. Glyph indices and kerning
+// pairs belong to a single face, even when two faces share an em size.
+pub fn layout_with_fallback(a: *memory.Arena, sheet: *Atlas, f: *Face, fallback: *Face,
+                            pixels: i64, text: *u8, bytes: i64, out: *Run) -> bool {
     if f == null || text == null || bytes < 0 || bytes > 1048576 || pixels < 1 || pixels > 512 { return false }
     let scale = pixels as f32 / f.em as f32
     var run = zeroed(Run)
@@ -164,10 +193,9 @@ pub fn layout(a: *memory.Arena, sheet: *Atlas, f: *Face, pixels: i64, text: *u8,
     run.baseline = nearest(f.ascent as f32 * scale)
     run.stride = nearest((f.ascent - f.descent + f.gap) as f32 * scale)
     if run.stride < 1 { run.stride = 1 }
-    var pen = 0.0f32
+    var pen = zeroed(Pen)
     var y = 0
     var i = 0
-    var prev = -1
     while i < bytes {
         let at = i
         var consumed = 0
@@ -175,26 +203,26 @@ pub fn layout(a: *memory.Arena, sheet: *Atlas, f: *Face, pixels: i64, text: *u8,
         i += consumed
         if cp == 13 && i < bytes && text[i] == 10 { continue }
         if cp == 10 || cp == 13 {
-            pen = 0.0f32
+            pen = zeroed(Pen)
             y += run.stride
-            prev = -1
             continue
         }
         if cp == 9 {
-            let tab = (pixels * 2) as f32
-            pen = ((pen / tab) as i64 + 1) as f32 * tab
-            prev = -1
+            advance_tab(&pen, pixels)
         } else {
-            let id = lookup(f, cp)
-            let g = glyph(sheet, f, id, pixels)
+            var face = f
+            var id = lookup(face, cp)
+            if id == 0 && fallback != null {
+                let alt = lookup(fallback, cp)
+                if alt != 0 { face = fallback; id = alt }
+            }
+            let g = glyph(sheet, face, id, pixels)
             if g == null { return false }
-            pen += kerning(f, prev, id) as f32 * scale
-            run.items[run.count] = Placement { glyph: g, x: nearest(pen) + g.left, y: y + run.baseline + g.top, byte: at }
+            let x = advance_glyph(&pen, g)
+            run.items[run.count] = Placement { glyph: g, x: x + g.left, y: y + run.baseline + g.top, byte: at }
             run.count += 1
-            pen += g.advance
-            prev = id
         }
-        if nearest(pen) > run.width { run.width = nearest(pen) }
+        if pen_width(pen) > run.width { run.width = pen_width(pen) }
     }
     run.height = y + run.stride
     *out = run

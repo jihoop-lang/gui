@@ -1,4 +1,6 @@
 // Colors are 24-bit RGB. Distances and font sizes are in logical pixels.
+import "../design.jhp" as d
+
 pub struct Theme {
     background: i64, surface: i64, raised: i64, hover: i64, selected: i64
     text: i64, muted: i64, edge: i64, accent: i64, on_accent: i64
@@ -8,16 +10,16 @@ pub struct Theme {
 
 pub fn dark() -> Theme {
     Theme {
-        background: 0x11131a, surface: 0x181b24, raised: 0x232836, hover: 0x2c3344, selected: 0x303f56,
-        text: 0xf1f4fb, muted: 0xa1adbf, edge: 0x384052, accent: 0x7fe8c7, on_accent: 0x112f2b,
-        radius: 8, gap: 8, pad: 12, font_size: 15, row_height: 36, transparent: false, motion_ms: 120,
+        background: d.CANVAS, surface: d.PANEL, raised: d.CONTROL, hover: d.HOVER, selected: d.SELECTION,
+        text: d.TEXT, muted: d.SECONDARY, edge: d.RULE, accent: d.ACCENT, on_accent: d.ON_ACCENT,
+        radius: d.RADIUS, gap: 8, pad: 12, font_size: 15, row_height: 36, transparent: false, motion_ms: 120,
     }
 }
 
 pub fn light() -> Theme {
     Theme {
-        background: 0xe9edf3, surface: 0xffffff, raised: 0xf3f5fa, hover: 0xe6ebf3, selected: 0xd3e6f6,
-        text: 0x192337, muted: 0x53627a, edge: 0xd1d8e2, accent: 0x00755f, on_accent: 0xffffff,
-        radius: 8, gap: 8, pad: 12, font_size: 15, row_height: 36, transparent: false, motion_ms: 120,
+        background: 0xedece6, surface: 0xf9f8f3, raised: 0xfffefa, hover: 0xe8e6de, selected: 0xdcd9ce,
+        text: 0x242321, muted: 0x605d56, edge: 0xcac7bd, accent: 0xb03416, on_accent: 0xfffefa,
+        radius: d.RADIUS, gap: 8, pad: 12, font_size: 15, row_height: 36, transparent: false, motion_ms: 120,
     }
 }

@@ -1,4 +1,4 @@
-# gui 1.0.0
+# gui 1.1.0
 
 [사용 설명서](https://jihoop-lang.github.io/gui/ko/) · [English](README.md) · [위젯](docs/ko/widgets.md) · [카운터](examples/actions.jhp) · [파일 탐색기](examples/explorer.jhp)
 
@@ -13,12 +13,11 @@ Jihoop으로 Wayland 앱을 만듭니다. 행과 열, 목록과 대화상자로 
 검색하세요. **F12**로 프레임을 검사하고 **F1**로 단축키를 확인합니다.
 `gui --pick PATH`로 실행하면 선택한 파일의 경로를 표준 출력에 씁니다.
 
-**0.7에서 업데이트할 때.** 설치한 `gui` 명령은 Jihoop Files를 엽니다.
-[기존 풍경 예제](examples/hello.jhp)는 `gui --landscape`로 실행하세요.
-`import gui`의 그리기 함수와 `--smoke`, `--snapshot`은 계속 쓸 수 있습니다.
-렌더러와 Wayland 클라이언트를 [canvas](#경량-canvas-선택하기)로 옮겼습니다.
-gui는 한글 TrueType 글꼴, 선택적 컬러 이모지, 이미지 디코딩과
-[GIF 재생](#이미지-표시하기)을 제공합니다.
+**1.0에서 업데이트할 때.** 위젯은 기본 글꼴로 IBM Plex Sans를 쓰고 한글을
+나눔고딕으로 표시합니다. 업데이트할 때 [assets 디렉터리](assets/) 전체를
+포함하세요. 버튼과 레이블, 목록에 [공통 아이콘](docs/ko/widgets.md#아이콘-추가)을
+쓸 수 있습니다. `widgets.Icon`의 각 경우를 직접 처리한다면
+`widgets.Symbol(icon)`도 추가하세요.
 
 ## 실행
 
@@ -52,8 +51,11 @@ out/gui
 `out/gui --files --snapshot out/files.bmp examples`로 파일 탐색기를 화면 없이
 그립니다. `out/gui --landscape`로 풍경을 연 뒤 버튼을 클릭하거나 Tab, Shift+Tab, 방향키로 포커스를 옮긴 다음
 Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
-[밝은 테마](examples/light.png)와 세 가지 풍경 색상도 같은 그리기 함수로
-만듭니다. 더 작은 [카운터 예제](examples/counter.jhp)는 저장소 루트에서
+**Next scene**으로 해안 열차, 등대, 송전탑을 차례로 봅니다. **Daylight**와
+**Night**로 같은 장면의 [낮](examples/light.png)과 [밤](examples/hello.png)을
+오갈 수 있습니다. 하늘과 바다, 건물, 종이 질감까지 모두
+[그리기 코드](examples/landscape.jhp)로 만듭니다.
+더 작은 [카운터 예제](examples/counter.jhp)는 저장소 루트에서
 `jihoop run examples/counter.jhp`로 실행합니다.
 
 - `jihoop build --list`로 파일 탐색기, 풍경, 카운터, 이미지 뷰어 대상 목록을 확인하세요.
@@ -83,14 +85,14 @@ Vulkan과 Wayland만 필요하면
 ## 다른 패키지에서 사용하기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
-출시된 `v1.0.0` 태그를 쓰려면 대신 다음 명령을 실행하세요.
+`v1.1.0` 버전으로 고정하려면 다음 명령을 실행하세요.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.0.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.1.0
 ```
 
 `project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
-[모듈](mod.jhp)을 가져옵니다. `ui.bundled_font`를 쓰면 프로그램의
+[모듈](mod.jhp)을 가져옵니다. 기본 제공 글꼴을 쓰면 프로그램의
 `project.jhp`에 `pub fn resources() = [tree("@gui/assets", "assets")]`를 추가하세요.
 `jihoop stage`와 `jihoop install`이 고정된 gui 커밋에서 글꼴을 복사합니다.
 개발용 빌드에서는 프로젝트 디렉터리에서
@@ -112,8 +114,15 @@ jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.0.0
    `ui.prepare(&w, &label, face, 18, "안녕하세요")`로 글자를 준비합니다.
    교체에 실패하면 기존 글자를 그대로 쓸 수 있습니다. 배율이 바뀌면
    `ui.measure`를 호출한 뒤 너비, 높이, 기준선을 읽으세요.
-2. `ui.clear(&w, 0x11131f)`로 프레임을 시작합니다. `ui.rect`, `fill`,
+   좁은 공간에 한 줄을 표시하려면 측정한 레이블을
+   `ui.ellipsize(arena, &label, width)`에 넘기세요. 문자 묶음을 유지하면서
+   폭에 맞게 줄이고 필요한 경우 끝에 말줄임표를 붙여 아레나에 저장합니다.
+   말줄임표도 들어갈 공간이 없으면 빈 문자열을 반환합니다.
+2. `ui.clear(&w, 0x191918)`로 프레임을 시작합니다. `ui.rect`, `fill`,
    `rounded`, `stroke`, `line`, `text`, `button`으로 그릴 순서를 정합니다.
+   `import gui.design as d`와 `import gui.icons as icons`를 추가하면
+   `icons.draw(&w, icons.Search, box, d.TEXT)`로 검색 아이콘을 그릴 수 있습니다.
+   논리 픽셀 16칸 크기의 아이콘을 사각형 한가운데 놓고 경계에서 자릅니다.
    `paint`는 두 RGBA 색, 선 두께, 가장자리의 부드러움을 담은 `Paint`를
    받습니다. `ui.gradient`와 `ui.solid`가 기본값을 채웁니다. 선 두께가
    0이면 안을 채웁니다. 좌표는 왼쪽 위를 원점으로 하는 논리 픽셀입니다.
@@ -157,7 +166,7 @@ QOI, GIF와 무손실 WebP를 Jihoop으로 읽습니다. 시스템 이미지 코
 ```jihoop
 let img = ui.load_image(&w, "photo.png")
 if img.width == 0 { return 1 }
-let ok = ui.clear(&w, 0x11131f) &&
+let ok = ui.clear(&w, 0x191918) &&
          ui.image(&w, img, ui.rect(20, 20, 400, 300)) && ui.present(&w)
 ui.free_image(&w, img)
 if !ok { return 2 }
@@ -247,6 +256,11 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   `poll_fd`로 만든 `libjihoop.linux.PollFd` 항목을 최대 32개까지 함께
   기다립니다. `Wake(index, mask)`는 준비된 첫 항목의 인덱스와 Linux poll
   플래그를 전달합니다. 읽기, 쓰기, 연결 종료와 닫기는 호출자가 처리합니다.
+- `ui.interface_font(&w, entries, bold)`는 IBM Plex Sans Regular나 SemiBold를,
+  `ui.mono_font(&w, entries, bold, italic)`는 IBM Plex Mono의 네 가지 서식 중
+  하나를 불러옵니다. 같은 창에서는 `ui.close`를 호출할 때까지 글꼴을 공유합니다.
+  글꼴 파일이 없으면 `null`을 반환합니다. 레이블은 기본 글꼴에 없는 글자를
+  나눔고딕으로 표시하며 같은 기준선에 맞춥니다.
 - `ui.bundled_font(&w, entries, bold)`로 에셋 디렉터리에서 나눔고딕을 찾습니다.
   자주 바뀌는 글자 격자는 `ui.CellFont`의 `face`, 최대 두 개의 `fallback`,
   `pixels`를 설정하고 프레임 안에서 글자마다
@@ -283,6 +297,8 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   현재 GPU 완료를 동기적으로 기다리며 크기는 장치 한도 안에서
   최대 8192×8192 장치 픽셀입니다.
 
+IBM Plex Sans와 Mono의 저작권자는 IBM Corp.이며
+[SIL Open Font License](assets/OFL-Plex.txt)를 따릅니다.
 나눔고딕 Regular와 Bold 원본은 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/nanumgothic)에서
 받았습니다. 저작권자는 NHN Corporation이며 [SIL Open Font License](assets/OFL.txt)를 따릅니다.
 
@@ -294,8 +310,9 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 
 | 명령 | 검사하는 내용 |
 | --- | --- |
-| `jihoop test` | 배치, 입력 전달, 편집, 파일 불러오기, 두 글꼴 읽기, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
+| `jihoop test` | 배치, 입력 전달, 편집, 파일 불러오기, 기본 제공 글꼴, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
 | `jihoop test smoke/bgra widgets apps` | BGRA 갱신과 위젯 픽셀, 전용 jway 세션에서의 앱 조작 검사. |
+| `jihoop test smoke/typography` | 글꼴 재사용과 대체 글자, 배율 100%, 125%, 200%에서의 커서 위치 검사. |
 | `jihoop -C ../canvas test input/raw input/wake wayland/keyboard wayland/strokes wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
 | `jihoop -C ../canvas test queue/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
 | `jihoop -C ../canvas test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |

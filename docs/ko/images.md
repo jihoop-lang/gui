@@ -21,7 +21,7 @@ QOI, GIF와 무손실 WebP를 Jihoop으로 읽습니다. 시스템 이미지 코
 ```jihoop
 let img = ui.load_image(&w, "photo.png")
 if img.width == 0 { return 1 }
-let ok = ui.clear(&w, 0x11131f) &&
+let ok = ui.clear(&w, 0x191918) &&
          ui.image(&w, img, ui.rect(20, 20, 400, 300)) && ui.present(&w)
 ui.free_image(&w, img)
 if !ok { return 2 }

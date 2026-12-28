@@ -108,8 +108,13 @@ fn natural(s: *State, v: *View) -> bool {
                 y.ideal = l.height
             }
         }
+        if v.symbol != Blank {
+            x.min = 16
+            x.ideal = if v.text.len > 0 { x.ideal + 24 } else { 16 }
+            y.ideal = max(y.ideal, 16)
+        }
         if v.kind == Button {
-            x.min = min(x.ideal, v.pixels) + s.theme.pad * 2
+            x.min = max(x.min, min(x.ideal, v.pixels)) + s.theme.pad * 2
             x.ideal += s.theme.pad * 2
             y.ideal = max(y.ideal + 8, v.row_height)
         }

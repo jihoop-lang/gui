@@ -50,8 +50,8 @@ pub fn run(comptime S: type, comptime A: type, title: *u8, width: i64, height: i
            state: *S, comptime build: fn(*Host(A), *S) -> *View, comptime update: fn(*S, A)) -> i64 {
     var w = zeroed(g.Window)
     if !g.open(&w, title, width, height, entries) { return 1 }
-    let regular = g.bundled_font(&w, entries, false)
-    let bold = g.bundled_font(&w, entries, true)
+    let regular = g.interface_font(&w, entries, false)
+    let bold = g.interface_font(&w, entries, true)
     if regular == null || bold == null { g.close(&w); return 2 }
     g.enable_keyboard(&w)
     g.enable_text_input(&w, g.PlainText)

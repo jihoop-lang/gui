@@ -9,8 +9,15 @@ import std.arena as mem
 
 pub import canvas.api { Window, read_pixels }
 
+// Keep the original faces outside the short-lived atlas arena. A single
+// window shares the same outlines between labels and embedded terminals.
+pub struct CachedFace {
+    directory: *u8, name: *u8, face: *font.Face, fallback: *font.Face, next: *CachedFace
+}
+
 struct Text {
     arena: *mem.Arena, sheet: *font.Atlas, emoji: emoji.Renderer
+    fonts: *CachedFace
     generation: i64, rebuilt: bool
 }
 

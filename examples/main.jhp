@@ -1,11 +1,13 @@
 import "explorer.jhp" as files
 import "hello.jhp" as landscape
+import "../project.jhp" { project }
 import std.bytes { equal }
-import std.io { println, put }
+import std.io { put }
 
 fn main(argc: i64, argv: **u8) -> i64 {
     if argc == 2 && equal(argv[1], "--version") {
-        println("gui 1.0.0")
+        let p = project()
+        println(f"{p.name} {p.version}")
         return 0
     }
     if argc == 2 && (equal(argv[1], "--help") || equal(argv[1], "-h")) {

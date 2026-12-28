@@ -16,13 +16,16 @@ pub fn test_linux(ctx: *Context) {
 // Import the public module from an independent path dependency.
 pub fn test_import(ctx: *Context) { consumer(ctx) }
 
-// Include both bundled fonts and their license in the installed layout.
+// Install every interface, monospace and fallback face with both font licenses.
 pub fn test_assets(ctx: *Context) {
     let dest = format(ctx.mem, f"{ctx.tmp}/stage")
     stage(ctx, dest)
     expect_equal(capture(ctx, [format(ctx.mem, f"{dest}/bin/gui"), "--version"]),
                  format(ctx.mem, f"gui {project().version}\n"))
-    for name in ["NanumGothic-Regular.ttf", "NanumGothic-Bold.ttf", "OFL.txt"] {
+    for name in ["IBMPlexSans-Regular.ttf", "IBMPlexSans-SemiBold.ttf",
+                 "IBMPlexMono-Regular.ttf", "IBMPlexMono-Bold.ttf",
+                 "IBMPlexMono-Italic.ttf", "IBMPlexMono-BoldItalic.ttf", "OFL-Plex.txt",
+                 "NanumGothic-Regular.ttf", "NanumGothic-Bold.ttf", "OFL.txt"] {
         let source = format(ctx.mem, f"assets/{name}")
         expect_equal(read(ctx, format(ctx.mem, f"{dest}/{source}")), read(ctx, source))
     }

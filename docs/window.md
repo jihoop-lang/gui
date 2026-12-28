@@ -45,9 +45,12 @@ out/hello
 ```
 
 Click either button, or use Tab, Shift+Tab or the arrows to move focus.
-Space and Enter activate the focused control. Esc closes the window. The
-[light theme](../examples/light.png) and three landscape palettes are drawn
-from the same Jihoop primitives. The [counter](../examples/counter.jhp)
+Space and Enter activate the focused control. Esc closes the window.
+**Next scene** cycles through a coastal train, a lighthouse and power lines.
+Use **Daylight** and **Night** to see the same view by
+[day](../examples/light.png) or [night](../examples/hello.png).
+[The renderer](../examples/landscape.jhp) draws everything from the sky and
+sea to the paper grain in Jihoop. The [counter](../examples/counter.jhp)
 is a smaller starting point. Run it from the checkout with
 `jihoop run examples/counter.jhp`.
 
@@ -66,15 +69,15 @@ is a smaller starting point. Run it from the checkout with
 ## Draw in your own project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.
-To use the published `v1.0.0` tag instead, run
+To pin the `v1.1.0` release, run
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.0.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.1.0
 ```
 
 Commit `project.jhp` and `jihoop.lock` together. Import the
 [module](../mod.jhp) with `import gui as ui`. If your application uses
-`ui.bundled_font`, add `pub fn resources() = [tree("@gui/assets", "assets")]`
+bundled fonts, add `pub fn resources() = [tree("@gui/assets", "assets")]`
 to `project.jhp`. Both `jihoop stage` and `jihoop install` copy fonts
 from the locked gui commit. For a local build, run
 `export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"` in the project.
@@ -97,8 +100,15 @@ nanoseconds. A new slot can need a full render even for a small update.
    `ui.Label` with `ui.prepare(&w, &label, face, 18, "Hello")`.
    Replacement leaves the old label usable on failure. Call `ui.measure`
    before reading a label's width, height or baseline after a scale change.
-2. Start a frame with `ui.clear(&w, 0x11131f)`. Use `ui.rect`, `fill`,
+   To fit a measured line in a narrow space, use
+   `ui.ellipsize(arena, &label, width)`. It copies the result into the
+   arena, preserves character clusters and appends an ellipsis if needed.
+   If even the ellipsis cannot fit, it returns an empty string.
+2. Start a frame with `ui.clear(&w, 0x191918)`. Use `ui.rect`, `fill`,
    `rounded`, `stroke`, `line`, `text`, and `button` in paint order.
+   Add `import gui.design as d` and `import gui.icons as icons` for shared
+   colors and symbols. `icons.draw(&w, icons.Search, box, d.TEXT)` centers
+   a 16 logical pixel symbol in the box and clips it at the edges.
    `paint` accepts a `Paint` with two RGBA stops, a stroke and edge
    softness. Use `ui.gradient` or `ui.solid` for defaults. A zero stroke fills
    the shape. Coordinates are logical pixels from the upper left.

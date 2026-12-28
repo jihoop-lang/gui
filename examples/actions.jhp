@@ -1,4 +1,5 @@
 import "../widgets.jhp" as ui
+import "../icons.jhp" as icons
 
 type Action = Add | Subtract | Reset
 
@@ -6,9 +7,9 @@ fn counter(h: *ui.Host(Action), n: *i64) -> *ui.View {
     ui.shortcut(h, '0', 0, Reset)
     let value = ui.font(ui.label(h, format(h.frame, *n)), 56, true)
     let controls = ui.row(h, [
-        ui.button(h, 1, "빼기", Subtract),
-        ui.button(h, 2, "초기화", Reset),
-        ui.accent(ui.button(h, 3, "더하기", Add)),
+        ui.with_icon(ui.button(h, 1, "Subtract", Subtract), icons.Minus),
+        ui.button(h, 2, "Reset", Reset),
+        ui.accent(ui.with_icon(ui.button(h, 3, "Add", Add), icons.Add)),
     ])
     ui.center(h, ui.column(h, [ui.center(h, value), controls]))
 }

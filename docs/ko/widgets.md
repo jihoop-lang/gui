@@ -4,7 +4,7 @@
 화살표로 검색 결과를 고릅니다. Enter를 누르면 폴더가 열리거나 파일의
 미리보기가 커집니다. 패널 사이의 구분선을 끌면 너비를 조절할 수 있습니다.
 
-![폴더 트리와 파일 목록, 호수 그림 미리보기를 표시하는 Jihoop Files](@/explorer.png)
+![폴더 트리와 파일 목록, 해안 열차 그림 미리보기를 표시하는 Jihoop Files](@/explorer.png)
 
 ## 파일 탐색기 실행하기
 
@@ -109,6 +109,21 @@ Tab과 Shift+Tab으로 포커스를 옮기고 Enter와 Space로 버튼을 누릅
 - `ui.dark()`와 `ui.light()`가 돌려준 테마 값을 바꿀 수 있습니다. 뷰를 만들기
   전에 `h.theme`을 설정하세요. `font`, `accent`, `muted`와 `disabled`는
   개별 컨트롤에 적용합니다.
+
+## 아이콘 추가
+
+`gui.widgets as ui`와 함께 `gui.icons as icons`를 가져옵니다.
+`ui.with_icon(ui.button(h, 3, "Add", Add), icons.Add)`로 버튼에 아이콘을
+붙이거나 레이블에 `with_icon`을 적용할 수 있습니다. 레이아웃은 아이콘과
+간격을 고려합니다. 좁은 버튼에는 아이콘만 남습니다.
+[카운터](../../examples/actions.jhp)에서 버튼의 글자가 보이는지와 무관하게
+같은 명령을 실행할 수 있습니다.
+
+목록이나 표의 한 행에는 `item.icon = ui.Symbol(icons.Terminal)`처럼
+적용합니다. 기본 제공하는 `Folder`, `Document`, `Photo`도 같은 코드로 그립니다.
+열이 좁아지면 행의 텍스트를 문자 묶음 단위로 줄입니다.
+1.0에서 `ui.Icon`의 각 경우를 `match`로 처리했다면 업데이트할 때
+`ui.Symbol(icon)`도 추가하세요.
 
 ## 검색 결과 고르기
 

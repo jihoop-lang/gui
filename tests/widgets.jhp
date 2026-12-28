@@ -1,6 +1,8 @@
 import "../widgets.jhp" as ui
 import "../mod.jhp" as g
+import "../icons.jhp" as symbols
 import std.arena as mem
+import std.string { to_c }
 import std.text { repeat }
 import std.testing { expect, expect_equal }
 
@@ -11,6 +13,145 @@ fn face(w: *g.Window) -> *g.Face {
     let f = g.load_font(w, "assets/NanumGothic-Regular.ttf")
     expect(f != null)
     f
+}
+
+// A narrow icon stays inside the caller's clip. Empty bounds draw nothing and invalid bounds fail.
+pub fn test_icons() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 64, 48))
+    let theme = ui.dark()
+    expect(g.clear(&w, theme.background))
+    expect(g.clip(&w, g.rect(0, 0, 47, 48)))
+    expect(symbols.draw(&w, symbols.Add, g.rect(12, 12, 7, 7), theme.accent))
+    expect(symbols.draw(&w, symbols.Close, g.rect(37, 12, 22, 22), theme.text))
+    expect(symbols.draw(&w, symbols.Image, g.rect(0, 0, 0, 24), theme.text))
+    expect(!symbols.draw(&w, symbols.File, g.rect(1, 1, -2, 16), theme.text))
+    expect(g.unclip(&w))
+    expect(g.present(&w))
+    let pixels = g.read_pixels(&w) as *u32
+    let paper = (theme.background as u32) | 0xff000000u32
+    var add = 0
+    var close = 0
+    for y in 0..48 {
+        for x in 0..64 {
+            if pixels[64 * y + x] == paper { continue }
+            if x < 30 {
+                expect(x >= 12 && y >= 12 && x < 19 && y < 19)
+                add += 1
+            } else {
+                expect(x >= 37 && x < 47)
+                close += 1
+            }
+        }
+    }
+    expect(add > 0 && close > 0)
+    g.close(&w)
+}
+
+// A one-letter caption fits beside its icon at natural width. A smaller box keeps just the icon.
+pub fn test_caption() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 80, 32))
+    let theme = ui.dark()
+    let h = ui.host(Action, &w, face(&w), null, theme)
+    for available in [80, 24] {
+        ui.begin(h, 0)
+        let label = ui.with_icon(ui.label(h, "A"), symbols.Add)
+        expect(g.clear(&w, theme.background))
+        expect(ui.layout(h, ui.center(h, label), g.rect(0, 0, available, 32)))
+        expect(ui.paint(h) && g.present(&w))
+        let pixels = g.read_pixels(&w) as *u32
+        let paper = (theme.background as u32) | 0xff000000u32
+        var icon = false
+        var letter = false
+        for y in 0..32 {
+            for x in 0..80 {
+                if pixels[y * 80 + x] == paper { continue }
+                expect(g.contains(label.bounds, x, y))
+                if x < label.bounds.x + 16 { icon = true }
+                if x >= label.bounds.x + 24 { letter = true }
+            }
+        }
+        expect(icon)
+        expect_equal(letter, available == 80)
+    }
+    ui.release(h)
+    g.close(&w)
+}
+
+// Every shared symbol draws within the central 16 logical pixels at three output scales.
+pub fn test_symbols() {
+    let shapes = [
+        symbols.Add, symbols.Close, symbols.Terminal, symbols.Branch, symbols.Buffers,
+        symbols.Search, symbols.Left, symbols.Right, symbols.Up, symbols.Down,
+        symbols.File, symbols.Folder, symbols.Image, symbols.Menu, symbols.Check,
+        symbols.Refresh, symbols.Settings, symbols.Grid, symbols.Minimize, symbols.Maximize,
+        symbols.Restore, symbols.More, symbols.Power, symbols.Pin, symbols.Minus,
+        symbols.Window, symbols.Fullscreen, symbols.Sun, symbols.Moon,
+    ]
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 240, 72))
+    let theme = ui.light()
+    let paper = (theme.background as u32) | 0xff000000u32
+    for scale in [120, 150, 240] {
+        expect(g.resize_offscreen(&w, 240, 72, scale))
+        expect(g.clear(&w, theme.background))
+        for i, shape in shapes {
+            let box = g.rect(i % 10 * 24, i / 10 * 24, 24, 24)
+            expect(symbols.draw(&w, shape, box, theme.text))
+        }
+        expect(g.present(&w))
+        let pixels = g.read_pixels(&w) as *u32
+        let tile = 24 * scale / 120
+        let pad = 4 * scale / 120
+        for i in 0..shapes.len {
+            var painted = false
+            let start = (i / 10 * tile * 10 + i % 10) * tile
+            for y in 0..tile {
+                for x in 0..tile {
+                    if pixels[start + y * tile * 10 + x] == paper { continue }
+                    expect(x >= pad && x < tile - pad && y >= pad && y < tile - pad)
+                    painted = true
+                }
+            }
+            expect(painted)
+        }
+    }
+    g.close(&w)
+}
+
+// Elide at complete editing clusters and fit the measured result at fractional scale.
+pub fn test_ellipsis() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 270, 80))
+    var env: [2]*u8 = ["JIHOOP_GUI_ASSETS=assets", null]
+    let f = g.interface_font(&w, &env[0], false)
+    let a = mem.arena()
+    var title = zeroed(g.Label)
+    var shortened = zeroed(g.Label)
+    expect_equal(g.ellipsize(a, &title, 0), "")
+    expect(g.prepare(&w, &title, f, 17, "AV\t한é👩‍💻 xyz"))
+    for scale in [120, 150, 240] {
+        expect(g.resize_offscreen(&w, 270, 80, scale))
+        expect(g.measure(&w, &title))
+        for width in 0..title.width {
+            let text = g.ellipsize(a, &title, width)
+            if text.len == 0 { continue }
+            expect(text[text.len - 3..] == "…")
+            let prefix = text[..text.len - 3]
+            expect(prefix != "AV\t한e" && prefix != "AV\t한é👩" && prefix != "AV\t한é👩‍")
+            expect(g.prepare(&w, &shortened, f, 17, to_c(a, text)))
+            expect(shortened.width <= width)
+        }
+        expect(g.prepare(&w, &shortened, f, 17, "AV…"))
+        expect_equal(g.ellipsize(a, &title, shortened.width), "AV…")
+    }
+    let full = g.ellipsize(a, &title, title.width)
+    g.release(&title)
+    expect_equal(full, "AV\t한é👩‍💻 xyz")
+    g.release(&shortened)
+    mem.release(a)
+    g.close(&w)
 }
 
 fn paint(counter: *i64, w: *g.Window, area: g.Rect) -> bool {

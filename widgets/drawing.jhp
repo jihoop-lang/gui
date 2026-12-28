@@ -25,15 +25,10 @@ fn line(s: *State, text: str, box: g.Rect, pixels: i64, bold: bool, ink: i64, al
     let w = s.window
     var label = get_label(s, text, pixels, bold)
     if label == null { return g.atlas_full(w) }
-    if label.width > box.width && box.width > pixels * 2 {
-        var end = 0
-        while end < text.len {
-            let next = end + tui.glyph(label.source + end, text.len - end).bytes
-            if g.caret_x(label, next) + pixels > box.width { break }
-            end = next
-        }
-        let prefix = text[..end]
-        label = get_label(s, format(s.current.arena, f"{prefix}…"), pixels, bold)
+    if label.width > box.width {
+        let title = g.ellipsize(s.current.arena, label, box.width)
+        if title.len == 0 { return true }
+        label = get_label(s, title, pixels, bold)
         if label == null { return g.atlas_full(w) }
     }
     let pad = max(0, box.width - label.width)
@@ -44,34 +39,43 @@ fn line(s: *State, text: str, box: g.Rect, pixels: i64, bold: bool, ink: i64, al
     g.unclip(w) && ok
 }
 
-fn icon(w: *g.Window, kind: Icon, x: i64, y: i64, theme: Theme) -> bool {
-    let c = theme.muted
-    if kind == Folder {
-        return g.rounded(w, g.rect(x, y - 7, 8, 5), 2, mix(theme.accent, theme.surface, 350)) &&
-               g.rounded(w, g.rect(x, y - 4, 17, 11), 2, theme.accent)
+fn icon(w: *g.Window, kind: Icon, x: i64, y: i64, ink: i64) -> bool {
+    if kind == Blank { return true }
+    let shape = match kind {
+        Symbol(value) => value
+        Folder => icons.Folder
+        Photo => icons.Image
+        _ => icons.File
     }
-    if kind == Document {
-        return g.stroke(w, g.rect(x + 2, y - 8, 13, 16), 2, 1.3, c) &&
-               g.fill(w, g.rect(x + 5, y - 3, 7, 1), c) &&
-               g.fill(w, g.rect(x + 5, y + 1, 5, 1), c)
-    }
-    if kind == Photo {
-        return g.stroke(w, g.rect(x, y - 7, 17, 14), 3, 1.3, c) &&
-               g.rounded(w, g.rect(x + 10, y - 4, 3, 3), 2, c) &&
-               g.line(w, x + 3, y + 3, x + 7, y - 1, 1.4, c) &&
-               g.line(w, x + 7, y - 1, x + 11, y + 3, 1.4, c)
-    }
-    true
+    icons.draw(w, shape, g.rect(x, y - 8, 16, 16), ink)
 }
 
 fn chevron(w: *g.Window, branch: Branch, x: i64, y: i64, ink: i64) -> bool {
     if branch == Leaf { return true }
-    if branch == Expanded {
-        return g.line(w, x, y - 2, x + 4, y + 2, 1.6, ink) &&
-               g.line(w, x + 4, y + 2, x + 8, y - 2, 1.6, ink)
+    icons.draw(w, if branch == Expanded { icons.Down } else { icons.Right }, g.rect(x - 4, y - 8, 16, 16), ink)
+}
+
+fn caption(s: *State, v: *View, box: g.Rect, ink: i64) -> bool {
+    let centered = v.kind == Button
+    if v.symbol == Blank {
+        return line(s, v.text, box, v.pixels, v.bold, ink, if centered { 0 } else { -1 })
     }
-    g.line(w, x + 2, y - 4, x + 6, y, 1.6, ink) &&
-        g.line(w, x + 6, y, x + 2, y + 4, 1.6, ink)
+    if box.width <= 0 || box.height <= 0 { return true }
+    var width = 16
+    if box.width > 24 && v.text.len > 0 {
+        let label = get_label(s, v.text, v.pixels, v.bold)
+        if label == null { return g.atlas_full(s.window) }
+        // Always show a caption that fits. Only reserve two em for a
+        // shortened caption, where an ellipsis alone would add little.
+        if label.width <= box.width - 24 || box.width - 24 >= v.pixels * 2 {
+            width = min(box.width, label.width + 24)
+        }
+    }
+    let x = if centered { box.x + (box.width - width) / 2 } else { box.x }
+    if !g.clip(s.window, box) { return false }
+    let ok = icon(s.window, v.symbol, x, box.y + box.height / 2, ink) &&
+        (width == 16 || line(s, v.text, g.rect(x + 24, box.y, width - 24, box.height), v.pixels, v.bold, ink, -1))
+    g.unclip(s.window) && ok
 }
 
 fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
@@ -83,8 +87,13 @@ fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
     let ink = if v.disabled { t.muted } else { t.text }
     if selected || hot || pressed {
         let bg = if pressed { t.edge } else if selected { t.selected } else { t.hover }
-        let area = inset(box, if v.kind == Tabs { 3 } else { 1 })
-        if !g.rounded(w, area, max(0, t.radius - 2), bg) { return false }
+        if (v.kind != Tabs || pressed || hot) && !g.fill(w, box, bg) { return false }
+        if selected && !v.disabled {
+            let marker = if v.kind == Tabs { g.rect(box.x, box.y + box.height - 2, box.width, 2) }
+                         else { g.rect(box.x, box.y, 2, box.height) }
+            let active = s.active && s.focus == v.id
+            if !g.fill(w, marker, if active { t.accent } else { t.muted }) { return false }
+        }
     }
     if v.kind == Tabs {
         return line(s, row.title, inset(box, 4), v.pixels, selected, if selected { ink } else { t.muted }, 0)
@@ -99,7 +108,7 @@ fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
         x += 16
     }
     if row.icon != Blank {
-        if !icon(w, row.icon, x, y, t) { return false }
+        if !icon(w, row.icon, x, y, if selected { ink } else { t.muted }) { return false }
         x += 26
     }
     let sub = max(1, v.pixels - 1)
@@ -131,7 +140,7 @@ fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
 
 fn draw_rows(s: *State, v: *View, box: g.Rect) -> bool {
     let w = s.window
-    if v.kind == Tabs && !g.rounded(w, box, s.theme.radius, s.theme.raised) { return false }
+    if v.kind == Tabs && !g.fill(w, g.rect(box.x, box.y + box.height - 1, box.width, 1), s.theme.edge) { return false }
     let range = visible_rows(v)
     for i in range.first..range.end {
         let area = item_box(v, i)
@@ -162,7 +171,7 @@ fn draw_button(s: *State, v: *View, box: g.Rect, focused: bool) -> bool {
        !g.stroke(s.window, inset(box, 2), max(0, t.radius - 2), 1.5, if v.accent { ink } else { t.accent }) {
         return false
     }
-    line(s, v.text, inset(box, 4), v.pixels, v.bold, ink, 0)
+    caption(s, v, inset(box, 4), ink)
 }
 
 fn draw_view(s: *State, v: *View) -> bool {
@@ -174,10 +183,10 @@ fn draw_view(s: *State, v: *View) -> bool {
     if v.kind == Input {
         return draw_field(w, v.field, box, s.regular, v.pixels, v.text, focused, t) || g.atlas_full(w)
     }
-    if v.kind == Panel { return g.rounded(w, v.bounds, t.radius + 3, t.surface) }
+    if v.kind == Panel { return g.rounded(w, v.bounds, t.radius, t.surface) }
     if v.kind == Label {
         let ink = if v.disabled || v.muted { t.muted } else if v.accent { t.accent } else { t.text }
-        return line(s, v.text, box, v.pixels, v.bold, ink, -1)
+        return caption(s, v, box, ink)
     }
     if v.kind == Picture {
         let dst = g.fit_image(v.image.width, v.image.height, box)

@@ -13,8 +13,12 @@ jihoop build --offline
 out/hello --snapshot
 ```
 
-`out/dark.bmp`와 `out/light.bmp`를 확인하세요. Wayland 세션에서 `out/hello`를 실행하고 Tab으로 이동한 뒤 Enter를 누르세요. 작은 예제는 `jihoop run examples/counter.jhp`로 실행합니다.
+`out/dark.bmp`와 `out/light.bmp`를 열어 빛에 따라 해안 열차의 풍경이 어떻게
+달라지는지 비교합니다. Wayland 세션에서 `out/hello`를 실행하고 Tab으로
+**Next scene**에 포커스를 옮긴 뒤 Enter를 누르면 등대가 보입니다. 창 크기를
+바꿔 구도가 달라지는 모습도 확인해 보세요. 작은 예제는
+`jihoop run examples/counter.jhp`로 실행합니다.
 
 ![화면 없이 렌더링한 어두운 테마의 풍경](@/hello.png)
 
-[풍경 소스](@/hello.jhp) · [카운터 소스](@/counter.jhp) · [문제 해결](troubleshooting.md)
+[풍경 소스](@/landscape.jhp) · [창 소스](@/hello.jhp) · [카운터 소스](@/counter.jhp) · [문제 해결](troubleshooting.md)

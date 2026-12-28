@@ -1,5 +1,7 @@
 // Compiled in a separate package with a path dependency.
 import gui
+import gui.design as design
+import gui.icons as icons
 import gui.widgets as ui
 
 type Action = Clicked
@@ -14,8 +16,10 @@ fn main() -> i64 {
     gui.close(&w)
     let h = ui.host(Action, null, null, null, ui.dark())
     ui.begin(h, 0)
-    if !ui.layout(h, ui.button(h, 1, "Test", Clicked), button.bounds) { return 3 }
+    let action = ui.with_icon(ui.button(h, 1, "Test", Clicked), icons.Check)
+    if !ui.layout(h, action, button.bounds) { return 3 }
     match ui.event(h, gui.Key(13)) { ui.Emit(Clicked) => {}, _ => { return 4 } }
+    if h.theme.text != design.TEXT { return 5 }
     ui.release(h)
     0
 }

@@ -3,6 +3,7 @@ import canvas.api { Event, Click, Key, Motion, Release, Leave, Focus, BACK_TAB, 
 import canvas.api { Rect, contains }
 import canvas.api { rounded, stroke }
 import "text.jhp" { Label, text, measure }
+import "../design.jhp" { RADIUS }
 
 pub struct Button { bounds: Rect, focused: bool }
 
@@ -17,10 +18,8 @@ pub fn activated(button: Button, event: Event) -> bool {
 pub fn button(w: *Window, control: Button, label: *Label, background: i64, ink: i64) -> bool {
     let r = control.bounds
     if !measure(w, label) || r.width < label.width || r.height < label.height { return false }
-    if control.focused && !stroke(w, Rect { x: r.x - 4, y: r.y - 4,
-                                            width: r.width + 8, height: r.height + 8 },
-                                    r.height / 2 + 4, 2.0, background) { return false }
-    rounded(w, r, r.height / 2, background) &&
+    if !rounded(w, r, RADIUS, background) { return false }
+    if control.focused && !stroke(w, r, RADIUS, 1.5, ink) { return false }
     text(w, label, r.x + (r.width - label.width) / 2, r.y + (r.height - label.height) / 2, ink)
 }
 

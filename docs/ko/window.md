@@ -46,8 +46,11 @@ out/hello
 
 버튼을 클릭하거나 Tab, Shift+Tab, 방향키로 포커스를 옮긴 다음
 Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
-[밝은 테마](../../examples/light.png)와 세 가지 풍경 색상도 같은 그리기 함수로
-만듭니다. 더 작은 [카운터 예제](../../examples/counter.jhp)는 저장소 루트에서
+**Next scene**으로 해안 열차, 등대, 송전탑을 차례로 봅니다. **Daylight**와
+**Night**로 같은 장면의 [낮](../../examples/light.png)과 [밤](../../examples/hello.png)을
+오갈 수 있습니다. 하늘과 바다, 건물, 종이 질감까지 모두
+[그리기 코드](../../examples/landscape.jhp)로 만듭니다.
+더 작은 [카운터 예제](../../examples/counter.jhp)는 저장소 루트에서
 `jihoop run examples/counter.jhp`로 실행합니다.
 
 - `jihoop build --list`로 파일 탐색기, 풍경, 카운터, 이미지 뷰어 대상 목록을 확인하세요.
@@ -64,14 +67,14 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 ## 내 프로젝트에서 그리기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
-출시된 `v1.0.0` 태그를 쓰려면 대신 다음 명령을 실행하세요.
+`v1.1.0` 버전으로 고정하려면 다음 명령을 실행하세요.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.0.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.1.0
 ```
 
 `project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
-[모듈](../../mod.jhp)을 가져옵니다. `ui.bundled_font`를 쓰면 프로그램의
+[모듈](../../mod.jhp)을 가져옵니다. 기본 제공 글꼴을 쓰면 프로그램의
 `project.jhp`에 `pub fn resources() = [tree("@gui/assets", "assets")]`를 추가하세요.
 `jihoop stage`와 `jihoop install`이 고정된 gui 커밋에서 글꼴을 복사합니다.
 개발용 빌드에서는 프로젝트 디렉터리에서
@@ -95,8 +98,15 @@ jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.0.0
    `ui.prepare(&w, &label, face, 18, "안녕하세요")`로 글자를 준비합니다.
    교체에 실패하면 기존 글자를 그대로 쓸 수 있습니다. 배율이 바뀌면
    `ui.measure`를 호출한 뒤 너비, 높이, 기준선을 읽으세요.
-2. `ui.clear(&w, 0x11131f)`로 프레임을 시작합니다. `ui.rect`, `fill`,
+   좁은 공간에 한 줄을 표시하려면 측정한 레이블을
+   `ui.ellipsize(arena, &label, width)`에 넘기세요. 문자 묶음을 유지하면서
+   폭에 맞게 줄이고 필요한 경우 끝에 말줄임표를 붙여 아레나에 저장합니다.
+   말줄임표도 들어갈 공간이 없으면 빈 문자열을 반환합니다.
+2. `ui.clear(&w, 0x191918)`로 프레임을 시작합니다. `ui.rect`, `fill`,
    `rounded`, `stroke`, `line`, `text`, `button`으로 그릴 순서를 정합니다.
+   `import gui.design as d`와 `import gui.icons as icons`를 추가하면
+   `icons.draw(&w, icons.Search, box, d.TEXT)`로 검색 아이콘을 그릴 수 있습니다.
+   논리 픽셀 16칸 크기의 아이콘을 사각형 한가운데 놓고 경계에서 자릅니다.
    `paint`는 두 RGBA 색, 선 두께, 가장자리의 부드러움을 담은 `Paint`를
    받습니다. `ui.gradient`와 `ui.solid`가 기본값을 채웁니다. 선 두께가
    0이면 안을 채웁니다. 좌표는 왼쪽 위를 원점으로 하는 논리 픽셀입니다.

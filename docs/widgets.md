@@ -79,7 +79,7 @@ fn main(argc: i64, argv: **u8) -> i64 {
 }
 ```
 
-`ui.run` opens a window, loads both fonts, delivers typed actions and
+`ui.run` opens a window, loads the bundled fonts, delivers typed actions and
 waits for input between frames. Tab and Shift+Tab move focus. Enter and
 Space activate buttons. Both the Reset button and the 0 key send `Reset`.
 An unhandled Escape closes the window.
@@ -108,6 +108,21 @@ one tree or giving two controls the same ID makes `layout` fail.
 - `ui.dark()` and `ui.light()` return editable themes. Set `h.theme`
   before constructing a view. `font`, `accent`, `muted` and `disabled`
   modify individual controls.
+
+## Add icons
+
+Import `gui.icons as icons` alongside `gui.widgets as ui`. Use
+`ui.with_icon(ui.button(h, 3, "Add", Add), icons.Add)` for a labeled
+button or apply `with_icon` to a label. Layout reserves space for the
+symbol and gap. A narrow button can show its symbol alone.
+The [counter](../examples/actions.jhp) uses the same action whether the
+label fits or not.
+
+Set `item.icon = ui.Symbol(icons.Terminal)` for a list or table row.
+The built-in `Folder`, `Document` and `Photo` choices use the same drawing
+code. Labels in rows shorten at character boundaries as columns shrink.
+When upgrading from 1.0, include `ui.Symbol(icon)` in exhaustive matches
+on `ui.Icon`.
 
 ## Filter a list
 

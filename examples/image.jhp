@@ -1,12 +1,13 @@
 // Space switches between fitting and filling. Enter pauses a GIF and
 // Right advances one frame at a time.
 import "../mod.jhp" as ui
+import "../design.jhp" { CANVAS }
 import std.io { put }
 import image as codec
 import libjihoop.linux { os_millis }
 
 fn draw(w: *ui.Window, img: ui.Image, crop: bool) -> bool {
-    if !ui.clear(w, 0x11131f) { return false }
+    if !ui.clear(w, CANVAS) { return false }
     let bounds = ui.rect(0, 0, w.width, w.height)
     if crop { return ui.image_cover(w, img, bounds) }
     ui.image(w, img, ui.fit_image(img.width, img.height, bounds))

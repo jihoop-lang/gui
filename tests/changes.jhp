@@ -1,9 +1,49 @@
 import "../widgets.jhp" as ui
 import "../mod.jhp" as g
+import "../icons.jhp" as symbols
+import "../testing/pixels.jhp" as px
 import std.testing { expect, expect_equal }
 
 type Action = Pick(i64)
 fn choose(id: i64) -> Action { Pick(id) }
+
+// Compare opaque pixels by RGB value and ignore translucent or out-of-bounds samples.
+pub fn test_samples() {
+    let image = "\x03\x02\x01\xff\x01\x02\x03\x80\xff\xff\xff\xff\0\0\0\xff"
+    expect_equal(px.rgb(image, 0), 0x010203)
+    expect_equal(px.rgb(image, -1), -1)
+    expect_equal(px.rgb(image, image.len - 3), -1)
+    expect_equal(px.at(image, 2, 1, 0), -1)
+    expect_equal(px.at(image, 0, 0, 0), -1)
+    expect_equal(px.at(image, 2, 2, 0), -1)
+    expect_equal(px.at(image, 2, 0, 1), 0xffffff)
+    expect_equal(px.at(image, 2, 1, 1), 0)
+    expect(!px.has(image, 2, 0, 0, 2, 1, 0xffffff))
+    expect(!px.has(image, 2, 2, 2, 0, 0, 0))
+    expect(!px.has(image, 2, 0, 0, 0, 2, 0))
+    expect(!px.has(image, 0, 0, 0, 2, 2, 0))
+    expect(px.has(image, 2, -100, -100, 100, 100, 0xffffff))
+}
+
+// The same caption can change its icon without changing its text, ID or size.
+pub fn test_icon() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    for i in 0..4 {
+        ui.begin(h, i)
+        let control = ui.with_icon(ui.button(h, 18, "Theme", Pick(1)),
+                                   if i < 2 { symbols.Sun } else { symbols.Moon })
+        let root = ui.center(h, control)
+        expect(ui.layout(h, root, g.rect(0, 0, 200, 64)))
+        expect(control.bounds.width == 5 * 8 + 24 + h.theme.pad * 2)
+        let changes = ui.changes(h)
+        if i == 1 || i == 3 { expect_equal(changes.len, 0) }
+        if i == 2 {
+            expect_equal(changes.len, 1)
+            expect_equal(changes[0].area, control.bounds)
+        }
+    }
+    ui.release(h)
+}
 
 fn draw(counter: *i64, w: *g.Window, r: g.Rect) -> bool {
     *counter += 1
@@ -22,6 +62,7 @@ pub fn test_rows() {
     let h = ui.host(Action, null, null, null, ui.dark())
     var bytes = [65u8, 66u8]
     var rows = [ui.item(5, "One"), ui.item(7, str(bytes[..])), ui.item(9, "Three")]
+    rows[0].icon = ui.Symbol(symbols.Terminal)
     let list = frame(h, rows[..], 5, 0)
     expect_equal(ui.changes(h).len, 1)
     expect_equal(ui.changes(h)[0].area, list.bounds)
@@ -34,6 +75,10 @@ pub fn test_rows() {
     expect_equal(changes.len, 1)
     expect_equal(changes[0].area, g.rect(20, 136, 260, 36))
     expect_equal(changes[0].item, 7)
+    rows[0].icon = ui.Symbol(symbols.Branch)
+    frame(h, rows[..], 5, 25)
+    expect_equal(ui.changes(h).len, 1)
+    expect_equal(ui.changes(h)[0].item, 5)
     frame(h, rows[..], 7, 30)
     expect_equal(ui.changes(h).len, 2)
     h.theme = ui.light()

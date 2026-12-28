@@ -3,6 +3,7 @@
 // window and the offscreen snapshot used by the documentation.
 import "../mod.jhp" as g
 import "../widgets.jhp" as ui
+import "../icons.jhp" as icons
 import "files.jhp" as files
 import image as codec
 import libjihoop.linux { OS_DIRECTORY, OS_REGULAR, OS_SYMLINK }
@@ -253,25 +254,18 @@ fn section(h: *ui.Host(Action), text: str) -> *ui.View {
     ui.size(ui.font(ui.label(h, text), 17, true), 0, 32)
 }
 
-fn mark(s: *App, w: *g.Window, box: g.Rect) -> bool {
-    let t = s.host.theme
-    let x = box.x + (box.width - 30) / 2
-    let y = box.y + (box.height - 24) / 2
-    g.rounded(w, g.rect(x, y, 14, 10), 4, t.accent) &&
-    g.rounded(w, g.rect(x, y + 5, 30, 19), 5, t.accent) &&
-    g.rounded(w, g.rect(x + 7, y + 12, 16, 3), 2, t.on_accent)
+fn tool(h: *ui.Host(Action), id: i64, title: str, symbol: icons.Icon, action: Action) -> *ui.View {
+    ui.with_icon(ui.font(ui.button(h, id, title, action), 15, false), symbol)
 }
 
 fn header(s: *App, h: *ui.Host(Action)) -> *ui.View {
     let c = catalog(s)
     let bar = ui.grow(ui.text_field(h, PATH, s.location, "Folder or file path", PathChanged), 1)
     ui.submit(h, bar, Go)
-    let up = ui.disabled(ui.button(h, UP, "Up", Parent), c == null || equal(c.path, "/"))
-    let menu = ui.button(h, VIEW, "View", More)
+    let up = ui.disabled(tool(h, UP, "Up", icons.Up, Parent), c == null || equal(c.path, "/"))
+    let menu = tool(h, VIEW, "View", icons.Settings, More)
     if h.window.width < 600 { return ui.row(h, [up, bar, menu]) }
-    let logo = ui.version(ui.size(ui.custom(h, 0, s, mark), 34, 36), 1)
-    let brand = ui.size(ui.row(h, [logo, ui.heading(h, "Files")]), if h.window.width >= 930 { 240 } else { 118 }, 36)
-    ui.row(h, [brand, up, bar, ui.button(h, RELOAD, "Reload", Refresh), menu])
+    ui.row(h, [up, bar, tool(h, RELOAD, "Reload", icons.Refresh, Refresh), menu])
 }
 
 fn folders(s: *App, h: *ui.Host(Action)) -> *ui.View {
@@ -280,7 +274,7 @@ fn folders(s: *App, h: *ui.Host(Action)) -> *ui.View {
     if c != null { rows = c.folders[..c.folder_count] }
     let tree = ui.single_click(ui.tree(h, FOLDERS, rows, s.folder, highlight))
     ui.on_open(h, tree, visit)
-    let message: str = if s.hidden { "Hidden files shown" } else { "Hidden files excluded" }
+    let message: str = if s.hidden { "Ctrl+H   Hide hidden files" } else { "Ctrl+H   Show hidden files" }
     ui.minimum(ui.panel(h, ui.column(h, [
         section(h, "Folders"),
         ui.grow(ui.disabled(tree, s.loading), 1),
@@ -298,7 +292,8 @@ fn entries(s: *App, h: *ui.Host(Action), compact: bool) -> *ui.View {
     ui.on_open(h, table, open)
     ui.results(query, table)
     let index = if s.order == files.Size { 2 } else if s.order == files.Recent { 3 } else { 1 }
-    let sort = ui.tabs(h, SORT, [ui.item(1, "Name"), ui.item(2, "Size"), ui.item(3, "Recent")], index, order)
+    let tabs = ui.tabs(h, SORT, [ui.item(1, "Name"), ui.item(2, "Size"), ui.item(3, "Recent")], index, order)
+    let sort = ui.row(h, [note(h, "Sort by"), ui.font(tabs, 14, false), ui.space(h)])
     var body = ui.disabled(table, s.loading)
     if rows.len == 0 {
         let message: str = if s.loading { "Reading folder…" } else if c == null { "Enter a folder path" }
@@ -308,28 +303,16 @@ fn entries(s: *App, h: *ui.Host(Action), compact: bool) -> *ui.View {
     let list = ui.grow(ui.size(body, 0, 110), 1)
     var children = ui.column(h, [query, sort, list])
     if compact {
-        let activate = ui.accent(ui.button(h, 33, if s.picker { "Choose" } else { "Open" }, Activate))
-        let buttons = ui.row(h, [ui.grow(ui.button(h, 32, "Copy path", Copy), 1), ui.grow(activate, 1)])
+        let activate = tool(h, 33, if s.picker { "Choose" } else { "Open" }, if s.picker { icons.Check } else { icons.Right }, Activate)
+        if s.picker { ui.accent(activate) }
+        let buttons = ui.row(h, [ui.grow(tool(h, 32, "Copy path", icons.Buffers, Copy), 1), ui.grow(activate, 1)])
         children = ui.column(h, [query, sort, list, ui.disabled(buttons, current == 0)])
     }
-    ui.minimum(ui.panel(h, children), 246, 0)
+    ui.minimum(ui.padding(children, h.theme.pad), 246, 0)
 }
 
 fn preview_background(s: *App, w: *g.Window, box: g.Rect) -> bool {
-    let top = if s.light { 0xe9f0f8 } else { 0x111720 }
-    let bottom = if s.light { 0xf2f6fa } else { 0x12151c }
-    g.paint(w, box, 9.0, g.gradient(top, bottom))
-}
-
-fn folder_art(s: *App, w: *g.Window, box: g.Rect) -> bool {
-    let x = box.x + (box.width - 108) / 2
-    let y = box.y + (box.height - 84) / 2
-    let tint = if s.light { 0x53c4a0 } else { 0x2b9583 }
-    let paper = if s.light { 0xd9f6ef } else { 0xc0efe4 }
-    g.rounded(w, g.rect(x, y, 48, 30), 9, tint) &&
-    g.rounded(w, g.rect(x, y + 11, 108, 73), 10, tint) &&
-    g.rounded(w, g.rect(x + 8, y + 20, 92, 48), 5, paper) &&
-    g.paint(w, g.rect(x, y + 27, 108, 57), 10.0, g.gradient(0x80e0c1, 0x46bd9e))
+    g.fill(w, box, s.host.theme.background)
 }
 
 fn content(s: *App, h: *ui.Host(Action), e: *files.Entry, enlarged: bool) -> *ui.View {
@@ -337,7 +320,7 @@ fn content(s: *App, h: *ui.Host(Action), e: *files.Entry, enlarged: bool) -> *ui
     let preview = s.preview
     var body = ui.center(h, note(h, "Select an item"))
     if e != null && e.info.kind == OS_DIRECTORY {
-        body = ui.version(ui.custom(h, 0, s, folder_art), 2)
+        body = ui.center(h, ui.with_icon(ui.label(h, "Folder"), icons.Folder))
     } else if e != null && e.info.kind != OS_REGULAR {
         body = ui.center(h, note(h, if e.info.kind == OS_SYMLINK { "Symbolic link" } else { "Preview unavailable" }))
     } else if e != null && preview == null {
@@ -359,14 +342,16 @@ fn content(s: *App, h: *ui.Host(Action), e: *files.Entry, enlarged: bool) -> *ui
 fn details(s: *App, h: *ui.Host(Action), enlarged: bool) -> *ui.View {
     let e = selected(s)
     let name: str = if e == null { "No selection" } else { e.row.title }
-    let title = ui.font(ui.label(h, name), 18, true)
+    let title = section(h, name)
     let active = e != null && !s.loading
     let folder = active && e.info.kind == OS_DIRECTORY
     let regular = active && e.info.kind == OS_REGULAR
     let code = if enlarged { 40 } else { 20 }
-    let copy = ui.disabled(ui.button(h, code, "Copy path", Copy), !active)
+    let copy = ui.disabled(tool(h, code, "Copy path", icons.Buffers, Copy), !active)
     let primary: str = if enlarged { "Close" } else if folder { "Open" } else if s.picker { "Choose" } else { "Expand" }
-    let open = ui.accent(ui.button(h, code + 1, primary, if enlarged { Close } else { Activate }))
+    let icon = if enlarged { icons.Close } else if folder { icons.Folder } else if s.picker { icons.Check } else { icons.Fullscreen }
+    let open = tool(h, code + 1, primary, icon, if enlarged { Close } else { Activate })
+    if s.picker && !enlarged && regular { ui.accent(open) }
     let buttons = ui.row(h, [ui.grow(copy, 1), ui.grow(ui.disabled(open, !enlarged && !regular && !folder), 1)])
     let area = ui.size(content(s, h, e, enlarged), 0, 200)
     if enlarged {
@@ -381,8 +366,11 @@ fn details(s: *App, h: *ui.Host(Action), enlarged: bool) -> *ui.View {
     else if s.preview != null && (s.preview.clipped || s.preview.lines.len > 120) { extra = "Showing the beginning" }
     else if folder { extra = "Enter to browse" }
     let summary = ui.row(h, [note(h, kind), ui.space(h), note(h, size)])
+    // Reserve the available height for text, while keeping a wide image
+    // close to its caption instead of surrounding it with an empty pane.
+    let wide = s.image.id != 0 && s.image.width > s.image.height
     let pane = ui.column(h, [
-        section(h, "Preview"), ui.grow(area, 2), title, summary, note(h, extra), ui.space(h), buttons,
+        title, ui.grow(area, if wide { 0 } else { 2 }), summary, note(h, extra), ui.space(h), buttons,
     ])
     ui.minimum(ui.panel(h, pane), 234, 0)
 }
@@ -392,8 +380,8 @@ fn options(s: *App, h: *ui.Host(Action)) -> *ui.View {
     let theme: str = if s.light { "Dark theme" } else { "Light theme" }
     ui.size(ui.panel(h, ui.column(h, [
         ui.button(h, 60, hidden, Hidden),
-        ui.button(h, 61, theme, Theme),
-        ui.button(h, 62, "Keyboard shortcuts", Help),
+        tool(h, 61, theme, if s.light { icons.Moon } else { icons.Sun }, Theme),
+        tool(h, 62, "Keyboard shortcuts", icons.Menu, Help),
     ])), 224, 0)
 }
 
@@ -523,8 +511,8 @@ fn start(s: *App, envp: **u8, dir: *u8, snapshot: *u8) -> i64 {
     let ok = if snapshot == null { g.open(w, "Jihoop Files", 1152, 720, envp) }
              else { g.offscreen(w, 1152, 720) }
     if !ok { return 1 }
-    let regular = g.bundled_font(w, envp, false)
-    let bold = g.bundled_font(w, envp, true)
+    let regular = g.interface_font(w, envp, false)
+    let bold = g.interface_font(w, envp, true)
     if regular == null || bold == null || !files.start(&s.loader) { g.close(w); return 2 }
     if snapshot == null {
         g.minimum(w, 360, 280)

@@ -1,6 +1,8 @@
 import "images.jhp" { bgra }
+import "../mod.jhp" as ui
 import "../testing/fixture.jhp" { compile, validate, verify }
 import std.task { Context }
+import std.testing { expect, expect_equal }
 
 // Stream premultiplied frames, sample the first texel and protect queued draws.
 pub fn test_bgra() -> i64 { bgra() }
@@ -13,3 +15,45 @@ pub fn test_pixels(ctx: *Context) { verify(ctx, "tests/render.jhp") }
 
 // Clip fixed-width glyphs and rebuild a full atlas with live labels.
 pub fn test_cells(ctx: *Context) { verify(ctx, "tests/cells.jhp") }
+
+// Reuse bundled faces, preserve mixed-script caret positions and honor explicit asset roots.
+pub fn test_typography() {
+    var w = zeroed(ui.Window)
+    expect(ui.offscreen(&w, 260, 80))
+    var entries: [2]*u8 = ["JIHOOP_GUI_ASSETS=assets", null]
+    var absent: [2]*u8 = ["JIHOOP_GUI_ASSETS=assets/missing", null]
+    let env = &entries[0]
+    let regular = ui.interface_font(&w, env, false)
+    let strong = ui.interface_font(&w, env, true)
+    expect(regular != null && strong != null && regular != strong)
+    expect(ui.interface_font(&w, env, false) == regular)
+    expect(ui.interface_font(&w, &absent[0], false) == null)
+    expect(ui.mono_font(&w, &absent[0], false, false) == null)
+    let mono = ui.mono_font(&w, env, false, false)
+    let italic = ui.mono_font(&w, env, false, true)
+    let bold = ui.mono_font(&w, env, true, false)
+    let both = ui.mono_font(&w, env, true, true)
+    expect(mono != regular && mono != italic && mono != bold && both != bold && both != italic)
+    expect(ui.mono_font(&w, env, true, true) == both)
+    for face in [regular, strong, mono, italic, bold, both] {
+        let fallback = ui.bundled_font(&w, env, face == strong || face == bold || face == both)
+        var label = zeroed(ui.Label)
+        expect(ui.prepare(&w, &label, face, 17, "A한한V"))
+        for scale in [120, 150, 240] {
+            expect(ui.resize_offscreen(&w, 260, 80, scale))
+            expect(ui.measure(&w, &label))
+            let glyphs = label.run.items
+            expect_equal(label.run.count, 4)
+            expect(glyphs[0].glyph.face == face && glyphs[3].glyph.face == face)
+            expect(glyphs[1].glyph.face == fallback && glyphs[1].glyph.id != 0)
+            expect(glyphs[1].glyph == glyphs[2].glyph)
+            expect_equal(glyphs[3].byte, 13)
+            expect(ui.caret_x(&label, 1) < ui.caret_x(&label, 4))
+            expect_equal(ui.caret_x(&label, 7), ui.caret_x(&label, 13))
+            expect_equal(ui.caret_x(&label, 14), label.width)
+            expect(ui.clear(&w, 0) && ui.text(&w, &label, 8, 8, 0xffffff) && ui.present(&w))
+        }
+        ui.release(&label)
+    }
+    ui.close(&w)
+}

@@ -1,0 +1,83 @@
+// Single-color symbols on a sixteen-pixel grid. Canvas applies output
+// scaling, antialiasing and the current clip, including on rounded panels.
+import canvas.api as g
+
+pub type Icon = Add | Close | Terminal | Branch | Buffers | Search |
+    Left | Right | Up | Down | File | Folder | Image | Menu | Check |
+    Refresh | Settings | Grid | Minimize | Maximize | Restore | More |
+    Power | Pin | Minus | Window | Fullscreen | Sun | Moon
+
+struct Pen { w: *g.Window, x: i64, y: i64, ink: i64 }
+
+fn path(p: Pen, points: [][2]i64) -> bool {
+    for i in 1..points.len {
+        let a = points[i - 1]
+        let b = points[i]
+        if !g.line(p.w, p.x + a[0], p.y + a[1], p.x + b[0], p.y + b[1], 1.5, p.ink) { return false }
+    }
+    true
+}
+
+fn frame(p: Pen, x: i64, y: i64, width: i64, height: i64, radius: i64) -> bool {
+    g.stroke(p.w, g.rect(p.x + x, p.y + y, width, height), radius, 1.4, p.ink)
+}
+
+fn dot(p: Pen, x: i64, y: i64) -> bool {
+    g.rounded(p.w, g.rect(p.x + x - 1, p.y + y - 1, 2, 2), 1, p.ink)
+}
+
+fn symbol(p: Pen, icon: Icon) -> bool {
+    match icon {
+        Add => path(p, [[3,8], [13,8]]) && path(p, [[8,3], [8,13]])
+        Minus => path(p, [[3,8], [13,8]])
+        Close => path(p, [[4,4], [12,12]]) && path(p, [[4,12], [12,4]])
+        Terminal => path(p, [[2,4], [6,8], [2,12]]) && path(p, [[8,12], [14,12]])
+        Branch => frame(p, 2,1,4,4,2) && frame(p, 2,11,4,4,2) && frame(p, 10,2,4,4,2) &&
+            path(p, [[4,5], [4,11]]) && path(p, [[4,11], [6,9], [10,9], [12,7], [12,6]])
+        Buffers => frame(p, 4,2,11,10,2) && path(p, [[1,5], [1,13], [2,14], [11,14]])
+        Search => frame(p, 1,1,11,11,6) && path(p, [[10,10], [14,14]])
+        Left => path(p, [[10,4], [6,8], [10,12]])
+        Right => path(p, [[6,4], [10,8], [6,12]])
+        Up => path(p, [[4,10], [8,6], [12,10]])
+        Down => path(p, [[4,6], [8,10], [12,6]])
+        File => path(p, [[3,1], [9,1], [13,5], [13,15], [3,15], [3,1]]) &&
+            path(p, [[9,1], [9,5], [13,5]]) && path(p, [[6,10], [10,10]])
+        Folder => path(p, [[1,3], [6,3], [8,5], [15,5], [15,13], [1,13], [1,3]]) &&
+            path(p, [[1,7], [15,7]])
+        Image => frame(p, 1,2,14,12,2) && dot(p, 11,6) && path(p, [[2,11], [6,7], [12,13]])
+        Menu => path(p, [[2,4], [14,4]]) && path(p, [[2,8], [14,8]]) && path(p, [[2,12], [14,12]])
+        Check => path(p, [[2,8], [6,12], [14,4]])
+        Refresh => path(p, [[13,6], [10,3], [6,3], [3,6], [3,10], [6,13], [10,13], [13,10]]) &&
+            path(p, [[9,6], [13,6], [13,2]])
+        Settings => path(p, [[2,5], [5,5]]) && frame(p, 5,3,4,4,2) && path(p, [[9,5], [14,5]]) &&
+            path(p, [[2,11], [8,11]]) && frame(p, 8,9,4,4,2) && path(p, [[12,11], [14,11]])
+        Sun => frame(p, 5,5,6,6,3) && path(p, [[8,1], [8,2]]) && path(p, [[8,14], [8,15]]) &&
+            path(p, [[1,8], [2,8]]) && path(p, [[14,8], [15,8]]) &&
+            path(p, [[3,3], [4,4]]) && path(p, [[12,12], [13,13]]) &&
+            path(p, [[3,13], [4,12]]) && path(p, [[12,4], [13,3]])
+        Moon => path(p, [[7,2], [4,3], [2,6], [2,10], [4,13], [7,14], [10,14], [13,12], [14,9],
+                          [11,10], [8,9], [6,6], [7,2]])
+        Grid => frame(p, 1,1,6,6,1) && frame(p, 9,1,6,6,1) &&
+            frame(p, 1,9,6,6,1) && frame(p, 9,9,6,6,1)
+        Minimize => path(p, [[3,12], [13,12]])
+        Maximize => frame(p, 3,3,10,10,1)
+        Restore => frame(p, 2,5,9,9,1) && path(p, [[5,3], [5,2], [14,2], [14,11], [13,11]])
+        More => dot(p, 3,8) && dot(p, 8,8) && dot(p, 13,8)
+        Power => path(p, [[8,1], [8,7]]) &&
+            path(p, [[5,3], [3,5], [2,8], [3,11], [5,13], [8,14], [11,13], [13,11], [14,8], [13,5], [11,3]])
+        Pin => path(p, [[5,2], [11,2], [10,7], [13,10], [3,10], [6,7], [5,2]]) &&
+            path(p, [[8,10], [8,15]])
+        Window => frame(p, 1,2,14,12,2) && path(p, [[2,6], [14,6]])
+        Fullscreen => path(p, [[2,6], [2,2], [6,2]]) && path(p, [[10,2], [14,2], [14,6]]) &&
+            path(p, [[2,10], [2,14], [6,14]]) && path(p, [[10,14], [14,14], [14,10]])
+    }
+}
+
+pub fn draw(w: *g.Window, icon: Icon, box: g.Rect, ink: i64) -> bool {
+    if !g.bounded(box) { return false }
+    if box.width == 0 || box.height == 0 { return true }
+    let clipped = box.width < 16 || box.height < 16
+    if clipped && !g.clip(w, box) { return false }
+    let ok = symbol(Pen { w, x: box.x + (box.width - 16) / 2, y: box.y + (box.height - 16) / 2, ink }, icon)
+    (!clipped || g.unclip(w)) && ok
+}

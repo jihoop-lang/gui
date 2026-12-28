@@ -13,8 +13,12 @@ jihoop build --offline
 out/hello --snapshot
 ```
 
-Open `out/dark.bmp` and `out/light.bmp`. In a Wayland session run `out/hello`, move focus with Tab and press Enter. For a smaller example try `jihoop run examples/counter.jhp`.
+Open `out/dark.bmp` and `out/light.bmp` to compare the coastal line in both
+lighting conditions. In a Wayland session run `out/hello`. Use Tab to focus
+**Next scene** and press Enter to move on to the lighthouse. Resize the
+window to see the composition adapt. For a smaller example try
+`jihoop run examples/counter.jhp`.
 
 ![Dark landscape from the offscreen render](@/hello.png)
 
-[Landscape source](@/hello.jhp) · [Counter source](@/counter.jhp) · [Troubleshooting](troubleshooting.md)
+[Landscape source](@/landscape.jhp) · [Window source](@/hello.jhp) · [Counter source](@/counter.jhp) · [Troubleshooting](troubleshooting.md)

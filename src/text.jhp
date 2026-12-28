@@ -1,11 +1,12 @@
 import "emoji.jhp" as emoji
 import "../font/mod.jhp" as font
-import "window.jhp" { Window, cache }
+import "../font/atlas.jhp" { layout_with_fallback }
+import "window.jhp" { Window, cache, CachedFace }
 import canvas.api { Rect, rect, scaled, bounded, physical, intersect }
 import canvas.api { solid, stroke }
 import canvas.atlas { mask }
 import std.arena as mem
-import std.bytes { length }
+import std.bytes { equal, length }
 import std.env
 import libjihoop.linux { os_readlink }
 
@@ -15,21 +16,16 @@ pub struct Label {
     run: font.Run
 }
 
-// Source bytes let a label refresh its placements after a scale or atlas
-// change without sharing the lifetime of other labels.
 pub fn load_font(w: *Window, path: *u8) -> *font.Face {
-    if w.arena == null || path == null { return null }
+    if w == null || w.arena == null || path == null { return null }
     font.load(w.arena, path, 0)
 }
 
 // Look beside a package's out/ directory, including the sibling gui checkout
 // used by path dependencies. An explicit asset directory takes precedence.
-pub fn bundled_font(w: *Window, entries: **u8, bold: bool) -> *font.Face {
-    if w.arena == null { return null }
+fn asset(w: *Window, directory: *u8, name: *u8) -> *font.Face {
     let a = w.arena
-    let name = if bold { "/NanumGothic-Bold.ttf" } else { "/NanumGothic-Regular.ttf" }
-    let custom = env.get(entries, "JIHOOP_GUI_ASSETS")
-    if custom != null && custom[0] != 0 { return load_font(w, mem.join(a, custom, name)) }
+    if directory[0] != 0 { return load_font(w, mem.join(a, directory, name)) }
     let exe = mem.alloc(a, 4097)
     var n = os_readlink("/proc/self/exe", exe, 4096)
     while n > 0 && exe[n - 1] != '/' { n -= 1 }
@@ -45,11 +41,67 @@ pub fn bundled_font(w: *Window, entries: **u8, bold: bool) -> *font.Face {
     null
 }
 
+fn cached(w: *Window, entries: **u8, name: *u8, fallback: *font.Face) -> *font.Face {
+    if w == null || w.arena == null { return null }
+    let t = cache(w)
+    if t == null { return null }
+    let custom = env.nonempty(entries, "JIHOOP_GUI_ASSETS")
+    let directory = if custom == null { "" } else { custom }
+    var entry = t.fonts
+    while entry != null {
+        if equal(name, entry.name) && equal(directory, entry.directory) { return entry.face }
+        entry = entry.next
+    }
+    let face = asset(w, directory, name)
+    if face == null { return null }
+    entry = mem.alloc_one(CachedFace, w.arena)
+    entry.directory = mem.substring(w.arena, directory, length(directory))
+    entry.name = name
+    entry.face = face
+    entry.fallback = fallback
+    entry.next = t.fonts
+    t.fonts = entry
+    face
+}
+
+// Preserve the original Nanum Gothic API for explicit fallback lists.
+pub fn bundled_font(w: *Window, entries: **u8, bold: bool) -> *font.Face {
+    let name = if bold { "/NanumGothic-Bold.ttf" } else { "/NanumGothic-Regular.ttf" }
+    cached(w, entries, name, null)
+}
+
+pub fn interface_font(w: *Window, entries: **u8, bold: bool) -> *font.Face {
+    let fallback = bundled_font(w, entries, bold)
+    if fallback == null { return null }
+    let name = if bold { "/IBMPlexSans-SemiBold.ttf" } else { "/IBMPlexSans-Regular.ttf" }
+    cached(w, entries, name, fallback)
+}
+
+pub fn mono_font(w: *Window, entries: **u8, bold: bool, italic: bool) -> *font.Face {
+    let fallback = bundled_font(w, entries, bold)
+    if fallback == null { return null }
+    let name = if bold {
+        if italic { "/IBMPlexMono-BoldItalic.ttf" } else { "/IBMPlexMono-Bold.ttf" }
+    } else if italic { "/IBMPlexMono-Italic.ttf" } else { "/IBMPlexMono-Regular.ttf" }
+    cached(w, entries, name, fallback)
+}
+
+fn label_fallback(w: *Window, face: *font.Face) -> *font.Face {
+    var entry = cache(w).fonts
+    while entry != null {
+        if entry.face == face { return entry.fallback }
+        entry = entry.next
+    }
+    null
+}
+
 pub fn release(label: *Label) {
     if label.arena != null { mem.release(label.arena) }
     *label = zeroed(Label)
 }
 
+// Source bytes let a label refresh its placements after a scale or atlas
+// change without sharing the lifetime of other labels.
 pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *u8) -> bool {
     let t = cache(w)
     if t == null || face == null || text == null || pixels < 1 || pixels > 512 { return false }
@@ -63,7 +115,8 @@ pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *
     next.source = mem.substring(next.arena, text, n)
     next.scale = w.scale
     next.generation = t.generation
-    if !font.layout(next.arena, t.sheet, face, scaled(pixels, w.scale), text, n, &next.run) {
+    let fallback = label_fallback(w, face)
+    if !layout_with_fallback(next.arena, t.sheet, face, fallback, scaled(pixels, w.scale), text, n, &next.run) {
         release(&next)
         return false
     }
@@ -105,6 +158,15 @@ pub fn caret_x(label: *Label, byte: i64) -> i64 {
     if lo == label.run.count { return label.width }
     let p = label.run.items + lo
     ((p.x - p.glyph.left) * 120 + label.scale / 2) / label.scale
+}
+
+include "elision.jhp"
+
+// Fit a measured single-line label in logical pixels. Never split an
+// editing cluster. Return text owned by the caller's arena so replacing
+// or releasing the input label cannot invalidate the result.
+pub fn ellipsize(a: *mem.Arena, label: *Label, width: i64) -> str {
+    elide(a, label, width)
 }
 
 pub fn text(w: *Window, label: *Label, x: i64, y: i64, rgb: i64) -> bool {

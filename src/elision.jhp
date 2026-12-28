@@ -1,0 +1,38 @@
+import "../font/atlas.jhp" { Pen, advance_tab, advance_glyph, pen_width }
+import std.slice { clone }
+import tui
+
+fn elide(a: *mem.Arena, label: *Label, width: i64) -> str {
+    if a == null || width < 1 || label == null || label.owner == null { return "" }
+    let w = label.owner
+    let t = cache(w)
+    if t == null || label.scale != w.scale || label.generation != t.generation { return "" }
+    let n = length(label.source)
+    let source = str(slice_from(label.source, n))
+    if label.width <= width { return str(clone(u8, a, source)) }
+    let size = scaled(label.size, label.scale)
+    let room = width * label.scale / 120
+    var dots = zeroed(font.Run)
+    if !layout_with_fallback(a, t.sheet, label.face, label_fallback(w, label.face), size, "…", 3, &dots) ||
+        dots.count != 1 || dots.width > room { return "" }
+    // Replay advances from the measured run, including fallback glyphs.
+    // At each cluster boundary try the new kerning pair on a copy.
+    var pen = zeroed(Pen)
+    var glyph = 0
+    var end = 0
+    while end < n {
+        let next = end + tui.glyph(label.source + end, n - end).bytes
+        if source[end] == 9 { advance_tab(&pen, size) }
+        if source[end] == 10 || source[end] == 13 { break }
+        while glyph < label.run.count && label.run.items[glyph].byte < next {
+            advance_glyph(&pen, label.run.items[glyph].glyph)
+            glyph += 1
+        }
+        var test = pen
+        advance_glyph(&test, dots.items[0].glyph)
+        if pen_width(pen) > room || pen_width(test) > room { break }
+        end = next
+    }
+    let prefix = source[..end]
+    format(a, f"{prefix}…")
+}

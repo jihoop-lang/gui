@@ -1,4 +1,6 @@
 import "../../jway/automation.jhp" as way
+import "../design.jhp" { CANVAS }
+import "pixels.jhp" as px
 import std.task { context }
 import std.testing { expect, expect_equal }
 
@@ -31,7 +33,7 @@ fn inspect_frames(w: *way.Window) {
     // Right can also start frame inspection directly during playback.
     way.key(w, "Right")
     way.key(w, "Space")
-    way.wait_pixels(w, fn img => img[..4] == "\x1f\x13\x11\xff")
+    way.wait_pixels(w, fn img => px.rgb(img, 0) == CANVAS)
     held(w)
 }
 
@@ -61,9 +63,8 @@ fn main(argc: i64, argv: **u8) {
         way.resize(w, 320, 480)
         way.wait_pixels(w, fn img => img[..4] == red);
     } else {
-        let background: str = "\x1f\x13\x11\xff"
         let initial = way.pixels(w)
-        expect(initial[..4] == background && initial[400..404] == red)
+        expect(px.rgb(initial, 0) == CANVAS && initial[400..404] == red)
         way.key(w, "Return")
         way.key(w, "Right")
         way.key(w, "Space")
@@ -77,7 +78,7 @@ fn main(argc: i64, argv: **u8) {
         expect_equal(tall[..4], red)
         expect_equal(tall[tall.len - 4..], corner)
         way.key(w, "Space")
-        let fit = way.wait_pixels(w, fn img => img[..4] == background)
+        let fit = way.wait_pixels(w, fn img => px.rgb(img, 0) == CANVAS)
         let start = 320 * 80 * 4
         expect_equal(fit[start..start + 4], red)
     }

@@ -1,4 +1,8 @@
+// A print and two controls. The bottom strip owns input, leaving the
+// illustration draggable. The same view runs live and offscreen.
 import "../mod.jhp" as ui
+import "../icons.jhp" as icons
+import "../widgets/style.jhp" { Theme, dark, light }
 import "landscape.jhp" as landscape
 import std.bytes { equal }
 import std.io { put, print, println }
@@ -7,158 +11,81 @@ const WIDTH = 864
 const HEIGHT = 604
 
 struct App {
-    w: ui.Window
+    w: ui.Window, grain: ui.Image
     dark: bool, variant: i64
     controls: ui.Controls, targets: [2]ui.Rect
-    brand: ui.Label, driver: ui.Label, greeting: ui.Label, compact: ui.Label
-    light: ui.Label, night: ui.Label, change: ui.Label
-    tab: ui.Label, move: ui.Label, space: ui.Label, enter: ui.Label, esc: ui.Label, exit: ui.Label
+    titles: [3]ui.Label, indices: [3]ui.Label
+    light_label: ui.Label, dark_label: ui.Label, change: ui.Label
 }
 
 fn labels(app: *App, entries: **u8) -> bool {
     let w = &app.w
-    let regular = ui.bundled_font(w, entries, false)
-    let bold = ui.bundled_font(w, entries, true)
-    ui.prepare(w, &app.brand, bold, 20, "Jihoop GUI") &&
-    ui.prepare(w, &app.driver, bold, 14, "Vulkan") &&
-    ui.prepare(w, &app.greeting, bold, 44, "안녕하세요, Jihoop!") &&
-    ui.prepare(w, &app.compact, bold, 30, "안녕하세요, Jihoop!") &&
-    ui.prepare(w, &app.light, bold, 16, "라이트 모드") &&
-    ui.prepare(w, &app.night, bold, 16, "다크 모드") &&
-    ui.prepare(w, &app.change, bold, 16, "풍경 바꾸기") &&
-    ui.prepare(w, &app.tab, bold, 12, "Tab") &&
-    ui.prepare(w, &app.move, regular, 13, "이동") &&
-    ui.prepare(w, &app.space, bold, 12, "Space") &&
-    ui.prepare(w, &app.enter, regular, 13, "선택") &&
-    ui.prepare(w, &app.esc, bold, 12, "Esc") &&
-    ui.prepare(w, &app.exit, regular, 13, "닫기")
+    let regular = ui.interface_font(w, entries, false)
+    let bold = ui.interface_font(w, entries, true)
+    let mono = ui.mono_font(w, entries, false, false)
+    let titles: [3]*u8 = ["Coastal line", "The headland", "Power lines"]
+    let indices: [3]*u8 = ["01 / 03", "02 / 03", "03 / 03"]
+    for i in 0..3 {
+        if !ui.prepare(w, &app.titles[i], bold, 19, titles[i]) ||
+           !ui.prepare(w, &app.indices[i], mono, 13, indices[i]) { return false }
+    }
+    app.grain = landscape.paper(w)
+    app.grain.id != 0 && ui.prepare(w, &app.light_label, regular, 15, "Daylight") &&
+        ui.prepare(w, &app.dark_label, regular, 15, "Night") &&
+        ui.prepare(w, &app.change, regular, 15, "Next scene")
 }
 
 fn release(app: *App) {
-    ui.release(&app.brand)
-    ui.release(&app.driver)
-    ui.release(&app.greeting)
-    ui.release(&app.compact)
-    ui.release(&app.light)
-    ui.release(&app.night)
+    for i in 0..3 {
+        ui.release(&app.titles[i])
+        ui.release(&app.indices[i])
+    }
+    ui.release(&app.light_label)
+    ui.release(&app.dark_label)
     ui.release(&app.change)
-    ui.release(&app.tab)
-    ui.release(&app.move)
-    ui.release(&app.space)
-    ui.release(&app.enter)
-    ui.release(&app.esc)
-    ui.release(&app.exit)
     ui.close(&app.w)
 }
 
-fn centered(w: *ui.Window, label: *ui.Label, x: i64, y: i64, ink: i64) -> bool {
-    ui.measure(w, label) && ui.text(w, label, x - label.width / 2, y - label.height / 2, ink)
-}
-
-fn header(app: *App, ink: i64, muted: i64) -> bool {
-    let w = &app.w
-    let accent = if app.dark { 0xc1b4ff } else { 0x6755d8 }
-    let mark = if app.dark { 0x221f3a } else { 0xffffff }
-    let green = if app.dark { 0x64debc } else { 0x0c996e }
-    if !ui.rounded(w, ui.rect(32, 23, 32, 32), 10, accent) ||
-       !ui.rounded(w, ui.rect(40, 34, 15, 15), 7, mark) ||
-       !ui.fill(w, ui.rect(39, 33, 17, 9), accent) ||
-       !ui.rounded(w, ui.rect(44, 38, 7, 7), 3, accent) ||
-       !ui.fill(w, ui.rect(51, 36, 4, 6), mark) ||
-       !ui.rounded(w, ui.rect(50, 29, 6, 6), 3, mark) ||
-       !ui.text(w, &app.brand, 76, 29, ink) ||
-       !ui.measure(w, &app.driver) { return false }
-    let right = w.width - 32 - app.driver.width
-    ui.rounded(w, ui.rect(right - 17, 35, 8, 8), 4, green) && ui.text(w, &app.driver, right, 32, muted)
-}
-
-fn sun(w: *ui.Window, x: i64, y: i64, color: i64) -> bool {
-    if !ui.stroke(w, ui.rect(x - 5, y - 5, 10, 10), 5, 1.75, color) { return false }
-    let offsets = [[0,-9], [6,-6], [9,0], [6,6], [0,9], [-6,6], [-9,0], [-6,-6]]
-    var i = 0
-    while i < 8 {
-        let dx = offsets[i][0]
-        let dy = offsets[i][1]
-        if !ui.line(w, x + dx, y + dy, x + dx * 4 / 5, y + dy * 4 / 5, 1.6, color) { return false }
-        i += 1
-    }
-    true
-}
-
-fn icon(w: *ui.Window, x: i64, y: i64, action: i64, dark: bool, paper: i64, ink: i64) -> bool {
-    if action == 1 {
-        return ui.line(w, x - 10, y + 6, x - 2, y - 6, 1.8, ink) &&
-               ui.line(w, x - 2, y - 6, x + 6, y + 6, 1.8, ink) &&
-               ui.line(w, x + 2, y, x + 5, y - 4, 1.8, ink) &&
-               ui.line(w, x + 5, y - 4, x + 11, y + 6, 1.8, ink) &&
-               ui.line(w, x - 10, y + 6, x + 11, y + 6, 1.8, ink)
-    }
-    if dark { return sun(w, x, y, ink) }
-    ui.rounded(w, ui.rect(x - 8, y - 8, 17, 17), 9, ink) &&
-    ui.rounded(w, ui.rect(x - 3, y - 10, 14, 14), 7, paper)
-}
-
-fn action(app: *App, i: i64) -> bool {
+fn action(app: *App, i: i64, theme: Theme) -> bool {
     let w = &app.w
     let c = &app.controls
-    var bounds = app.targets[i]
+    let bounds = app.targets[i]
     let hover = ui.hovered(c, i)
-    if ui.pressed(c, i) { bounds.y += 2 }
-    let dark = app.dark
-    let primary = if dark { 0xc1b4ff } else { 0x6450cd }
-    let secondary = if dark { 0x252938 } else { 0xe8eaf4 }
-    var paper = if i == 0 { primary } else { secondary }
-    let ink = if (i == 0) == dark { 0x201c37 } else { 0xfafaff }
-    if hover && i == 0 { paper = if dark { 0xd3caff } else { 0x5140b6 } }
-    if hover && i == 1 { paper = if dark { 0x35394c } else { 0xe0e0f0 } }
-    var label = if dark { &app.light } else { &app.night }
-    if i == 1 { label = &app.change }
-    if !ui.measure(w, label) { return false }
-    let x = bounds.x + bounds.width / 2
-    let y = bounds.y + bounds.height / 2
-    if c.keyboard && c.focus == i && !ui.stroke(w, ui.rect(bounds.x - 4, bounds.y - 4, bounds.width + 8, bounds.height + 8),
-                                              18, 2.0, primary) { return false }
-    ui.rounded(w, bounds, 14, paper) &&
-    icon(w, x - label.width / 2 - 5, y, i, dark, paper, ink) &&
-    centered(w, label, x + 15, y, ink)
-}
-
-fn hint(w: *ui.Window, key: *ui.Label, name: *ui.Label, x: i64, y: i64, width: i64, color: i64, border: i64) -> bool {
-    ui.stroke(w, ui.rect(x, y - 11, width, 22), 6, 1.0, border) &&
-    centered(w, key, x + width / 2, y, color) &&
-    ui.text(w, name, x + width + 8, y - 6, color)
+    let bg = if ui.pressed(c, i) { theme.selected } else if hover { theme.hover } else { theme.raised }
+    let label = if i == 1 { &app.change } else if app.dark { &app.light_label } else { &app.dark_label }
+    let icon = if i == 1 { icons.Right } else if app.dark { icons.Sun } else { icons.Moon }
+    if !ui.measure(w, label) || !ui.rounded(w, bounds, theme.radius, bg) { return false }
+    let y = bounds.y + (bounds.height - label.height) / 2
+    let x = bounds.x + (bounds.width - label.width - 24) / 2
+    let short = label.width + 40 > bounds.width
+    let symbol = if short { bounds }
+        else { ui.rect(if i == 1 { x + label.width + 8 } else { x }, bounds.y, 16, bounds.height) }
+    if c.keyboard && c.focus == i && !ui.stroke(w, bounds, theme.radius, 1.5, theme.accent) { return false }
+    icons.draw(w, icon, symbol, theme.text) &&
+        (short || ui.text(w, label, if i == 1 { x } else { x + 24 }, y, theme.text))
 }
 
 fn draw(app: *App) -> bool {
     let w = &app.w
-    let ink = if app.dark { 0xf6f5ff } else { 0x191b30 }
-    let paper = if app.dark { 0x11131f } else { 0xf8f9fd }
-    let muted = if app.dark { 0xb4b7ce } else { 0x53596d }
-    let border = if app.dark { 0x41455b } else { 0xcbd0e0 }
-    let cx = w.width / 2
-    let short = w.height < 480
-    let narrow = w.width < 480
-    let title = if narrow || short { &app.compact } else { &app.greeting }
-    let actions = if short { w.height - 72 } else { w.height - 164 }
-    let gap = if narrow { 5 } else { 7 }
-    let width = if w.width < 380 { 136 } else { 162 }
-    let button_height = if short { 44 } else { 50 }
-    app.targets[0] = ui.rect(cx - width - gap, actions, width, button_height)
-    app.targets[1] = ui.rect(cx + gap, actions, width, button_height)
-    if !ui.clear(w, paper) { return false }
-    let brand = w.height >= 211 && w.width >= 260
-    if brand && !header(app, ink, muted) { return false }
-    let text_y = if short { actions - 42 } else { actions - 58 }
-    let image_height = if short { text_y - 114 } else { text_y - 142 }
-    if image_height >= 112 && w.width >= 304 &&
-       !landscape.draw(w, ui.rect(32, 78, w.width - 64, image_height), app.dark, app.variant) { return false }
-    if w.height >= 155 && !centered(w, title, cx, text_y, ink) { return false }
-    if !action(app, 0) || !action(app, 1) { return false }
-    if short || w.width < 300 { return true }
-    let y = w.height - 43
-    hint(w, &app.tab, &app.move, cx - 130, y, 36, muted, border) &&
-    hint(w, &app.space, &app.enter, cx - 43, y, 52, muted, border) &&
-    hint(w, &app.esc, &app.exit, cx + 61, y, 36, muted, border)
+    let theme = if app.dark { dark() } else { light() }
+    let narrow = w.width < 500
+    let pad = if narrow { 10 } else { 16 }
+    let bar = if narrow { 56 } else { 68 }
+    let art = ui.rect(pad, pad, w.width - pad * 2, w.height - pad - bar)
+    if !ui.clear(w, theme.background) ||
+       !landscape.draw(w, app.grain, art, app.dark, app.variant) { return false }
+    let center = w.height - bar / 2
+    let label = &app.titles[app.variant]
+    let number = &app.indices[app.variant]
+    let control = if narrow { 42 } else { 126 }
+    app.targets[0] = ui.rect(w.width - pad - control * 2 - 8, center - 18, control, 36)
+    app.targets[1] = ui.rect(w.width - pad - control, center - 18, control, 36)
+    if !ui.measure(w, label) || !ui.measure(w, number) { return false }
+    let title = pad + number.width + 18
+    let show_number = title + label.width + 12 <= app.targets[0].x
+    if show_number && !ui.text(w, number, pad, center - number.height / 2, theme.muted) { return false }
+    ui.text(w, label, if show_number { title } else { pad }, center - label.height / 2, theme.text) &&
+        action(app, 0, theme) && action(app, 1, theme)
 }
 
 fn handle(app: *App, e: ui.Event) -> bool {
@@ -169,7 +96,7 @@ fn handle(app: *App, e: ui.Event) -> bool {
     if selected == 1 { app.variant = (app.variant + 1) % 3 }
     match e {
         ui.Redraw => { return true }
-        ui.Click(_, y) => { if y < 70 { ui.begin_move(&app.w); } }
+        ui.Click(_, y) => { if y < app.targets[0].y { ui.begin_move(&app.w); } }
         _ => {}
     }
     selected >= 0 || c.hover != before.hover || c.focus != before.focus ||
