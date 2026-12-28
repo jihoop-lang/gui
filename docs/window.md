@@ -94,7 +94,7 @@ and present. Omit damage to redraw everything. After a successful present,
 nanoseconds. A new slot can need a full render even for a small update.
 
 1. Load a TrueType face with `ui.load_font(&w, path)`. Prepare a zeroed
-   `ui.Label` with `ui.prepare(&w, &label, face, 18, "안녕하세요")`.
+   `ui.Label` with `ui.prepare(&w, &label, face, 18, "Hello")`.
    Replacement leaves the old label usable on failure. Call `ui.measure`
    before reading a label's width, height or baseline after a scale change.
 2. Start a frame with `ui.clear(&w, 0x11131f)`. Use `ui.rect`, `fill`,

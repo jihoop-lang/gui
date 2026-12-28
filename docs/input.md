@@ -1,6 +1,6 @@
 # Focus, keyboard and clipboard
 
-Run `jihoop run examples/counter.jhp` in the gui checkout. Enter activates **더하기** and changes 0 to 1. Press Tab then Enter to subtract one. Escape closes the window.
+Run `jihoop run examples/counter.jhp` in the gui checkout. Press Enter to activate the right button and change 0 to 1. Press Tab then Enter to subtract one. Escape closes the window.
 
 ## Handle a button
 
