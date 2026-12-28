@@ -1,4 +1,4 @@
-# gui 0.6.0
+# gui 0.7.0
 
 [사용 설명서](https://jihoop-lang.github.io/gui/ko/) · [English](README.md) · [카운터 예제](examples/counter.jhp) · [풍경 예제](examples/hello.jhp) · [이미지 뷰어](examples/image.jhp)
 
@@ -8,14 +8,18 @@ Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 프레임워크는 `std.ffi`로 `libvulkan.so.1`을 엽니다.
 선택 기능인 컬러 이모지를 그릴 때만 Pango와 Cairo를 사용합니다.
 
-**0.6.0 변경 사항** · gui는 자체 Canvas, Vulkan, Wayland 코드를 사용합니다.
+**0.7.0 변경 사항** · 이미지 뷰어에서 **Enter**로 GIF 재생을 멈추고
+**오른쪽 방향키**로 한 프레임씩 확인할 수 있습니다. 다음 프레임을 읽지
+못하면 마지막으로 읽은 프레임을 화면에 유지합니다.
+
+**0.5에서 업데이트할 때** · gui는 자체 Canvas, Vulkan, Wayland 코드를 사용합니다.
 컴포지터용 경량 Canvas는 jway에서 관리합니다. 기존 gui 앱의 호출 방식은 같습니다.
 
 **이미지 재생** · [`ui.fit_image`와 `ui.Playback`](#이미지-표시하기)으로
 창 크기에 맞게 그림을 배치하고 파일이나 메모리 버퍼에서 읽은 GIF를
-재생할 수 있습니다. 0.6.0에서 사용하는 패키지는
-[image b3a15a0](https://github.com/jihoop-lang/image/tree/b3a15a0487ecc7c976ad25b674f3c7cc2da2cac2) 및
-[compress 0.1.2](https://github.com/jihoop-lang/compress/releases/tag/v0.1.2)입니다.
+재생할 수 있습니다. 0.7.0에서 사용하는 패키지는
+[image 0.3.0](https://github.com/jihoop-lang/image/releases/tag/v0.3.0) 및
+[compress 0.1.3](https://github.com/jihoop-lang/compress/releases/tag/v0.1.3)입니다.
 
 **0.1.0에서 업데이트할 때** · 창을 열려면 Wayland가 필요합니다. 오프스크린
 렌더링은 디스플레이 없이도 사용할 수 있습니다. `ui.enable_text_input`을
@@ -26,7 +30,7 @@ Jihoop으로 만든 Linux 창과 2D 그리기 라이브러리입니다.
 
 ## 실행
 
-Git과 [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.21.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
@@ -82,10 +86,10 @@ gui는 자체 렌더러를 사용하며 헤드리스 테스트에서만 jway 컴
 ## 다른 패키지에서 사용하기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
-출시된 `v0.6.0` 태그를 쓰려면 대신 다음 명령을 실행하세요.
+출시된 `v0.7.0` 태그를 쓰려면 대신 다음 명령을 실행하세요.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.6.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.7.0
 ```
 
 `project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로

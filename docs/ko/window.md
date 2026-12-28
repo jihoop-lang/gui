@@ -13,7 +13,7 @@ gui는 자체 렌더러를 사용하며 헤드리스 테스트에서만 jway 컴
 
 ## 풍경 예제 실행
 
-Git과 [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.21.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
@@ -60,10 +60,10 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 ## 내 프로젝트에서 그리기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
-출시된 `v0.6.0` 태그를 쓰려면 대신 다음 명령을 실행하세요.
+출시된 `v0.7.0` 태그를 쓰려면 대신 다음 명령을 실행하세요.
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.6.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.7.0
 ```
 
 `project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로

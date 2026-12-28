@@ -13,7 +13,7 @@ gui has its own renderer and runs the jway compositor only for headless tests.
 
 ## Run the landscape
 
-Use Git and [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.21.0](https://jihoop-lang.github.io/jihoop/#install) or later.
 The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
@@ -62,10 +62,10 @@ is a smaller starting point. Run it from the checkout with
 ## Draw in your own project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.
-To use the published `v0.6.0` tag instead, run
+To use the published `v0.7.0` tag instead, run
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.6.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.7.0
 ```
 
 Commit `project.jhp` and `jihoop.lock` together. Import the

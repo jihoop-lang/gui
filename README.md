@@ -1,4 +1,4 @@
-# gui 0.6.0
+# gui 0.7.0
 
 [Manual](https://jihoop-lang.github.io/gui/) · [한국어](README.ko.md) · [Counter](examples/counter.jhp) · [Landscape](examples/hello.jhp) · [Image viewer](examples/image.jhp)
 
@@ -8,13 +8,17 @@ rasterize a bundled Korean TrueType font. The framework loads
 `libvulkan.so.1` through `std.ffi`. Only the optional color emoji path
 uses Pango and Cairo.
 
-**Changes in 0.6.0** · gui owns its Canvas, Vulkan and Wayland code.
+**Changes in 0.7.0** · Press **Enter** in the image viewer to pause a GIF
+and **Right Arrow** to step through it. If a later frame cannot be decoded,
+the viewer keeps the last readable frame on screen.
+
+**Upgrading from 0.5** · gui owns its Canvas, Vulkan and Wayland code.
 The lightweight compositor canvas now lives in jway. Existing gui calls stay the same.
 
 **Image playback** · Use [`ui.fit_image` and `ui.Playback`](#display-an-image)
 to fit pictures to a window and schedule GIF frames from a file or a memory buffer.
-Version 0.6.0 uses [image b3a15a0](https://github.com/jihoop-lang/image/tree/b3a15a0487ecc7c976ad25b674f3c7cc2da2cac2)
-and [compress 0.1.2](https://github.com/jihoop-lang/compress/releases/tag/v0.1.2).
+Version 0.7.0 uses [image 0.3.0](https://github.com/jihoop-lang/image/releases/tag/v0.3.0)
+and [compress 0.1.3](https://github.com/jihoop-lang/compress/releases/tag/v0.1.3).
 
 **Upgrading from 0.1.0** · Windows now require Wayland. Offscreen rendering
 still works without a display. Remove the `entries` argument from
@@ -24,7 +28,7 @@ still works without a display. Remove the `entries` argument from
 
 ## Run
 
-Use Git and [Jihoop 0.20.1](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.21.0](https://jihoop-lang.github.io/jihoop/#install) or later.
 The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
@@ -82,10 +86,10 @@ gui has its own renderer and runs the jway compositor only for headless tests.
 ## Use in another project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.
-To use the published `v0.6.0` tag instead, run
+To use the published `v0.7.0` tag instead, run
 
 ```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.6.0
+jihoop add gui git https://github.com/jihoop-lang/gui.git tag v0.7.0
 ```
 
 Commit `project.jhp` and `jihoop.lock` together. Import the
