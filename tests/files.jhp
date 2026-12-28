@@ -1,12 +1,15 @@
 import "../examples/files.jhp" as files
 import "../widgets.jhp" as ui
 import libjihoop.linux { os_symlink, OS_SYMLINK }
+import std.arena { alloc_one }
 import std.build { Context, mkdir, read, write, replace_file }
 import std.string { to_c }
-import std.testing { expect, expect_equal }
+import std.testing { expect, expect_equal, fail }
 import std.text { repeat }
 
-fn fixture(ctx: *Context) -> *u8 {
+struct Fixture { dir: *u8, loader: *files.Loader }
+
+fn fixture(ctx: *Context) -> *Fixture {
     let root = format(ctx.mem, f"{ctx.tmp}/A folder")
     mkdir(ctx, format(ctx.mem, f"{root}/Inside"))
     write(ctx, format(ctx.mem, f"{root}/README.md"), "First\r\n둘째\n")
@@ -14,22 +17,41 @@ fn fixture(ctx: *Context) -> *u8 {
     write(ctx, format(ctx.mem, f"{root}/.hidden"), "hidden")
     write(ctx, format(ctx.mem, f"{root}/Image.PNG"), read(ctx, "tests/data/rgba.png"))
     expect_equal(os_symlink("README.md", to_c(ctx.mem, format(ctx.mem, f"{root}/link"))), 0)
-    to_c(ctx.mem, root)
+    let f = alloc_one(Fixture, ctx.mem)
+    f.dir = to_c(ctx.mem, root)
+    f.loader = alloc_one(files.Loader, ctx.mem)
+    expect(files.start(f.loader))
+    f
 }
 
-fn run(loader: *files.Loader, job: *files.Job) -> *files.Job {
-    expect(files.request(loader, job))
-    let result = files.receive(loader)
-    expect(result != null && !files.busy(loader))
+// The loader releases cancelled jobs. The test releases each completed job.
+fn submit(loader: *files.Loader, job: *files.Job) {
+    if !files.request(loader, job) {
+        files.release(job)
+        fail("file loader rejected a request")
+    }
+    expect(files.busy(loader))
+}
+
+fn queue_browse(f: *Fixture, path: *u8, preferred: *u8, first: i64) {
+    submit(f.loader, files.browse(path, preferred, first))
+}
+
+fn queue_preview(f: *Fixture, c: *files.Catalog, file: *files.Entry) {
+    submit(f.loader, files.preview(c, file))
+}
+
+fn finish(f: *Fixture) -> *files.Job {
+    let result = files.receive(f.loader)
+    expect(result != null && !files.busy(f.loader))
     result
 }
 
 // Unicode filtering, folder navigation, hidden files and sorting preserve stable entry IDs.
 pub fn test_catalog(ctx: *Context) {
-    let dir = fixture(ctx)
-    var loader = zeroed(files.Loader)
-    expect(files.start(&loader))
-    let job = run(&loader, files.browse(dir, "한글.txt", 50))
+    let f = fixture(ctx)
+    queue_browse(f, f.dir, "한글.txt", 50)
+    let job = finish(f)
     expect_equal(job.error, "")
     let c = &job.catalog
     expect_equal(c.count, 5)
@@ -37,7 +59,7 @@ pub fn test_catalog(ctx: *Context) {
     let chosen = c.selected
     expect_equal(files.entry(c, chosen).row.title, "한글.txt")
     let sub = files.folder_path(ctx.mem, c, c.rows[0].id)
-    expect_equal(str(sub), format(ctx.mem, f"{str(dir)}/Inside"))
+    expect_equal(str(sub), format(ctx.mem, f"{str(f.dir)}/Inside"))
     files.filter(ctx.mem, c, "한글", false, files.Size)
     expect_equal(c.count, 1)
     expect_equal(c.selected, chosen)
@@ -51,71 +73,75 @@ pub fn test_catalog(ctx: *Context) {
     expect_equal(c.count, 0)
     expect_equal(c.selected, 0)
     expect_equal(files.display(ctx.mem, "line\nbreak\xff"), "line?break?")
-    let next = run(&loader, files.browse(sub, null, 100))
+    queue_browse(f, sub, null, 100)
+    let next = finish(f)
     expect_equal(next.catalog.count, 0)
     expect_equal(next.error, "")
     files.release(next)
     files.release(job)
-    files.stop(&loader)
+    files.stop(f.loader)
 }
 
 // Decode a bounded image, split UTF-8 text and refuse links or a file replaced since the scan.
 pub fn test_preview(ctx: *Context) {
-    let dir = fixture(ctx)
-    var loader = zeroed(files.Loader)
-    expect(files.start(&loader))
-    let job = run(&loader, files.browse(dir, "README.md", 1))
+    let f = fixture(ctx)
+    queue_browse(f, f.dir, "README.md", 1)
+    let job = finish(f)
     let c = &job.catalog
     let file = files.entry(c, c.selected)
     expect(file != null)
-    let text = run(&loader, files.preview(c, file))
+    queue_preview(f, c, file)
+    let text = finish(f)
     expect_equal(text.lines.len, 2)
     expect_equal(text.lines[1], "둘째")
     files.release(text)
-    replace_file(ctx, format(ctx.mem, f"{str(dir)}/README.md"), "Changed")
-    let changed = run(&loader, files.preview(c, file))
+    replace_file(ctx, format(ctx.mem, f"{str(f.dir)}/README.md"), "Changed")
+    queue_preview(f, c, file)
+    let changed = finish(f)
     expect(changed.error.len > 0 && changed.lines.len == 0)
     files.release(changed)
     files.filter(ctx.mem, c, "image", false, files.Name)
     let image = files.entry(c, c.selected)
     expect(image.row.icon == ui.Photo)
-    let photo = run(&loader, files.preview(c, image))
+    queue_preview(f, c, image)
+    let photo = finish(f)
     expect(photo.image != null)
     expect_equal(photo.image.width, 2)
     files.release(photo)
     files.filter(ctx.mem, c, "link", false, files.Name)
     let link = files.entry(c, c.selected)
     expect_equal(link.info.kind, OS_SYMLINK)
-    let refused = run(&loader, files.preview(c, link))
+    queue_preview(f, c, link)
+    let refused = finish(f)
     expect(refused.error.len > 0 && refused.lines.len == 0)
     files.release(refused)
     files.release(job)
-    files.stop(&loader)
+    files.stop(f.loader)
 }
 
 // Finish only the newest request, including a file argument with a preselected row.
 pub fn test_queue(ctx: *Context) {
-    let dir = fixture(ctx)
-    var loader = zeroed(files.Loader)
-    expect(files.start(&loader))
-    let file = format(ctx.mem, f"{str(dir)}/long.txt")
+    let f = fixture(ctx)
+    let file = format(ctx.mem, f"{str(f.dir)}/long.txt")
     write(ctx, file, repeat(ctx.mem, "안녕하세요", 1024))
-    expect(files.request(&loader, files.browse(dir, null, 1)))
-    expect(files.request(&loader, files.browse(dir, "README.md", 100)))
-    expect(files.request(&loader, files.browse(to_c(ctx.mem, file), null, 200)))
-    expect(files.receive(&loader) == null)
-    let job = files.receive(&loader)
-    expect(job != null && job.catalog.first == 200)
+    queue_browse(f, f.dir, null, 1)
+    queue_browse(f, f.dir, "README.md", 100)
+    queue_browse(f, to_c(ctx.mem, file), null, 200)
+    expect(files.receive(f.loader) == null && files.busy(f.loader))
+    let job = finish(f)
+    expect_equal(job.catalog.first, 200)
     let c = &job.catalog
     let row = files.entry(c, c.selected)
     expect_equal(row.row.title, "long.txt")
-    let preview = run(&loader, files.preview(c, row))
+    queue_preview(f, c, row)
+    let preview = finish(f)
     expect(preview.clipped && preview.lines.len == 1)
     expect_equal(preview.lines[0].len, 8190)
     files.release(preview)
     files.release(job)
-    let error = run(&loader, files.browse(to_c(ctx.mem, format(ctx.mem, f"{str(dir)}/absent")), null, 1))
+    queue_browse(f, to_c(ctx.mem, format(ctx.mem, f"{str(f.dir)}/absent")), null, 1)
+    let error = finish(f)
     expect(error.error.len != 0)
     files.release(error)
-    files.stop(&loader)
+    files.stop(f.loader)
 }
