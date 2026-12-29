@@ -103,6 +103,14 @@ Keep a zeroed `ui.Window` at a stable address on one
 thread. Call `ui.open(&w, title, width, height, argv + argc + 1)` for a
 window or `ui.offscreen(&w, width, height)` for a display-free target.
 
+For a transparent background start the frame with `ui.clear_alpha(&w, 0, 0.0)`.
+Use ordinary RGB and an opacity from 0 to 1 for a tint. Labels and shapes
+retain their own opacity. `ui.read_pixels` returns premultiplied BGRA8.
+Try `jihoop run --offline examples/transparency.jhp` and place the
+[example window](examples/transparency.jhp) over another app. Click or
+press Space to cycle through five levels, use the left and right arrows
+to step through them and press Esc to close.
+
 To redraw only a changed area, call `ui.damage(&w, box)` after
 `ui.clear` for each old and new bound, then describe the complete picture
 and present. Omit damage to redraw everything. After a successful present,
@@ -336,6 +344,7 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 | `jihoop test dmabuf/image dmabuf/alpha` | Render to one linear allocation, sample it on a second Vulkan device, check XR24 and AR24. Requires a compatible GPU. |
 | `jihoop test dmabuf/device` | Match a Vulkan GPU to `JIHOOP_GUI_DRM_NODE` (default `/dev/dri/renderD128`) and render after closing the fd. |
 | `jihoop test headless/shm` | Run the window on a private jway output. Compare actual frames with both snapshots and replay pointer, keyboard, move and resize operations. Requires Vulkan and the sibling jway repository. |
+| `jihoop test headless/alpha` | Place the opacity example over the counter on a private jway display. Compare blended pixels across keyboard, pointer and resize events. |
 | `jihoop test headless/dma` | Repeat the interaction through the optional EGL build of jway and require DMA-BUF presentation after every resize. |
 | `jihoop test dmabuf/stride` | Compare every exported pixel across resizes using the EGL importer in the sibling jway checkout. Requires EGL, GLES 2 and a GPU with linear DMA-BUF support. |
 | `jihoop test selection/utf8` | Exchange Korean text and a 256 KiB selection between two Wayland windows on jway. Requires Vulkan and a sibling jway checkout. |

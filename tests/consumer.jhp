@@ -16,6 +16,7 @@ fn main() -> i64 {
     let img: gui.Image = gui.load_image(&w, "missing.png")
     if img.width != 0 || gui.image(&w, img, button.bounds) ||
        gui.image_cover(&w, img, button.bounds) || gui.free_image(&w, img) { return 2 }
+    if gui.clear_alpha(&w, 0, 0.0) { return 7 }
     let h = ui.host(Action, null, null, null, ui.dark())
     defer ui.release(h)
     ui.begin(h, 0)

@@ -33,3 +33,12 @@ pub fn test_identity(ctx: *Context) {
 
 // Compare DMA-BUF frames through the same controls and resize operations.
 pub fn test_dma(ctx: *Context) { drive(ctx, true) }
+
+// Composite a translucent window over a running counter through opacity and size changes.
+pub fn test_alpha(ctx: *Context) {
+    private_display(ctx, false)
+    let client = compile(ctx, "examples/transparency.jhp")
+    let counter = format(ctx.mem, f"{ctx.tmp}/counter")
+    validate(ctx, [ctx.compiler, "build", "--offline", ctx.opt, "examples/counter.jhp", "-o", counter])
+    validate(ctx, [ctx.compiler, "run", "--offline", ctx.opt, "testing/transparency.jhp", "--", counter, client])
+}

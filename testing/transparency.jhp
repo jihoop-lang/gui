@@ -1,0 +1,55 @@
+import "../../jway/automation.jhp" as way
+import "../design.jhp" as design
+import "pixels.jhp" as pixels
+import std.arena { release }
+import std.task { context }
+import std.testing { expect_equal, fail }
+
+fn check(w: *way.Window, alpha: i64, expected: i64) {
+    way.wait_pixels(w, fn img => img.len >= 4 && img[3] as i64 == alpha)
+    let frame = way.info(w)
+    let d = w.display
+    let output = way.output(d)
+    expect_equal(pixels.at(output, d.width, 2, 2), expected)
+    // The card stays opaque when the surrounding pixels are transparent.
+    expect_equal(pixels.at(output, d.width, frame.width / 2, frame.height / 2 - 54), design.PANEL)
+}
+
+fn main(argc: i64, argv: **u8) {
+    let ctx = context(argc, argv)
+    defer release(ctx.mem)
+    let args = ctx.args
+    if args.len != 2 { fail("expected a counter and an opacity example"); return }
+    let d = way.session(ctx, 420, 280)
+    defer way.close(d)
+    let counter = way.launch(d, [args[0]])
+    let back = way.window(d, "Counter", counter)
+    way.move(back, 0, 0)
+    expect_equal(pixels.at(way.output(d), d.width, 2, 2), design.CANVAS)
+    let client = way.launch(d, [args[1]])
+    let front = way.window(d, "Background opacity", client)
+    way.move(front, 0, 0)
+    way.focus(front)
+    check(front, 0, design.CANVAS)
+    way.key(front, "Space")
+    check(front, 64, 0x492c22)
+    way.motion(front, 210, 110)
+    way.click(front)
+    check(front, 128, 0x783e2c)
+    way.resize(front, 352, 184)
+    check(front, 128, 0x783e2c)
+    way.key(front, "Right")
+    check(front, 191, 0xa85136)
+    way.key(front, "Right")
+    check(front, 255, 0xd86440)
+    way.key(front, "Left")
+    check(front, 191, 0xa85136)
+    way.key(front, "Space")
+    check(front, 255, 0xd86440)
+    way.key(front, "Space")
+    check(front, 0, design.CANVAS)
+    way.key(front, "Escape")
+    expect_equal(way.wait(client), 0)
+    way.request_close(back)
+    expect_equal(way.wait(counter), 0)
+}
