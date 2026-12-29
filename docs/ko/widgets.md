@@ -164,6 +164,11 @@ fn picker(h: *ui.Host(Action), query: *ui.Field,
 열려면 `ui.single_click`을 쓰세요. 경로 입력란처럼 자체 Enter 동작이 있으면
 `ui.submit`으로 연결합니다.
 
+글자를 조합하는 동안에는 Enter를 눌러도 제출되지 않습니다. Escape는 조합만
+취소합니다. 대화상자를 닫으려면 Escape를 한 번 더 누르세요. Ctrl+U로 입력란을
+비우거나 `ui.set_value`로 값을 바꾸면 조합을 취소하고 뒤늦게 도착한 확정
+문자도 무시합니다.
+
 Ctrl+V나 Shift+Insert로 붙여넣기를 요청하면 클립보드 응답을 기다리는 동안에는
 Enter를 눌러도 제출되지 않습니다. 붙여넣은 글자가 보이면 Enter를 다시 누르세요.
 커서를 옮기거나 선택 범위를 바꾸거나 글을 편집하거나 한글 조합을 시작하면

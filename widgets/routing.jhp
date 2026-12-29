@@ -173,6 +173,8 @@ fn edit_field(comptime A: type, h: *Host(A), v: *View, e: g.Event) -> Reply(A) {
     let s = h.state
     h.last_edit = edit(f, h.window, e)
     if f.paste { s.paste = f }
+    // set_value can cancel a composition between events, before focus moves.
+    if f.pending.len > 0 { s.composition = f }
     if h.last_edit == Unhandled { return Ignored }
     h.redraw = true
     if h.last_edit == Changed { return send(h, v, Activate, 0) }
@@ -207,7 +209,6 @@ fn key_event(comptime A: type, h: *Host(A), e: g.Event, code: i64, mods: i64) ->
         h.redraw = true
         return Used
     }
-    if popup != null && code == 27 && mods == 0 { return send(h, popup, Dismiss, 0) }
     if (code == 9 || code == g.BACK_TAB) && (mods == 0 || mods == g.SHIFT) {
         traverse(s, code == g.BACK_TAB || mods == g.SHIFT)
         h.redraw = true
@@ -215,11 +216,6 @@ fn key_event(comptime A: type, h: *Host(A), e: g.Event, code: i64, mods: i64) ->
     }
     let v = find(&s.current, s.focus)
     if v != null && v.field != null {
-        if v.field.pending.len > 0 && code == 27 && mods == 0 {
-            retire_target(s, v.field)
-            h.redraw = true
-            return Used
-        }
         if s.paste != null && s.paste != v.field &&
            ((mods == g.CTRL && lower(code) == 'v' as i64) || (mods == g.SHIFT && code == g.INSERT)) {
             h.last_edit = PasteUnavailable
@@ -246,6 +242,8 @@ fn key_event(comptime A: type, h: *Host(A), e: g.Event, code: i64, mods: i64) ->
             }
         }
     }
+    // The first Escape belongs to an active composition inside the popup.
+    if popup != null && code == 27 && mods == 0 { return send(h, popup, Dismiss, 0) }
     if v != null && mods == 0 {
         if v.kind == Button && (code == 13 || code == 32) { return send(h, v, Activate, 0) }
         if v.kind == Split && (code == g.LEFT || code == g.RIGHT) {
@@ -387,7 +385,7 @@ fn route(comptime A: type, h: *Host(A), e: g.Event) -> Reply(A) {
     h.last_edit = Unhandled
     // Standalone overlays and a host switching between fields follow the
     // same cancellation rule. A new preedit or key starts a fresh edit.
-    if late_input(s.retired, e) {
+    if late_input(s.composition, e) {
         if s.paste != null && !s.paste.paste { s.paste = null }
         return Used
     }

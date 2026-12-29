@@ -50,20 +50,16 @@ fn cancel_paste(f: *Field) {
     f.discard = f.paste
 }
 
-fn cancel(f: *Field) {
+// A host can disappear or replace a field's value while a reply is still
+// in flight. Keep the field alive to recognize the cancelled input.
+pub fn retire(f: *Field) {
+    if f == null { return }
+    if f.pending.len != 0 { f.retired = true }
     f.pending.len = 0
     f.begin = 0
     f.end = 0
     cancel_paste(f)
     f.dragging = false
-}
-
-// A host can disappear while the window that supplied its text input
-// continues running. Keep the field alive through the outstanding reply.
-pub fn retire(f: *Field) {
-    if f == null { return }
-    if f.pending.len != 0 { f.retired = true }
-    cancel(f)
 }
 
 // Route each event here before giving it to a new input target. A pending
@@ -99,7 +95,7 @@ pub fn late_input(f: *Field, event: g.Event) -> bool {
 // Replace atomically. The source may be a substring of the current value.
 pub fn set_value(f: *Field, s: str) -> bool {
     if f == null || s.len > f.limit || !valid(s) { return false }
-    cancel(f)
+    retire(f)
     f.input.len = 0
     append(f.input, s)
     f.cursor = s.len
@@ -181,7 +177,12 @@ fn key(f: *Field, w: *g.Window, code: i64, mods: i64) -> Edit {
         set_value(f, "")
         return if changed { Changed } else { Handled }
     }
-    if f.pending.len != 0 { return Unhandled }
+    // Do not submit the old value before the new text arrives.
+    if code == 13 && mods == 0 && (f.pending.len > 0 || (f.paste && !f.discard)) { return Handled }
+    if f.pending.len != 0 {
+        if code == 27 && mods == 0 { retire(f); return Handled }
+        return Unhandled
+    }
     if (ctrl && c == 'v') || (shift && code == g.INSERT) {
         if f.paste { return Handled }
         if w == null || !g.request_paste(w) { return PasteUnavailable }
@@ -189,7 +190,6 @@ fn key(f: *Field, w: *g.Window, code: i64, mods: i64) -> Edit {
         f.discard = false
         return Handled
     }
-    if code == 13 && mods == 0 && f.paste && !f.discard { return Handled }
     if ctrl && c == 'a' { return selection(f, 0, f.input.len) }
     if ctrl && (c == 'c' || c == 'x') {
         if f.anchor == f.cursor { return Unhandled }
@@ -254,10 +254,11 @@ fn locate(f: *Field, x: i64) -> i64 {
 // losing focus still consumes that reply without modifying any field.
 pub fn edit(f: *Field, w: *g.Window, event: g.Event) -> Edit {
     if f == null { return Unhandled }
+    if late_input(f, event) { return Handled }
     match event {
         g.Stroke(code, mods) => { return key(f, w, code, mods) }
         g.Key(code) => { return key(f, w, code, 0) }
-        g.Focus(focused) => { if !focused { cancel(f) } }
+        g.Focus(focused) => { if !focused { retire(f) } }
         g.Preedit(p, n, start, end) => {
             if n < 0 || (p == null && n != 0) { return InvalidText }
             return preedit(f, str(slice_from(p, n)), start, end)
@@ -270,7 +271,6 @@ pub fn edit(f: *Field, w: *g.Window, event: g.Event) -> Edit {
         g.Clipboard(p, n) => {
             if !f.paste { return Unhandled }
             f.paste = false
-            if f.discard { f.discard = false; return Handled }
             if n <= 0 || p == null { return PasteUnavailable }
             return replace(f, str(slice_from(p, n)))
         }

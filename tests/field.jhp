@@ -42,7 +42,36 @@ pub fn test_composition() {
     expect_equal(ui.edit(f, null, g.Preedit("ㄱ", 3, -1, -1)), ui.Handled)
     ui.edit(f, null, g.Focus(false))
     expect_equal(f.pending.len, 0)
+    expect_equal(ui.edit(f, null, g.Commit("가", 3)), ui.Handled)
     expect_equal(ui.value(f), "각")
+    mem.release(a)
+}
+
+// Cancelling a composition discards one late commit. A new key or preedit starts fresh.
+pub fn test_cancel() {
+    let a = mem.arena()
+    let f = ui.field(a, 32)
+    expect(ui.set_value(f, "한a"))
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.SHIFT)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Preedit("그", 3, 3, 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Key(13)), ui.Handled)
+    expect_equal(f.pending.len, 3)
+    expect_equal(ui.edit(f, null, g.Key(27)), ui.Handled)
+    expect_equal(f.pending.len, 0)
+    expect_equal(ui.edit(f, null, g.Commit("글", 3)), ui.Handled)
+    expect_equal(ui.value(f), "한a")
+    expect_equal(ui.edit(f, null, g.Commit("!", 1)), ui.Changed)
+    expect_equal(ui.value(f), "한!")
+    expect_equal(ui.edit(f, null, g.Key(27)), ui.Unhandled)
+    expect_equal(ui.edit(f, null, g.Preedit("가", 3, 3, 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Stroke('u', g.CTRL)), ui.Changed)
+    expect_equal(ui.edit(f, null, g.Commit("각", 3)), ui.Handled)
+    expect_equal(ui.value(f), "")
+    expect_equal(ui.edit(f, null, g.Preedit("마", 3, 3, 3)), ui.Handled)
+    expect(ui.set_value(f, "reset"))
+    expect_equal(ui.edit(f, null, g.Preedit("나", 3, 3, 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit("나", 3)), ui.Changed)
+    expect_equal(ui.value(f), "reset나")
     mem.release(a)
 }
 
