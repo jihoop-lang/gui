@@ -44,11 +44,17 @@ fn valid(s: str) -> bool {
     true
 }
 
+// A clipboard reply has no request ID. Drain it once, but never apply it to
+// text or a selection that replaced the original paste target.
+fn cancel_paste(f: *Field) {
+    f.discard = f.paste
+}
+
 fn cancel(f: *Field) {
     f.pending.len = 0
     f.begin = 0
     f.end = 0
-    f.discard = f.paste
+    cancel_paste(f)
     f.dragging = false
 }
 
@@ -131,10 +137,15 @@ fn boundary_after(f: *Field, at: i64) -> i64 {
     i
 }
 
-fn move(f: *Field, at: i64, selecting: bool) -> Edit {
-    f.cursor = at
-    if !selecting { f.anchor = at }
+fn selection(f: *Field, anchor: i64, cursor: i64) -> Edit {
+    if f.anchor != anchor || f.cursor != cursor { cancel_paste(f) }
+    f.cursor = cursor
+    f.anchor = anchor
     Handled
+}
+
+fn move(f: *Field, at: i64, selecting: bool) -> Edit {
+    selection(f, if selecting { f.anchor } else { at }, at)
 }
 
 fn replace(f: *Field, s: str) -> Edit {
@@ -144,6 +155,7 @@ fn replace(f: *Field, s: str) -> Edit {
     if s.len > f.limit - (b.len - hi + lo) { return TooLong }
     if !valid(s) { return InvalidText }
     if lo == hi && s.len == 0 { return Handled }
+    cancel_paste(f)
     let delta = s.len - (hi - lo)
     if delta > 0 {
         mem.reserve(b, delta)
@@ -177,7 +189,8 @@ fn key(f: *Field, w: *g.Window, code: i64, mods: i64) -> Edit {
         f.discard = false
         return Handled
     }
-    if ctrl && c == 'a' { f.anchor = 0; f.cursor = f.input.len; return Handled }
+    if code == 13 && mods == 0 && f.paste && !f.discard { return Handled }
+    if ctrl && c == 'a' { return selection(f, 0, f.input.len) }
     if ctrl && (c == 'c' || c == 'x') {
         if f.anchor == f.cursor { return Unhandled }
         if w == null || !g.copy_text(w, f.input.data + first(f), last(f) - first(f)) { return PasteUnavailable }
@@ -216,6 +229,7 @@ fn preedit(f: *Field, s: str, start: i64, end: i64) -> Edit {
     if !valid(s) || !((start == -1 && end == -1) || (boundary(s, start) && boundary(s, end))) {
         return InvalidText
     }
+    if s.len > 0 { cancel_paste(f) }
     f.pending.len = 0
     append(f.pending, s)
     f.begin = start

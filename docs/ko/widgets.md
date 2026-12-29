@@ -164,6 +164,12 @@ fn picker(h: *ui.Host(Action), query: *ui.Field,
 열려면 `ui.single_click`을 쓰세요. 경로 입력란처럼 자체 Enter 동작이 있으면
 `ui.submit`으로 연결합니다.
 
+Ctrl+V나 Shift+Insert로 붙여넣기를 요청하면 클립보드 응답을 기다리는 동안에는
+Enter를 눌러도 제출되지 않습니다. 붙여넣은 글자가 보이면 Enter를 다시 누르세요.
+커서를 옮기거나 선택 범위를 바꾸거나 글을 편집하거나 한글 조합을 시작하면
+붙여넣기가 취소됩니다. 입력란이 늦게 도착한 응답을 버릴 수 있도록 이벤트를 계속
+전달하세요.
+
 `ui.item(id, title)`로 행을 만듭니다. 한 목록 안에서 겹치지 않는 양의 ID를
 쓰고, 선택된 행이 없으면 선택 ID로 0을 씁니다. `list`, `table`, `tree`와
 `tabs`는 같은 항목 타입을 받습니다. 필요에 따라 `detail`, `trailing`과 `icon`을

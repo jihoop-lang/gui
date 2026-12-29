@@ -85,6 +85,34 @@ pub fn test_picker() {
     mem.release(a)
 }
 
+// Enter waits for the requested paste before opening a result or submitting a path.
+pub fn test_paste() {
+    let a = mem.arena()
+    let h = ui.host(Action, null, null, null, ui.dark())
+    let f = ui.field(a, 64)
+    let rows = [ui.item(15, "One"), ui.item(21, "Two")]
+    picker(h, f, rows[..], 15, 0)
+    f.paste = true
+    consumed(ui.event(h, g.Key(13)))
+    sent(ui.event(h, g.Clipboard("Two", 3)), Filter)
+    expect_equal(ui.value(f), "Two")
+    picker(h, f, rows[1..], 21, 10)
+    sent(ui.event(h, g.Key(13)), Open(21))
+
+    ui.begin(h, 20)
+    let path = ui.text_field(h, 12, f, "Path", Filter)
+    ui.submit(h, path, Confirm)
+    expect(ui.layout(h, path, g.rect(0, 0, 200, 48)))
+    f.paste = true
+    consumed(ui.event(h, g.Stroke(13, 0)))
+    sent(ui.event(h, g.Commit("!", 1)), Filter)
+    sent(ui.event(h, g.Stroke(13, 0)), Confirm)
+    consumed(ui.event(h, g.Clipboard("old", 3)))
+    expect_equal(ui.value(f), "Two!")
+    ui.release(h)
+    mem.release(a)
+}
+
 // Empty lists consume navigation without selecting a row. Paging clamps to the model.
 pub fn test_empty() {
     let h = ui.host(Action, null, null, null, ui.dark())
