@@ -10,6 +10,7 @@ import std.utf8
 import tui
 
 pub type Edit = Changed | Handled | Unhandled | InvalidText | TooLong | PasteUnavailable
+pub type ClipboardRequest = CopyText(str) | RequestPaste
 
 pub struct Field {
     input: *mem.Buffer, pending: *mem.Buffer
@@ -33,6 +34,12 @@ pub fn field(a: *mem.Arena, limit: i64) -> *Field {
 }
 
 pub fn value(f: *Field) -> str { str(view(f.input)) }
+
+// A cancelled paste still has a reply in flight, but it cannot affect a
+// submitted value. Use this for actions outside the field, such as a click.
+pub fn can_submit(f: *Field) -> bool {
+    f != null && f.pending.len == 0 && (!f.paste || f.discard)
+}
 
 fn valid(s: str) -> bool {
     var i = 0
@@ -168,7 +175,7 @@ fn replace(f: *Field, s: str) -> Edit {
     Changed
 }
 
-fn key(f: *Field, w: *g.Window, code: i64, mods: i64) -> Edit {
+fn key(f: *Field, code: i64, mods: i64, comptime send: fn(ClipboardRequest) -> bool) -> Edit {
     let ctrl = mods == g.CTRL
     let shift = mods == g.SHIFT
     let c = if code >= 0 && code < 128 { ascii_lower(code as u8) } else { 0 as u8 }
@@ -178,23 +185,28 @@ fn key(f: *Field, w: *g.Window, code: i64, mods: i64) -> Edit {
         return if changed { Changed } else { Handled }
     }
     // Do not submit the old value before the new text arrives.
-    if code == 13 && mods == 0 && (f.pending.len > 0 || (f.paste && !f.discard)) { return Handled }
+    if code == 13 && mods == 0 && !can_submit(f) { return Handled }
     if f.pending.len != 0 {
         if code == 27 && mods == 0 { retire(f); return Handled }
         return Unhandled
     }
     if (ctrl && c == 'v') || (shift && code == g.INSERT) {
         if f.paste { return Handled }
-        if w == null || !g.request_paste(w) { return PasteUnavailable }
+        if !send(RequestPaste) { return PasteUnavailable }
         f.paste = true
         f.discard = false
         return Handled
     }
     if ctrl && c == 'a' { return selection(f, 0, f.input.len) }
-    if ctrl && (c == 'c' || c == 'x') {
+    let cut = (ctrl && c == 'x') || (shift && code == g.DELETE)
+    if cut || (ctrl && (c == 'c' || code == g.INSERT)) {
         if f.anchor == f.cursor { return Unhandled }
-        if w == null || !g.copy_text(w, f.input.data + first(f), last(f) - first(f)) { return PasteUnavailable }
-        return if c == 'x' { replace(f, "") } else { Handled }
+        let text = value(f)
+        let lo = first(f)
+        let hi = last(f)
+        if lo < 0 || hi <= lo || hi > text.len { return PasteUnavailable }
+        if !send(CopyText(text[lo..hi])) { return PasteUnavailable }
+        return if cut { replace(f, "") } else { Handled }
     }
     if mods != 0 && !shift { return Unhandled }
     if code == g.HOME { return move(f, 0, shift) }
@@ -253,11 +265,24 @@ fn locate(f: *Field, x: i64) -> i64 {
 // A missing window is fine for pure editing. Delivery of a paste after
 // losing focus still consumes that reply without modifying any field.
 pub fn edit(f: *Field, w: *g.Window, event: g.Event) -> Edit {
+    edit_with_clipboard(f, event, fn request => {
+        if w == null { return false }
+        match request {
+            CopyText(text) => g.copy_text(w, f.input.data + first(f), text.len)
+            RequestPaste => g.request_paste(w)
+        }
+    })
+}
+
+// The callback runs only for explicit clipboard shortcuts. CopyText borrows
+// the selection until the callback returns. Accept RequestPaste only when
+// exactly one later Clipboard event will follow, even on failure.
+pub fn edit_with_clipboard(f: *Field, event: g.Event, comptime send: fn(ClipboardRequest) -> bool) -> Edit {
     if f == null { return Unhandled }
     if late_input(f, event) { return Handled }
     match event {
-        g.Stroke(code, mods) => { return key(f, w, code, mods) }
-        g.Key(code) => { return key(f, w, code, 0) }
+        g.Stroke(code, mods) => { return key(f, code, mods, send) }
+        g.Key(code) => { return key(f, code, 0, send) }
         g.Focus(focused) => { if !focused { retire(f) } }
         g.Preedit(p, n, start, end) => {
             if n < 0 || (p == null && n != 0) { return InvalidText }

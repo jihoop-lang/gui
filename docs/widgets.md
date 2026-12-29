@@ -168,6 +168,10 @@ composition. In a dialog, press Escape again to close it. Ctrl+U clears the
 whole field. Both Ctrl+U and `ui.set_value` cancel any unfinished composition
 so a late IME commit cannot restore it.
 
+Select text with Shift and the arrow keys. Ctrl+C or Ctrl+Insert copies
+the selection. Ctrl+X or Shift+Delete cuts it. If the clipboard refuses
+the copy, the selection and text stay in place.
+
 After Ctrl+V or Shift+Insert, a field consumes Enter while it waits for the
 clipboard. Press Enter again once the pasted text appears. Moving the caret,
 changing the selection, editing the text or starting an IME composition
@@ -229,6 +233,25 @@ target. A true result consumes a cancelled paste or an unfinished composition's
 late reply. A new preedit, keystroke, click or focus gain starts fresh. A host
 already does this when switching controls. Use `h.last_edit` or the standalone
 edit result to report invalid text or a size limit.
+
+If the field draws offscreen and a parent process owns the clipboard, call
+`ui.edit_with_clipboard(field, event, send)`. Pass a named function or
+an inline lambda for the `comptime` callback. It takes a
+`ui.ClipboardRequest` and returns a boolean. It runs only for explicit
+clipboard shortcuts. Keep edits and replies out of the callback.
+
+- For `ui.CopyText(text)`, save the selected UTF-8 bytes before returning
+  true. The field owns the bytes and may remove them immediately on cut.
+- For `ui.RequestPaste`, return true only if you will deliver one later
+  `g.Clipboard(data, bytes)` event. Use `g.Clipboard(null, 0)` if the request
+  fails after acceptance. Send the event even if focus or selection changed.
+- Return false to reject a request. The field reports `ui.PasteUnavailable`
+  without changing the text.
+
+Before activating a result by click or shortcut, check
+`ui.can_submit(field)`. It returns false while a composition or a pending
+paste can still change the query. See the [field tests](../tests/field.jhp)
+for a callback and delayed replies.
 
 For custom text rendering, measure a single-line label and pass a UTF-8 byte
 offset to `g.caret_x(&label, byte)` to get its logical x position. A byte in
