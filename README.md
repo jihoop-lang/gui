@@ -13,10 +13,12 @@ embed a `Host` in a frame you already draw.
 filter the folder and **F12** to inspect a frame. Use `gui --pick PATH`
 to print a selected file path. **F1** opens the shortcut guide.
 
-**Upgrading from 1.0.** Widgets use IBM Plex Sans with Nanum Gothic for
-Hangul. Include the entire [assets directory](assets/) when updating.
+**Bundled fonts.** Widgets use Jihoop Gori and text previews use Jihoop
+Gori Mono. Update the entire [assets directory](assets/) with the code.
+This also applies to custom `JIHOOP_GUI_ASSETS` paths.
 Use [shared icons](docs/widgets.md#add-icons) in buttons, labels and lists.
-If you match every `widgets.Icon` variant, add a case for `widgets.Symbol(icon)`.
+When upgrading from 1.0, add a case for `widgets.Symbol(icon)` if you match
+every `widgets.Icon` variant.
 
 ## Run
 
@@ -249,20 +251,26 @@ Release the texture with `ui.free_image(&w, img)`.
   event or up to 32 caller-owned `libjihoop.linux.PollFd` entries made
   with `poll_fd`. `Wake(index, mask)` reports the first ready index and
   Linux poll flags. The caller handles reads, writes, hangup and closure.
-- `ui.interface_font(&w, entries, bold)` selects IBM Plex Sans Regular
-  or SemiBold. `ui.mono_font(&w, entries, bold, italic)` selects one of
-  four IBM Plex Mono styles. A window shares each face until `ui.close`.
-  Both calls return `null` if an asset is missing. Labels fall back to
-  Nanum Gothic for missing glyphs and keep a common baseline.
-- For a changing text grid, get Nanum Gothic explicitly with
-  `ui.bundled_font(&w, entries, bold)`. Set `face`, up to two `fallback`
+- `ui.interface_font(&w, entries, bold)` selects Jihoop Gori Regular or
+  Bold. `ui.bundled_font` returns the same face. `ui.mono_font(&w, entries,
+  bold, italic)` selects one of four Jihoop Gori Mono styles. Each face
+  includes Latin and modern Hangul. A window shares each face until
+  `ui.close`. A missing file returns `null`.
+- In Mono, a Hangul syllable spans two Latin cells. Labels join `!=`, `->`,
+  `<-`, `<=`, `==`, `=>`, `>=` and `|>` while preserving both caret stops.
+  The outline renderer reads simple two-glyph OpenType ligatures with
+  matching advances. It leaves individual cell draws independent.
+- For a changing text grid, set `face`, up to two `fallback`
   faces and `pixels` on a `ui.CellFont`. Call
   `ui.cell_text(&w, style, rect, data, bytes, rgb)` once per UTF-8 cluster
   during a frame. It clips to the cell without retaining the input.
-  Set `style.fallback[1] = ui.emoji_fallback(&w)` to enable color emoji
-  for cells in this window and load a monochrome fallback when available.
-  Color requires a compatible system font such as Noto Color Emoji and
-  `libpangocairo-1.0.so.0`. Run `jihoop test emoji/clusters` to check both.
+  Call `ui.emoji_fallback(&w)` once to draw 😁, 👍🏽 and 👩‍💻 from the
+  bundled Gori Emoji font. It returns `null` by default.
+  To accept user preferences, set
+  `style.fallback[1] = ui.enable_emoji(&w, entries)` on the first call.
+  For additional emoji, users can set `JIHOOP_GUI_EMOJI_FONT` to a TrueType
+  outline file or opt into PangoCairo with `JIHOOP_GUI_SYSTEM_EMOJI=1`.
+  Run `jihoop test emoji/clusters` to check the built-in drawings.
   See [the cell rendering test](tests/cells.jhp).
 
 ## How a frame reaches the screen
@@ -278,7 +286,9 @@ Release the texture with `ui.free_image(&w, img)`.
   The 2048×2048 atlas caches face, size and glyph combinations. When full,
   it resets at the next frame and labels refresh on use. A missing cell
   glyph may show a placeholder. A label that cannot fit can still fail
-  preparation. Modern Hangul jamo are composed. Complex script shaping,
+  preparation. Labels and cells compose modern Hangul jamo and common
+  Latin accents. Cells match entire emoji sequences with GSUB and paint
+  the COLR v0 layers with the first CPAL palette. Complex script shaping,
   bidi, hinting and CFF are outside this version.
 - [Wayland](https://github.com/jihoop-lang/canvas/blob/main/wayland/mod.jhp) speaks the socket protocol, including
   xdg-shell, optional decorations, fractional scale and buffer releases.
@@ -291,10 +301,8 @@ Release the texture with `ui.free_image(&w, img)`.
   GPU completion is synchronous. The maximum target is 8192×8192 device
   pixels, subject to device limits.
 
-IBM Plex Sans and Mono are copyright IBM Corp. and distributed under the
-[SIL Open Font License](assets/OFL-Plex.txt). The unmodified Nanum Gothic Regular and Bold files are from
-[Google Fonts](https://github.com/google/fonts/tree/main/ofl/nanumgothic),
-copyright NHN Corporation, under the [SIL Open Font License](assets/OFL.txt).
+The six text faces and the color emoji font come from [Jihoop Gori](https://github.com/jihoop-lang/fonts)
+and ship under the [SIL Open Font License 1.1](assets/OFL.txt).
 
 ## Verify
 
@@ -306,7 +314,7 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 | --- | --- |
 | `jihoop test` | Layout, routing, editing, file loading, bundled fonts, package import and cross-builds. No display or GPU needed. |
 | `jihoop test smoke/bgra widgets apps` | BGRA updates, widget pixels and interaction in a private jway session. |
-| `jihoop test smoke/typography` | Font reuse, fallback glyphs and caret positions at 100%, 125% and 200% scale. |
+| `jihoop test smoke/typography smoke/arrow` | Mixed Hangul and Latin, operator ligatures and caret positions at 100%, 125% and 200% scale. |
 | `jihoop -C ../canvas test input/raw input/wake wayland/keyboard wayland/strokes wayland/clipboard` | Keymaps, repeats, descriptor readiness and clipboard pipes over local sockets. |
 | `jihoop -C ../canvas test queue/text wayland/text` | UTF-8 lifetimes, composition, focus, input purpose and cursor updates. |
 | `jihoop -C ../canvas test wayland/stride` | Visible width and padded row stride in a DMA-BUF request. |

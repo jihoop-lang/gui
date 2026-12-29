@@ -1,7 +1,7 @@
 import "../testing/fixture.jhp" { consumer, compile }
 import std.build { stage }
 import "../project.jhp" { project }
-import std.task { Context, jihoop, read, capture }
+import std.task { Context, jihoop, read, capture, files }
 import std.testing { expect_equal, expect_dynamic_image, expect_command, exact, includes }
 
 // Inspect the installed file browser for both Linux architectures.
@@ -16,16 +16,16 @@ pub fn test_linux(ctx: *Context) {
 // Import the public module from an independent path dependency.
 pub fn test_import(ctx: *Context) { consumer(ctx) }
 
-// Install every interface, monospace and fallback face with both font licenses.
+// Install the six text faces, color emoji and their license with the file browser.
 pub fn test_assets(ctx: *Context) {
     let dest = format(ctx.mem, f"{ctx.tmp}/stage")
     stage(ctx, dest)
+    expect_equal(files(ctx, format(ctx.mem, f"{dest}/assets")).len, 8)
     expect_equal(capture(ctx, [format(ctx.mem, f"{dest}/bin/gui"), "--version"]),
                  format(ctx.mem, f"gui {project().version}\n"))
-    for name in ["IBMPlexSans-Regular.ttf", "IBMPlexSans-SemiBold.ttf",
-                 "IBMPlexMono-Regular.ttf", "IBMPlexMono-Bold.ttf",
-                 "IBMPlexMono-Italic.ttf", "IBMPlexMono-BoldItalic.ttf", "OFL-Plex.txt",
-                 "NanumGothic-Regular.ttf", "NanumGothic-Bold.ttf", "OFL.txt"] {
+    for name in ["OFL.txt", "JihoopGori-Regular.ttf", "JihoopGori-Bold.ttf", "JihoopGoriEmoji-Regular.ttf",
+                 "JihoopGoriMono-Regular.ttf", "JihoopGoriMono-Bold.ttf",
+                 "JihoopGoriMono-Italic.ttf", "JihoopGoriMono-BoldItalic.ttf"] {
         let source = format(ctx.mem, f"assets/{name}")
         expect_equal(read(ctx, format(ctx.mem, f"{dest}/{source}")), read(ctx, source))
     }

@@ -149,10 +149,19 @@ fn scanline(path: *Path, hits: *Hit, m: *Mask, row: *f32, y: f32, budget: *i64) 
 }
 
 pub fn rasterize(a: *memory.Arena, f: *Face, id: i64, pixels: i64, m: *Mask) -> bool {
-    *m = zeroed(Mask)
-    if f == null || pixels < 1 || pixels > 512 { return false }
     var o = zeroed(Outline)
-    if !read(a, f, id, &o) || !extent(&o, pixels as f32 / f.em as f32, m) { return false }
+    if f == null || pixels < 1 || pixels > 512 || !read(a, f, id, &o) {
+        *m = zeroed(Mask)
+        return false
+    }
+    rasterize_outline(a, &o, pixels as f32 / f.em as f32, m)
+}
+
+// Consume the validated outline in place. Each color layer of a cell
+// pictograph uses the same quadratic curves and coverage as a text glyph.
+pub fn rasterize_outline(a: *memory.Arena, o: *Outline, scale: f32, m: *Mask) -> bool {
+    *m = zeroed(Mask)
+    if !extent(o, scale, m) { return false }
     if m.width == 0 || m.height == 0 { return true }
     var path = zeroed(Path)
     path.a = a

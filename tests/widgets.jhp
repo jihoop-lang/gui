@@ -9,8 +9,9 @@ import std.testing { expect, expect_equal, fail }
 type Action = Pick(i64) | Changed
 fn choose(id: i64) -> Action { Pick(id) }
 
-fn face(w: *g.Window) -> *g.Face {
-    let f = g.load_font(w, "assets/NanumGothic-Regular.ttf")
+fn face(w: *g.Window, mono: bool) -> *g.Face {
+    var env: [2]*u8 = ["JIHOOP_GUI_ASSETS=assets", null]
+    let f = if mono { g.mono_font(w, &env[0], false, false) } else { g.interface_font(w, &env[0], false) }
     expect(f != null)
     f
 }
@@ -53,7 +54,7 @@ pub fn test_caption() {
     var w = zeroed(g.Window)
     expect(g.offscreen(&w, 80, 32))
     let theme = ui.dark()
-    let h = ui.host(Action, &w, face(&w), null, theme)
+    let h = ui.host(Action, &w, face(&w, false), null, theme)
     for available in [80, 24] {
         ui.begin(h, 0)
         let label = ui.with_icon(ui.label(h, "A"), symbols.Add)
@@ -74,6 +75,64 @@ pub fn test_caption() {
         }
         expect(icon)
         expect_equal(letter, available == 80)
+    }
+    ui.release(h)
+    g.close(&w)
+}
+
+// Measure an icon caption in its own face and paint the same ellipsis as a direct text run.
+pub fn test_face() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 256, 48))
+    expect(g.resize_offscreen(&w, 256, 48, 150))
+    let regular = face(&w, false)
+    let mono = face(&w, true)
+    let h = ui.host(Action, &w, regular, null, ui.dark())
+    var title = zeroed(g.Label)
+    expect(g.prepare(&w, &title, mono, 17, "iiiiiiii"))
+    ui.begin(h, 0)
+    let code = ui.with_face(ui.label(h, "iiiiiiii"), mono)
+    let caption = ui.with_icon(ui.font(code, 17, true), symbols.Add)
+    expect(ui.layout(h, ui.center(h, caption), g.rect(0, 0, 256, 48)))
+    expect_equal(caption.bounds.width, title.width + 24)
+    expect_equal(caption.bounds.height, title.height)
+    ui.begin(h, 1)
+    expect(g.clear(&w, h.theme.background))
+    expect(g.prepare(&w, &title, mono, 17, "iii…"))
+    let narrow = ui.with_face(ui.font(ui.label(h, "iiiiiiii"), 17, false), mono)
+    expect(ui.layout(h, narrow, g.rect(0, 0, title.width, 48)))
+    expect(ui.paint(h))
+    expect(g.text(&w, &title, 128, (48 - title.height) / 2, h.theme.text))
+    expect(g.present(&w))
+    let pixels = g.read_pixels(&w) as *u32
+    for y in 0..w.pixels_h {
+        let row = pixels + y * w.pixels_w
+        for x in 0..w.pixels_w / 2 { expect_equal(row[x], row[x + w.pixels_w / 2]) }
+    }
+    g.release(&title)
+    ui.release(h)
+    g.close(&w)
+}
+
+// Swapping the face in fixed bounds damages just that label, once per visible change.
+pub fn test_face_damage() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 160, 80))
+    let regular = face(&w, false)
+    let mono = face(&w, true)
+    let h = ui.host(Action, &w, regular, null, ui.dark())
+    for i in 0..5 {
+        ui.begin(h, i)
+        expect(g.clear(&w, h.theme.background))
+        let label = ui.size(ui.label(h, "iii"), 0, 32)
+        if i == 1 || i == 2 { ui.with_face(label, mono) }
+        if i == 3 { ui.with_face(label, regular) }
+        let root = ui.column(h, [ui.label(h, "iii"), label])
+        expect(ui.layout(h, root, g.rect(0, 0, 160, 80)))
+        expect(ui.paint(h) && ui.report_damage(h) && g.present(&w))
+        let changes = ui.changes(h)
+        if i == 1 || i == 3 { expect(changes.len == 1 && changes[0].area == label.bounds) }
+        if i == 2 || i == 4 { expect_equal(g.stats(&w).render_pixels, 0) }
     }
     ui.release(h)
     g.close(&w)
@@ -124,8 +183,7 @@ pub fn test_symbols() {
 pub fn test_ellipsis() {
     var w = zeroed(g.Window)
     expect(g.offscreen(&w, 270, 80))
-    var env: [2]*u8 = ["JIHOOP_GUI_ASSETS=assets", null]
-    let f = g.interface_font(&w, &env[0], false)
+    let f = face(&w, false)
     let a = mem.arena()
     var title = zeroed(g.Label)
     var shortened = zeroed(g.Label)
@@ -188,7 +246,7 @@ pub fn test_pixels() {
     expect(g.resize_offscreen(&w, 320, 240, 180))
     let a = mem.arena()
     let f = ui.field(a, 512)
-    let h = ui.host(Action, &w, face(&w), null, ui.dark())
+    let h = ui.host(Action, &w, face(&w, false), null, ui.dark())
     var count = 0
     scene(h, f, &count, 1, true)
     expect_equal(count, 1)
@@ -225,7 +283,7 @@ pub fn test_caret() {
     var w = zeroed(g.Window)
     expect(g.offscreen(&w, 300, 80))
     expect(g.resize_offscreen(&w, 300, 80, 150))
-    let font = face(&w)
+    let font = face(&w, false)
     let a = mem.arena()
     let f = ui.field(a, 256)
     var label = zeroed(g.Label)
@@ -263,7 +321,7 @@ pub fn test_caret() {
 pub fn test_atlas() {
     var w = zeroed(g.Window)
     expect(g.offscreen(&w, 220, 80))
-    let font = face(&w)
+    let font = face(&w, false)
     let h = ui.host(Action, &w, font, null, ui.dark())
     let box = g.rect(0, 0, 220, 80)
     for i in 0..4 {
@@ -298,7 +356,7 @@ pub fn test_long() {
     var w = zeroed(g.Window)
     expect(g.offscreen(&w, 300, 80))
     let a = mem.arena()
-    let font = face(&w)
+    let font = face(&w, false)
     let f = ui.field(a, g.CLIPBOARD_LIMIT)
     let text = repeat(a, "가", 85000)
     expect(ui.set_value(f, text))

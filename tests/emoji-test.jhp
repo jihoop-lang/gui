@@ -1,7 +1,77 @@
+import "../font/mod.jhp" as font
+import "../src/emoji.jhp" as emoji
+import std.arena as mem
+import std.bytes { length }
 import std.task { Context, jihoop }
+import std.testing { expect, expect_equal }
 
 // Keep color, text selectors and cell bounds across atlas resets.
 pub fn test_clusters(ctx: *Context) {
     ctx.timeout_ms = 35000
     jihoop(ctx, ["run", "--offline", ctx.opt, "tests/emoji.jhp"])
+}
+
+// Project samples and all six thumb colors are antialiased premultiplied bitmaps.
+pub fn test_art() {
+    let a = mem.arena()
+    defer mem.release(a)
+    let sheet = font.atlas(a, 512)
+    var r = zeroed(emoji.Renderer)
+    r.enabled = true
+    r.builtin = font.load(a, "assets/JihoopGoriEmoji-Regular.ttf", 0)
+    expect(r.builtin != null)
+    let samples: [26]*u8 = ["😀", "😁", "😂", "🙂", "❤️", "🔥", "❤‍🔥", "❤️‍🔥", "🇰🇷",
+        "👩‍💻", "👩‍⚕", "👩‍⚕️", "👨🏿‍⚕️", "🧑🏻‍💻", "💻", "👍🏽", "🌱", "🐇", "☕", "✨", "🎟", "😍",
+        "🍎", "🍊", "🍐", "🌒"]
+    for side in [17, 32] {
+        for s in samples {
+            let icon = emoji.lookup(&r, sheet, s, length(s), side)
+            expect(icon != null && !icon.tint)
+            expect(emoji.lookup(&r, sheet, s, length(s), side) == icon)
+            let g = icon.glyph
+            expect(g.width == side && g.height == side)
+            var edges = 0
+            var ink = 0
+            for y in 0..side {
+                for x in 0..side {
+                    let px = sheet.pixels[(g.y + y) * sheet.side + g.x + x]
+                    let alpha = px >> 24
+                    expect((px & 255) <= alpha && (px >> 8 & 255) <= alpha && (px >> 16 & 255) <= alpha)
+                    if alpha > 0 && alpha < 255 { edges += 1 }
+                    if alpha > 127 { ink += 1 }
+                }
+            }
+            expect(edges > 0 && ink > side)
+        }
+    }
+    expect_equal(sheet.count, 52)
+    let tones: [6]*u8 = ["👍", "👍🏻", "👍🏼", "👍🏽", "👍🏾", "👍🏿"]
+    var palms = zeroed([6]u32)
+    for i, s in tones {
+        let icon = emoji.lookup(&r, sheet, s, length(s), 32)
+        expect(icon != null)
+        let g = icon.glyph
+        palms[i] = sheet.pixels[(g.y + 20) * sheet.side + g.x + 14]
+        for j in 0..i { expect(palms[i] != palms[j]) }
+    }
+    expect(!r.tried)
+}
+
+// Never replace a missing or malformed sequence with a known prefix.
+pub fn test_boundaries() {
+    let a = mem.arena()
+    defer mem.release(a)
+    let sheet = font.atlas(a, 128)
+    var r = zeroed(emoji.Renderer)
+    r.builtin = font.load(a, "assets/JihoopGoriEmoji-Regular.ttf", 0)
+    expect(r.builtin != null)
+    expect(emoji.lookup(&r, sheet, "😀", 4, 20) == null)
+    r.enabled = true
+    let misses: [10]*u8 = ["한", "A", "🦘", "😀😁", "👍🏽🏽", "😀🏽", "👩‍", "👩‍한", "👩‍\xf0", "❤️️"]
+    for s in misses { expect(emoji.lookup(&r, sheet, s, length(s), 20) == null) }
+    for side in [-1, 0, 127, 513] { expect(emoji.lookup(&r, sheet, "😀", 4, side) == null) }
+    expect(emoji.lookup(&r, sheet, "😀", 3, 20) == null)
+    expect(emoji.lookup(&r, sheet, "😀\x00", 5, 20) == null)
+    expect_equal(sheet.count, 0)
+    expect(!r.tried && !sheet.full)
 }

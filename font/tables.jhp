@@ -15,7 +15,7 @@ pub fn word(s: Slice, at: i64) -> i64 {
 }
 
 pub fn signed(s: Slice, at: i64) -> i64 { word(s, at) as i16 as i64 }
-fn long(s: Slice, at: i64) -> i64 { (word(s, at) << 16) | word(s, at + 2) }
+pub fn long(s: Slice, at: i64) -> i64 { (word(s, at) << 16) | word(s, at + 2) }
 
 fn find_table(source: Slice, base: i64, tag: *u8) -> Slice {
     let key = long(Slice { data: tag, size: 4 }, 0)
@@ -35,8 +35,11 @@ pub struct Face {
     em: i64, ascent: i64, descent: i64, gap: i64
     count: i64, advances: i64, wide: bool
     metrics: Slice, locations: Slice, glyphs: Slice
-    bmp: Slice, full: Slice, kern: Slice
+    bmp: Slice, full: Slice, kern: Slice, liga: Slice
+    colr: Slice, cpal: Slice, rlig: Slice
 }
+
+include "ligatures.jhp"
 
 fn maps(face: *Face, cmap: Slice) -> bool {
     let n = word(cmap, 2)
@@ -96,6 +99,13 @@ pub fn parse(data: *u8, size: i64, index: i64, face: *Face) -> bool {
     f.locations = find_table(source, base, "loca")
     f.glyphs = find_table(source, base, "glyf")
     f.kern = pairs(find_table(source, base, "kern"))
+    let gsub = find_table(source, base, "GSUB")
+    if f.kern.size == 0 { f.liga = ligature_table(gsub, 0x6c696761) } // liga
+    f.colr = find_table(source, base, "COLR")
+    if f.colr.size >= 14 {
+        f.cpal = find_table(source, base, "CPAL")
+        f.rlig = ligature_table(gsub, 0x726c6967) // rlig
+    }
     let stride = if f.wide { 4 } else { 2 }
     if f.em < 16 || f.em > 16384 || f.ascent <= f.descent || word(head, 50) > 1 ||
        f.advances < 1 || f.advances > f.count || f.metrics.size < 2 * (f.count + f.advances) ||
@@ -160,6 +170,21 @@ pub fn advance(f: *Face, id: i64) -> i64 {
     if id < 0 || id >= f.count { return 0 }
     if id >= f.advances { return word(f.metrics, (f.advances - 1) * 4) }
     word(f.metrics, id * 4)
+}
+
+// Preserve both character advances for selection, elision and hit testing.
+pub fn ligature(f: *Face, left: i64, right: i64) -> i64 {
+    if f.liga.size == 0 || left <= 0 || right <= 0 { return 0 }
+    let id = find_ligature(f.liga, [left, right])
+    if id == 0 { return 0 }
+    let cell = advance(f, left)
+    if cell > 0 && advance(f, right) == cell && advance(f, id) == 2 * cell { return id }
+    0
+}
+
+pub fn required_ligature(f: *Face, ids: []i64) -> i64 {
+    let id = find_ligature(f.rlig, ids)
+    if id < f.count { id } else { 0 }
 }
 
 pub fn kerning(f: *Face, left: i64, right: i64) -> i64 {

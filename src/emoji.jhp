@@ -1,18 +1,22 @@
-// Optional system shaping for emoji only. Ordinary text stays on the
-// built-in outline path. Cache both hits and misses for one atlas lifetime.
+// Draw supported clusters locally. System shaping is an optional second
+// choice. Cache both hits and misses for one atlas lifetime.
 import "../font/mod.jhp" as font
+import "../font/color.jhp" as color
 import std.arena as mem
 import std.bytes { equal_bytes }
+import std.text { ends_with }
 import std.utf8
 import std.ffi
 
 struct Ink { x: i32, y: i32, width: i32, height: i32 }
+pub struct Icon { glyph: font.Glyph, tint: bool }
 struct Entry {
-    data: *u8, bytes: i64, side: i64, glyph: font.Glyph, next: *Entry
+    data: *u8, bytes: i64, side: i64, icon: Icon, next: *Entry
 }
 
 pub struct Renderer {
-    enabled: bool, tried: bool, lib: *u8, outline: *font.Face
+    enabled: bool, system: bool, tried: bool, lib: *u8
+    builtin: *font.Face, outline: *font.Face
     buckets: **Entry, count: i64
     surface: cfn(*u32, i32, i32, i32, i32) -> *u8
     create: cfn(*u8) -> *u8
@@ -73,26 +77,27 @@ fn available(r: *Renderer) -> bool {
 fn candidate(data: *u8, bytes: i64) -> bool {
     if bytes < 3 || bytes > 128 { return false }
     let first = utf8.decode(data, bytes)
-    if !first.valid { return false }
+    if !first.valid || first.code < 32 { return false }
     let cp = first.code
     var emoji = (cp >= 0x1f000 && cp <= 0x1faff) || (cp >= 0x2600 && cp <= 0x27bf)
     var i = first.width
     while i < bytes {
         let part = utf8.decode(data + i, bytes - i)
-        if !part.valid || part.code == 0xfe0e || part.code < 32 { return false }
+        if !part.valid || part.code < 32 { return false }
+        if part.code == 0xfe0e && i + part.width != bytes { return false }
         if part.code == 0xfe0f { emoji = true }
         i += part.width
     }
     emoji
 }
 
-fn raster(r: *Renderer, e: *Entry, pixels: *u32) -> bool {
+fn system_raster(r: *Renderer, e: *Entry, pixels: *u32) -> bool {
     let side = e.side
     // Cairo ARGB32 uses native-endian premultiplied pixels.
     let surface = r.surface(pixels, 0, side as i32, side as i32, (side * 4) as i32)
     let cr = r.create(surface)
     let layout = r.layout(cr)
-    let desc = r.describe("Noto Color Emoji, emoji")
+    let desc = r.describe("emoji")
     r.size(desc, (side * 1024) as f64)
     r.select(layout, desc)
     r.free(desc)
@@ -120,8 +125,35 @@ fn raster(r: *Renderer, e: *Entry, pixels: *u32) -> bool {
     false
 }
 
-pub fn lookup(r: *Renderer, sheet: *font.Atlas, data: *u8, bytes: i64, side: i64) -> *font.Glyph {
-    if !r.enabled || side < 1 || !candidate(data, bytes) || !available(r) { return null }
+fn raster(r: *Renderer, e: *Entry, pixels: *u32) -> bool {
+    let data = e.data
+    if data == null { return false }
+    let text = str(data)
+    let plain = ends_with(text, "\xef\xb8\x8e") // VS15
+    let selected = plain || ends_with(text, "\xef\xb8\x8f") // VS16
+    let base = if selected && text.len >= 3 { text[..text.len - 3] } else { text }
+    let cluster = if base == "❤️‍🔥" { "❤‍🔥" } else { base }
+    if !color.draw(r.builtin, cluster, pixels, e.side) {
+        if plain || !r.system || !available(r) { return false }
+        // A damaged final layer can leave the earlier layers in the buffer.
+        for i in 0..e.side * e.side { pixels[i] = 0 }
+        return system_raster(r, e, pixels)
+    }
+    // VS15 uses the foreground, preserving details in a single ink mask.
+    if plain || text == "❤" {
+        e.icon.tint = true
+        for i in 0..e.side * e.side {
+            let color = pixels[i]
+            let level = ((color >> 16 & 255) + 2 * (color >> 8 & 255) + (color & 255)) / 4
+            pixels[i] = level * 0x01010101u32
+        }
+    }
+    true
+}
+
+pub fn lookup(r: *Renderer, sheet: *font.Atlas, data: *u8, bytes: i64, side: i64) -> *Icon {
+    if r == null || !r.enabled || (r.builtin == null && !r.system) || sheet == null || data == null ||
+       side < 1 || side > 512 || side > sheet.side - 2 || !candidate(data, bytes) { return null }
     if r.buckets == null { r.buckets = mem.alloc_array(*Entry, sheet.a, 1024) }
     var key = side
     var i = 0
@@ -132,7 +164,7 @@ pub fn lookup(r: *Renderer, sheet: *font.Atlas, data: *u8, bytes: i64, side: i64
     var e = r.buckets[key]
     while e != null {
         if e.side == side && e.bytes == bytes && equal_bytes(e.data, data, bytes) {
-            return if e.glyph.width == 0 { null } else { &e.glyph }
+            return if e.icon.glyph.width == 0 { null } else { &e.icon }
         }
         e = e.next
     }
@@ -146,7 +178,7 @@ pub fn lookup(r: *Renderer, sheet: *font.Atlas, data: *u8, bytes: i64, side: i64
     r.count += 1
     let scratch = mem.arena()
     let pixels = mem.alloc_array(u32, scratch, side * side)
-    let ok = raster(r, e, pixels) && font.bitmap(sheet, pixels, side, &e.glyph)
+    let ok = raster(r, e, pixels) && font.bitmap(sheet, pixels, side, &e.icon.glyph)
     mem.release(scratch)
-    if ok { &e.glyph } else { null }
+    if ok { &e.icon } else { null }
 }

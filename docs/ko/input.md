@@ -56,18 +56,24 @@ if choice == 1 { n += 1 }
   `poll_fd`로 만든 `libjihoop.linux.PollFd` 항목을 최대 32개까지 함께
   기다립니다. `Wake(index, mask)`는 준비된 첫 항목의 인덱스와 Linux poll
   플래그를 전달합니다. 읽기, 쓰기, 연결 종료와 닫기는 호출자가 처리합니다.
-- `ui.interface_font(&w, entries, bold)`는 IBM Plex Sans Regular나 SemiBold를,
-  `ui.mono_font(&w, entries, bold, italic)`는 IBM Plex Mono의 네 가지 서식 중
-  하나를 불러옵니다. 같은 창에서는 `ui.close`를 호출할 때까지 글꼴을 공유합니다.
-  글꼴 파일이 없으면 `null`을 반환합니다. 레이블은 기본 글꼴에 없는 글자를
-  나눔고딕으로 표시하며 같은 기준선에 맞춥니다.
-- `ui.bundled_font(&w, entries, bold)`로 에셋 디렉터리에서 나눔고딕을 찾습니다.
-  자주 바뀌는 글자 격자는 `ui.CellFont`의 `face`, 최대 두 개의 `fallback`,
+- `ui.interface_font(&w, entries, bold)`는 Jihoop Gori Regular 또는 Bold를
+  불러옵니다. `ui.bundled_font`도 같은 글꼴을 돌려줍니다. `ui.mono_font(&w,
+  entries, bold, italic)`는 Jihoop Gori Mono 네 가지 중 하나를 불러옵니다.
+  모두 한글과 라틴 문자를 담았습니다. 같은 창에서는 `ui.close`를 호출할
+  때까지 글꼴을 공유합니다. 해당 파일이 없으면 `null`을 반환합니다.
+- 모노체의 한글 한 글자는 영문 두 칸을 차지합니다. 레이블에서 `!=`, `->`,
+  `<-`, `<=`, `==`, `=>`, `>=`, `|>`는 이어 그리며 글자 사이에도 커서를
+  놓을 수 있습니다. 두 글자의 전체 폭을 유지하는 단순한 OpenType 합자를
+  지원합니다. 셀마다 따로 그릴 때는 이웃한 글자를 합치지 않습니다.
+- 자주 바뀌는 글자 격자는 `ui.CellFont`의 `face`, 최대 두 개의 `fallback`,
   `pixels`를 설정하고 프레임 안에서 글자마다
   `ui.cell_text(&w, style, rect, data, bytes, rgb)`를 호출합니다.
   셀 경계를 넘어가는 부분은 자르고 입력 데이터는 보관하지 않습니다.
-  `style.fallback[1] = ui.emoji_fallback(&w)`로 이 창의 셀에서 컬러 이모지를
-  켜고 설치된 흑백 대체 글꼴을 불러옵니다. 컬러 표시에는 Noto Color Emoji 같은
-  호환 글꼴과 `libpangocairo-1.0.so.0`이 필요합니다.
-  `jihoop test emoji/clusters`로 두 가지를 함께 확인할 수 있습니다.
+  `ui.emoji_fallback(&w)`를 한 번 호출하면 내장 글꼴 Gori Emoji로
+  😁, 👍🏽, 👩‍💻 등을 컬러로 그립니다. 기본 반환값은 `null`입니다.
+  사용자 설정을 반영하려면 처음에
+  `style.fallback[1] = ui.enable_emoji(&w, entries)`를 사용하세요.
+  더 많은 이모지가 필요하면 `JIHOOP_GUI_EMOJI_FONT`에 TrueType 윤곽선 글꼴
+  경로를 지정하거나 `JIHOOP_GUI_SYSTEM_EMOJI=1`로 PangoCairo를 켤 수 있습니다.
+  `jihoop test emoji/clusters`로 내장 이모지를 확인할 수 있습니다.
   [셀 렌더링 검사](../../tests/cells.jhp)에서 사용 예를 볼 수 있습니다.

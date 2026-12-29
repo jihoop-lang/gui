@@ -20,15 +20,15 @@ fn faded(w: *g.Window, box: g.Rect, rgb: i64, opacity: f32) -> bool {
 
 // Clip labels to their column. Ellipsize a long title at a visible
 // character boundary using the shaped advances from the actual draw run.
-fn line(s: *State, text: str, box: g.Rect, pixels: i64, bold: bool, ink: i64, align: i64) -> bool {
+fn line(s: *State, text: str, box: g.Rect, pixels: i64, face: *g.Face, ink: i64, align: i64) -> bool {
     if box.width <= 0 || box.height <= 0 || text.len == 0 { return true }
     let w = s.window
-    var label = get_label(s, text, pixels, bold)
+    var label = get_label(s, text, pixels, face)
     if label == null { return g.atlas_full(w) }
     if label.width > box.width {
         let title = g.ellipsize(s.current.arena, label, box.width)
         if title.len == 0 { return true }
-        label = get_label(s, title, pixels, bold)
+        label = get_label(s, title, pixels, face)
         if label == null { return g.atlas_full(w) }
     }
     let pad = max(0, box.width - label.width)
@@ -58,12 +58,12 @@ fn chevron(w: *g.Window, branch: Branch, x: i64, y: i64, ink: i64) -> bool {
 fn caption(s: *State, v: *View, box: g.Rect, ink: i64) -> bool {
     let centered = v.kind == Button
     if v.symbol == Blank {
-        return line(s, v.text, box, v.pixels, v.bold, ink, if centered { 0 } else { -1 })
+        return line(s, v.text, box, v.pixels, v.face, ink, if centered { 0 } else { -1 })
     }
     if box.width <= 0 || box.height <= 0 { return true }
     var width = 16
     if box.width > 24 && v.text.len > 0 {
-        let label = get_label(s, v.text, v.pixels, v.bold)
+        let label = get_label(s, v.text, v.pixels, v.face)
         if label == null { return g.atlas_full(s.window) }
         // Always show a caption that fits. Only reserve two em for a
         // shortened caption, where an ellipsis alone would add little.
@@ -74,7 +74,7 @@ fn caption(s: *State, v: *View, box: g.Rect, ink: i64) -> bool {
     let x = if centered { box.x + (box.width - width) / 2 } else { box.x }
     if !g.clip(s.window, box) { return false }
     let ok = icon(s.window, v.symbol, x, box.y + box.height / 2, ink) &&
-        (width == 16 || line(s, v.text, g.rect(x + 24, box.y, width - 24, box.height), v.pixels, v.bold, ink, -1))
+        (width == 16 || line(s, v.text, g.rect(x + 24, box.y, width - 24, box.height), v.pixels, v.face, ink, -1))
     g.unclip(s.window) && ok
 }
 
@@ -82,6 +82,7 @@ fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
     let w = s.window
     let t = s.theme
     let selected = row.id == v.selected && v.selected != 0
+    let face = if selected { s.bold } else { s.regular }
     let hot = s.hover.view == v.id && s.hover.item == row.id
     let pressed = s.press.view == v.id && s.press.item == row.id
     let ink = if v.disabled { t.muted } else { t.text }
@@ -96,7 +97,7 @@ fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
         }
     }
     if v.kind == Tabs {
-        return line(s, row.title, inset(box, 4), v.pixels, selected, if selected { ink } else { t.muted }, 0)
+        return line(s, row.title, inset(box, 4), v.pixels, face, if selected { ink } else { t.muted }, 0)
     }
     let y = box.y + box.height / 2
     var x = box.x + t.pad
@@ -118,24 +119,24 @@ fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
     var room = available
     if (row.trailing.len > 0 || v.kind == Table) && room >= 154 {
         let width = min(112, room / 3)
-        if !line(s, row.trailing, g.rect(right - width, box.y, width, box.height), sub, false, t.muted, 1) { return false }
+        if !line(s, row.trailing, g.rect(right - width, box.y, width, box.height), sub, s.regular, t.muted, 1) { return false }
         right -= width + t.gap
         room -= width + t.gap
     }
     if row.detail.len > 0 && v.kind == List && box.height >= 2 * v.pixels + 10 {
         let h = box.height / 2
-        return line(s, row.title, g.rect(x, box.y + 2, right - x, h), v.pixels, selected, ink, -1) &&
-               line(s, row.detail, g.rect(x, box.y + h - 2, right - x, h), sub, false, t.muted, -1)
+        return line(s, row.title, g.rect(x, box.y + 2, right - x, h), v.pixels, face, ink, -1) &&
+               line(s, row.detail, g.rect(x, box.y + h - 2, right - x, h), sub, s.regular, t.muted, -1)
     }
     if (row.detail.len > 0 || v.kind == Table) && room >= 180 {
         let width = min(132, room / 3)
         let align = if v.kind == Table { -1 } else { 1 }
-        if !line(s, row.detail, g.rect(right - width, box.y, width, box.height), sub, false, t.muted, align) {
+        if !line(s, row.detail, g.rect(right - width, box.y, width, box.height), sub, s.regular, t.muted, align) {
             return false
         }
         right -= width + t.gap
     }
-    line(s, row.title, g.rect(x, box.y, right - x, box.height), v.pixels, selected, ink, -1)
+    line(s, row.title, g.rect(x, box.y, right - x, box.height), v.pixels, face, ink, -1)
 }
 
 fn draw_rows(s: *State, v: *View, box: g.Rect) -> bool {

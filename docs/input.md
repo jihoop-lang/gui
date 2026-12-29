@@ -56,18 +56,24 @@ if choice == 1 { n += 1 }
   event or up to 32 caller-owned `libjihoop.linux.PollFd` entries made
   with `poll_fd`. `Wake(index, mask)` reports the first ready index and
   Linux poll flags. The caller handles reads, writes, hangup and closure.
-- `ui.interface_font(&w, entries, bold)` selects IBM Plex Sans Regular
-  or SemiBold. `ui.mono_font(&w, entries, bold, italic)` selects one of
-  four IBM Plex Mono styles. A window shares each face until `ui.close`.
-  Both calls return `null` if an asset is missing. Labels fall back to
-  Nanum Gothic for missing glyphs and keep a common baseline.
-- For a changing text grid, get Nanum Gothic explicitly with
-  `ui.bundled_font(&w, entries, bold)`. Set `face`, up to two `fallback`
+- `ui.interface_font(&w, entries, bold)` selects Jihoop Gori Regular or
+  Bold. `ui.bundled_font` returns the same face. `ui.mono_font(&w, entries,
+  bold, italic)` selects one of four Jihoop Gori Mono styles. Each face
+  includes Latin and modern Hangul. A window shares each face until
+  `ui.close`. A missing file returns `null`.
+- In Mono, a Hangul syllable spans two Latin cells. Labels join `!=`, `->`,
+  `<-`, `<=`, `==`, `=>`, `>=` and `|>` while preserving both caret stops.
+  The outline renderer reads simple two-glyph OpenType ligatures with
+  matching advances. It leaves individual cell draws independent.
+- For a changing text grid, set `face`, up to two `fallback`
   faces and `pixels` on a `ui.CellFont`. Call
   `ui.cell_text(&w, style, rect, data, bytes, rgb)` once per UTF-8 cluster
   during a frame. It clips to the cell without retaining the input.
-  Set `style.fallback[1] = ui.emoji_fallback(&w)` to enable color emoji
-  for cells in this window and load a monochrome fallback when available.
-  Color requires a compatible system font such as Noto Color Emoji and
-  `libpangocairo-1.0.so.0`. Run `jihoop test emoji/clusters` to check both.
+  Call `ui.emoji_fallback(&w)` once to draw 😁, 👍🏽 and 👩‍💻 from the
+  bundled Gori Emoji font. It returns `null` by default.
+  To accept user preferences, set
+  `style.fallback[1] = ui.enable_emoji(&w, entries)` on the first call.
+  For additional emoji, users can set `JIHOOP_GUI_EMOJI_FONT` to a TrueType
+  outline file or opt into PangoCairo with `JIHOOP_GUI_SYSTEM_EMOJI=1`.
+  Run `jihoop test emoji/clusters` to check the built-in drawings.
   See [the cell rendering test](../tests/cells.jhp).

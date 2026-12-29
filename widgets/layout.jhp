@@ -5,10 +5,9 @@ fn min(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
 fn max(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
 fn clamp(n: i64, a: i64, b: i64) -> i64 { max(a, min(n, b)) }
 
-fn get_label(s: *State, text: str, pixels: i64, bold: bool) -> *g.Label {
+fn get_label(s: *State, text: str, pixels: i64, face: *g.Face) -> *g.Label {
     if s.window == null || text.len > 1048576 { return null }
-    let face = if bold { s.bold } else { s.regular }
-    let bucket = (hash(text) ^ pixels ^ ((bold as i64) * 67)) & 127
+    let bucket = (hash(text) ^ pixels ^ ((face as i64) >> 4)) & 127
     let entry = &s.cache.labels[bucket]
     let source = entry.source
     if source != null && entry.face == face && entry.size == pixels && str(source) == text {
@@ -108,11 +107,12 @@ fn natural(s: *State, v: *View) -> bool {
     var x = content_size(v, true)
     var y = content_size(v, false)
     if v.kind == Label || v.kind == Button {
+        if v.face == null { v.face = if v.bold { s.bold } else { s.regular } }
         if s.window == null {
             x.ideal = v.text.len * (v.pixels + 1) / 2
             y.ideal = v.pixels + 4
         } else {
-            let l = get_label(s, v.text, v.pixels, v.bold)
+            let l = get_label(s, v.text, v.pixels, v.face)
             if l == null {
                 if !g.atlas_full(s.window) { return false }
                 x.ideal = v.text.len * (v.pixels + 1) / 2

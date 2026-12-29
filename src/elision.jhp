@@ -14,7 +14,7 @@ fn elide(a: *mem.Arena, label: *Label, width: i64) -> str {
     let size = scaled(label.size, label.scale)
     let room = width * label.scale / 120
     var dots = zeroed(font.Run)
-    if !layout_with_fallback(a, t.sheet, label.face, label_fallback(w, label.face), size, "…", 3, &dots) ||
+    if !font.layout(a, t.sheet, label.face, size, "…", 3, &dots) ||
         dots.count != 1 || dots.width > room { return "" }
     let end = fit_clusters(label, source, size, room, &dots)
     if end < 0 || end > source.len { return "" }
@@ -23,7 +23,7 @@ fn elide(a: *mem.Arena, label: *Label, width: i64) -> str {
 }
 
 fn fit_clusters(label: *Label, source: str, size: i64, room: i64, dots: *font.Run) -> i64 {
-    // Replay advances from the measured run, including fallback glyphs.
+    // Replay the original advances even when two glyphs share a ligature.
     // At each cluster boundary try the new kerning pair on a copy.
     var pen = zeroed(Pen)
     var glyph = 0

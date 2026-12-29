@@ -1,6 +1,6 @@
 import "emoji.jhp" as emoji
+import "../font/atlas.jhp" { character }
 import "../font/mod.jhp" as font
-import "../font/atlas.jhp" { layout_with_fallback }
 import "window.jhp" { Window, cache, CachedFace }
 import canvas.api { Rect, rect, scaled, bounded, physical, intersect }
 import canvas.api { solid, stroke }
@@ -41,7 +41,7 @@ fn asset(w: *Window, directory: *u8, name: *u8) -> *font.Face {
     null
 }
 
-fn cached(w: *Window, entries: **u8, name: *u8, fallback: *font.Face) -> *font.Face {
+fn cached(w: *Window, entries: **u8, name: *u8) -> *font.Face {
     if w == null || w.arena == null { return null }
     let t = cache(w)
     if t == null { return null }
@@ -58,41 +58,26 @@ fn cached(w: *Window, entries: **u8, name: *u8, fallback: *font.Face) -> *font.F
     entry.directory = mem.substring(w.arena, directory, length(directory))
     entry.name = name
     entry.face = face
-    entry.fallback = fallback
     entry.next = t.fonts
     t.fonts = entry
     face
 }
 
-// Preserve the original Nanum Gothic API for explicit fallback lists.
+// Explicit fallback lists can use the same Hangul as interface labels.
 pub fn bundled_font(w: *Window, entries: **u8, bold: bool) -> *font.Face {
-    let name = if bold { "/NanumGothic-Bold.ttf" } else { "/NanumGothic-Regular.ttf" }
-    cached(w, entries, name, null)
+    interface_font(w, entries, bold)
 }
 
 pub fn interface_font(w: *Window, entries: **u8, bold: bool) -> *font.Face {
-    let fallback = bundled_font(w, entries, bold)
-    if fallback == null { return null }
-    let name = if bold { "/IBMPlexSans-SemiBold.ttf" } else { "/IBMPlexSans-Regular.ttf" }
-    cached(w, entries, name, fallback)
+    let name = if bold { "/JihoopGori-Bold.ttf" } else { "/JihoopGori-Regular.ttf" }
+    cached(w, entries, name)
 }
 
 pub fn mono_font(w: *Window, entries: **u8, bold: bool, italic: bool) -> *font.Face {
-    let fallback = bundled_font(w, entries, bold)
-    if fallback == null { return null }
     let name = if bold {
-        if italic { "/IBMPlexMono-BoldItalic.ttf" } else { "/IBMPlexMono-Bold.ttf" }
-    } else if italic { "/IBMPlexMono-Italic.ttf" } else { "/IBMPlexMono-Regular.ttf" }
-    cached(w, entries, name, fallback)
-}
-
-fn label_fallback(w: *Window, face: *font.Face) -> *font.Face {
-    var entry = cache(w).fonts
-    while entry != null {
-        if entry.face == face { return entry.fallback }
-        entry = entry.next
-    }
-    null
+        if italic { "/JihoopGoriMono-BoldItalic.ttf" } else { "/JihoopGoriMono-Bold.ttf" }
+    } else if italic { "/JihoopGoriMono-Italic.ttf" } else { "/JihoopGoriMono-Regular.ttf" }
+    cached(w, entries, name)
 }
 
 pub fn release(label: *Label) {
@@ -117,8 +102,7 @@ pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *
     next.source = mem.substring(next.arena, text, n)
     next.scale = scale
     next.generation = t.generation
-    let fallback = label_fallback(w, face)
-    if !layout_with_fallback(next.arena, t.sheet, face, fallback, scaled(pixels, scale), text, n, &next.run) {
+    if !font.layout(next.arena, t.sheet, face, scaled(pixels, scale), text, n, &next.run) {
         release(&next)
         return false
     }
@@ -188,32 +172,35 @@ pub fn text_scrolled(w: *Window, label: *Label, x: i64, y: i64, offset: i64, rgb
     var i = 0
     while i < label.run.count {
         let item = label.run.items + i
-        let glyph = item.glyph
-        let bounds = rect(left + item.x, top + item.y, glyph.width, glyph.height)
+        let glyph = if item.pair != null { item.pair } else { item.glyph }
+        let bounds = rect(left + item.x - item.glyph.left + glyph.left,
+                          top + item.y - item.glyph.top + glyph.top, glyph.width, glyph.height)
         if !mask(w, bounds, glyph.x, glyph.y, brush) { return false }
-        i += 1
+        i += if item.pair != null { 2 } else { 1 }
     }
     true
 }
 
-// Enable color clusters for this window and return an optional outline
-// face for the caller's fallback list when system shaping is unavailable.
-pub fn emoji_fallback(w: *Window) -> *font.Face {
+// Use the built-in illustrations first. Additional coverage is opt-in,
+// even when the host has system fonts installed. Configure once per window.
+pub fn enable_emoji(w: *Window, entries: **u8) -> *font.Face {
+    if w == null { return null }
     let t = cache(w)
     if t == null { return null }
     if !t.emoji.enabled {
         t.emoji.enabled = true
-        let paths: [3]*u8 = ["/usr/share/fonts/google-noto-emoji-fonts/NotoEmoji-Regular.ttf",
-                             "/usr/share/fonts/truetype/noto/NotoEmoji-Regular.ttf",
-                             "/usr/share/fonts/gdouros-symbola/Symbola.ttf"]
-        var i = 0
-        while i < 3 && t.emoji.outline == null {
-            t.emoji.outline = load_font(w, paths[i])
-            i += 1
-        }
+        t.emoji.builtin = cached(w, entries, "/JihoopGoriEmoji-Regular.ttf")
+        let system = env.nonempty(entries, "JIHOOP_GUI_SYSTEM_EMOJI")
+        t.emoji.system = system != null && equal(system, "1")
+        let path = env.nonempty(entries, "JIHOOP_GUI_EMOJI_FONT")
+        if path != null { t.emoji.outline = load_font(w, path) }
     }
     t.emoji.outline
 }
+
+// Existing callers can enable the window's built-in emoji without an
+// environment. No separate outline face is needed for those drawings.
+pub fn emoji_fallback(w: *Window) -> *font.Face { enable_emoji(w, null) }
 
 // One UTF-8 cluster in a fixed cell, as used by code editors and grids.
 // The caller chooses the cell span. Blit cropped masks directly from the
@@ -230,31 +217,21 @@ pub fn cell_text(w: *Window, style: CellFont, cell: Rect, data: *u8, bytes: i64,
     var side = px
     if area.width < side { side = area.width }
     if area.height < side { side = area.height }
-    let color = emoji.lookup(&t.emoji, t.sheet, data, bytes, side)
-    if color != null {
+    let icon = emoji.lookup(&t.emoji, t.sheet, data, bytes, side)
+    if icon != null {
         let box = rect(area.x + (area.width - side) / 2, area.y + (area.height - side) / 2, side, side)
-        return mask(w, box, color.x, color.y, solid(0xffffff))
+        return mask(w, box, icon.glyph.x, icon.glyph.y, solid(if icon.tint { ink } else { 0xffffff }))
     }
     var i = 0
     while i < bytes {
-        var consumed = 0
-        let cp = font.next(data + i, bytes - i, &consumed)
-        if consumed <= 0 { return false }
-        i += consumed
+        let ch = character(t.sheet, style.face, style.fallback, data + i, bytes - i)
+        if ch.bytes <= 0 { return false }
+        let cp = ch.code
+        i += ch.bytes
         if cp == 0x200d { break }
         if cp == 0xfe0e || cp == 0xfe0f { continue }
-        var f = style.face
-        var id = font.lookup(f, cp)
-        var j = 0
-        while id == 0 && j < 2 {
-            let next = style.fallback[j]
-            if next != null {
-                id = font.lookup(next, cp)
-                if id != 0 { f = next }
-            }
-            j += 1
-        }
-        let glyph = font.glyph(t.sheet, f, id, px)
+        let f = ch.face
+        let glyph = font.glyph(t.sheet, f, ch.id, px)
         if glyph == null {
             // Keep a bounded placeholder when an outline cannot fit. A
             // full atlas schedules a fresh layout on the next frame.

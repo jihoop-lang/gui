@@ -13,10 +13,11 @@ Jihoop으로 Wayland 앱을 만듭니다. 행과 열, 목록과 대화상자로 
 검색하세요. **F12**로 프레임을 검사하고 **F1**로 단축키를 확인합니다.
 `gui --pick PATH`로 실행하면 선택한 파일의 경로를 표준 출력에 씁니다.
 
-**1.0에서 업데이트할 때.** 위젯은 기본 글꼴로 IBM Plex Sans를 쓰고 한글을
-나눔고딕으로 표시합니다. 업데이트할 때 [assets 디렉터리](assets/) 전체를
-포함하세요. 버튼과 레이블, 목록에 [공통 아이콘](docs/ko/widgets.md#아이콘-추가)을
-쓸 수 있습니다. `widgets.Icon`의 각 경우를 직접 처리한다면
+**기본 글꼴.** 위젯은 Jihoop Gori, 텍스트 미리보기는 Jihoop Gori Mono를
+씁니다. 코드를 업데이트할 때 [assets 디렉터리](assets/) 전체를 함께
+바꾸세요. `JIHOOP_GUI_ASSETS`를 직접 지정한 경우에도 마찬가지입니다.
+버튼과 레이블, 목록에 [공통 아이콘](docs/ko/widgets.md#아이콘-추가)을
+쓸 수 있습니다. 1.0에서 업데이트할 때 `widgets.Icon`의 각 경우를 직접 처리한다면
 `widgets.Symbol(icon)`도 추가하세요.
 
 ## 실행
@@ -251,20 +252,26 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   `poll_fd`로 만든 `libjihoop.linux.PollFd` 항목을 최대 32개까지 함께
   기다립니다. `Wake(index, mask)`는 준비된 첫 항목의 인덱스와 Linux poll
   플래그를 전달합니다. 읽기, 쓰기, 연결 종료와 닫기는 호출자가 처리합니다.
-- `ui.interface_font(&w, entries, bold)`는 IBM Plex Sans Regular나 SemiBold를,
-  `ui.mono_font(&w, entries, bold, italic)`는 IBM Plex Mono의 네 가지 서식 중
-  하나를 불러옵니다. 같은 창에서는 `ui.close`를 호출할 때까지 글꼴을 공유합니다.
-  글꼴 파일이 없으면 `null`을 반환합니다. 레이블은 기본 글꼴에 없는 글자를
-  나눔고딕으로 표시하며 같은 기준선에 맞춥니다.
-- `ui.bundled_font(&w, entries, bold)`로 에셋 디렉터리에서 나눔고딕을 찾습니다.
-  자주 바뀌는 글자 격자는 `ui.CellFont`의 `face`, 최대 두 개의 `fallback`,
+- `ui.interface_font(&w, entries, bold)`는 Jihoop Gori Regular 또는 Bold를
+  불러옵니다. `ui.bundled_font`도 같은 글꼴을 돌려줍니다. `ui.mono_font(&w,
+  entries, bold, italic)`는 Jihoop Gori Mono 네 가지 중 하나를 불러옵니다.
+  모두 한글과 라틴 문자를 담았습니다. 같은 창에서는 `ui.close`를 호출할
+  때까지 글꼴을 공유합니다. 해당 파일이 없으면 `null`을 반환합니다.
+- 모노체의 한글 한 글자는 영문 두 칸을 차지합니다. 레이블에서 `!=`, `->`,
+  `<-`, `<=`, `==`, `=>`, `>=`, `|>`는 이어 그리며 글자 사이에도 커서를
+  놓을 수 있습니다. 두 글자의 전체 폭을 유지하는 단순한 OpenType 합자를
+  지원합니다. 셀마다 따로 그릴 때는 이웃한 글자를 합치지 않습니다.
+- 자주 바뀌는 글자 격자는 `ui.CellFont`의 `face`, 최대 두 개의 `fallback`,
   `pixels`를 설정하고 프레임 안에서 글자마다
   `ui.cell_text(&w, style, rect, data, bytes, rgb)`를 호출합니다.
   셀 경계를 넘어가는 부분은 자르고 입력 데이터는 보관하지 않습니다.
-  `style.fallback[1] = ui.emoji_fallback(&w)`로 이 창의 셀에서 컬러 이모지를
-  켜고 설치된 흑백 대체 글꼴을 불러옵니다. 컬러 표시에는 Noto Color Emoji 같은
-  호환 글꼴과 `libpangocairo-1.0.so.0`이 필요합니다.
-  `jihoop test emoji/clusters`로 두 가지를 함께 확인할 수 있습니다.
+  `ui.emoji_fallback(&w)`를 한 번 호출하면 내장 글꼴 Gori Emoji로
+  😁, 👍🏽, 👩‍💻 등을 컬러로 그립니다. 기본 반환값은 `null`입니다.
+  사용자 설정을 반영하려면 처음에
+  `style.fallback[1] = ui.enable_emoji(&w, entries)`를 사용하세요.
+  더 많은 이모지가 필요하면 `JIHOOP_GUI_EMOJI_FONT`에 TrueType 윤곽선 글꼴
+  경로를 지정하거나 `JIHOOP_GUI_SYSTEM_EMOJI=1`로 PangoCairo를 켤 수 있습니다.
+  `jihoop test emoji/clusters`로 내장 이모지를 확인할 수 있습니다.
   [셀 렌더링 검사](tests/cells.jhp)에서 사용 예를 볼 수 있습니다.
 
 ## 한 프레임이 화면에 나오기까지
@@ -280,7 +287,9 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   구합니다. 2048×2048 아틀라스에 글꼴, 크기, 글리프별로 결과를 보관합니다.
   가득 차면 다음 프레임에 초기화하고 레이블은 사용 시 다시 배치합니다.
   셀에 임시 표시가 나올 수 있고 공간이 부족하면 레이블 준비가 실패할 수 있습니다.
-  현대 한글 자모를 조합합니다. 복잡한 문자 조형, 양방향 조판, 힌팅,
+  레이블과 셀은 현대 한글 자모와 라틴 문자에 붙은 악센트를 조합합니다.
+  셀에서는 GSUB으로 이모지 조합 전체를 찾고 첫 번째 CPAL 팔레트로
+  COLR v0 레이어를 그립니다. 복잡한 문자 조형, 양방향 조판, 힌팅,
   CFF는 이 버전의 지원 범위 밖입니다.
 - [Wayland](https://github.com/jihoop-lang/canvas/blob/main/wayland/mod.jhp) 코드는 소켓으로 xdg-shell, 선택적 창 장식,
   소수 배율, 버퍼 반환을 처리합니다. 지원하는 환경에서는 드라이버가 정한
@@ -292,10 +301,8 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   현재 GPU 완료를 동기적으로 기다리며 크기는 장치 한도 안에서
   최대 8192×8192 장치 픽셀입니다.
 
-IBM Plex Sans와 Mono의 저작권자는 IBM Corp.이며
-[SIL Open Font License](assets/OFL-Plex.txt)를 따릅니다.
-나눔고딕 Regular와 Bold 원본은 [Google Fonts](https://github.com/google/fonts/tree/main/ofl/nanumgothic)에서
-받았습니다. 저작권자는 NHN Corporation이며 [SIL Open Font License](assets/OFL.txt)를 따릅니다.
+앱에 포함된 [Jihoop Gori](https://github.com/jihoop-lang/fonts) 본문 글꼴 여섯 종과 이모지 글꼴은
+[SIL Open Font License 1.1](assets/OFL.txt)을 따릅니다.
 
 ## 검증
 
@@ -307,7 +314,7 @@ IBM Plex Sans와 Mono의 저작권자는 IBM Corp.이며
 | --- | --- |
 | `jihoop test` | 배치, 입력 전달, 편집, 파일 불러오기, 기본 제공 글꼴, 패키지 가져오기와 두 Linux 빌드. 디스플레이와 GPU 없이 실행됩니다. |
 | `jihoop test smoke/bgra widgets apps` | BGRA 갱신과 위젯 픽셀, 전용 jway 세션에서의 앱 조작 검사. |
-| `jihoop test smoke/typography` | 글꼴 재사용과 대체 글자, 배율 100%, 125%, 200%에서의 커서 위치 검사. |
+| `jihoop test smoke/typography smoke/arrow` | 배율 100%, 125%, 200%에서 한글과 영문 혼용, 연산자 합자와 커서 위치 검사. |
 | `jihoop -C ../canvas test input/raw input/wake wayland/keyboard wayland/strokes wayland/clipboard` | 로컬 소켓을 이용한 키맵, 키 반복, 파일 디스크립터와 클립보드 파이프 검사. |
 | `jihoop -C ../canvas test queue/text wayland/text` | UTF-8 보관 기간과 글자 조합, 포커스, 입력 용도 및 커서 갱신 검사. |
 | `jihoop -C ../canvas test wayland/stride` | DMA-BUF 요청의 표시 너비와 행 간격 검사. |

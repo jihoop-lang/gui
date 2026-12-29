@@ -39,7 +39,7 @@ type Action = PathChanged | Go | Filter | Choose(i64) | Open(i64) |
 type Popup = None | Options | Details | Shortcuts
 
 struct App {
-    window: g.Window, host: *ui.Host(Action), home: *u8, memory: *mem.Arena
+    window: g.Window, host: *ui.Host(Action), mono: *g.Face, home: *u8, memory: *mem.Arena
     location: *ui.Field, query: *ui.Field, focus: i64, popup: Popup
     loader: files.Loader, listing: *files.Job, preview: *files.Job
     image: g.Image, image_id: i64, first: i64, folder: i64, order: files.Order
@@ -337,9 +337,11 @@ fn content(s: *App, h: *ui.Host(Action), e: *files.Entry, enlarged: bool) -> *ui
         let text = preview.lines
         let shown = if text.len > 120 { text[..120] } else { text }
         let lines = mem.alloc_slice(*ui.View, h.frame, shown.len)
-        for i, line in shown { lines[i] = ui.font(ui.label(h, line), if enlarged { 16 } else { 13 }, false) }
-        let column = ui.spacing(ui.column(h, lines), 3)
-        body = ui.padding(ui.scroll(h, if enlarged { 45 } else { e.row.id }, column), 12)
+        let pixels = if enlarged { 16 } else { 13 }
+        for i, line in shown { lines[i] = ui.with_face(ui.font(ui.label(h, line), pixels, false), s.mono) }
+        // Leave room for the scroll thumb beside a shortened line.
+        let column = ui.padding(ui.spacing(ui.column(h, lines), 3), 12)
+        body = ui.scroll(h, if enlarged { 45 } else { e.row.id }, column)
     } else if e != null { body = ui.center(h, note(h, "Empty file")) }
     ui.stack(h, [bg, body])
 }
@@ -518,7 +520,8 @@ fn start(s: *App, envp: **u8, dir: *u8, snapshot: *u8) -> i64 {
     if !ok { return 1 }
     let regular = g.interface_font(w, envp, false)
     let bold = g.interface_font(w, envp, true)
-    if regular == null || bold == null || !files.start(&s.loader) { g.close(w); return 2 }
+    s.mono = g.mono_font(w, envp, false, false)
+    if regular == null || bold == null || s.mono == null || !files.start(&s.loader) { g.close(w); return 2 }
     if snapshot == null {
         g.minimum(w, 360, 280)
         g.enable_keyboard(w)

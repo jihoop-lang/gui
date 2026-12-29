@@ -67,7 +67,8 @@ fn highlight(s: *State) -> bool {
     for i, text in labels {
         let ink = if i == 0 { mint } else if i == 5 { orange } else if i == 6 { violet }
                   else if i == 8 { 0xa1adbf } else { 0xf1f4fb }
-        if !line(s, text, g.rect(x + 14, y + 10 + i * 22, width - 28, 22), 14, i == 0, ink, -1) { return false }
+        let face = if i == 0 { s.bold } else { s.regular }
+        if !line(s, text, g.rect(x + 14, y + 10 + i * 22, width - 28, 22), 14, face, ink, -1) { return false }
     }
     true
 }

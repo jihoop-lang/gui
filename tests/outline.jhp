@@ -1,10 +1,40 @@
-import std.task { Context, jihoop, set_env, write }
+import "../mod.jhp" as ui
+import "../src/emoji.jhp" as emoji
+import "../src/window.jhp" { cache }
+import std.task { Context, jihoop }
+import std.testing { expect }
 
-// Tint the outline when no system color font is visible.
+// Tint the built-in face without loading a system font.
 pub fn test_fallback(ctx: *Context) {
-    let config = format(ctx.mem, f"{ctx.tmp}/fonts.conf")
-    write(ctx, config, "<fontconfig></fontconfig>")
-    set_env(ctx, "FONTCONFIG_FILE", config)
     ctx.timeout_ms = 35000
     jihoop(ctx, ["run", "--offline", ctx.opt, "tests/outline_emoji.jhp"])
+}
+
+// Load only the configured outline and try system color for missing art on request.
+pub fn test_system() {
+    var w = zeroed(ui.Window)
+    expect(ui.offscreen(&w, 32, 32))
+    defer ui.close(&w)
+    var entries: [3]*u8 = ["JIHOOP_GUI_SYSTEM_EMOJI=1", "JIHOOP_GUI_EMOJI_FONT=assets/JihoopGori-Regular.ttf", null]
+    let face = ui.enable_emoji(&w, &entries[0])
+    expect(face != null && ui.emoji_fallback(&w) == face)
+    let t = cache(&w)
+    expect(t.emoji.system)
+    expect(emoji.lookup(&t.emoji, t.sheet, "😁", 4, 24) != null && !t.emoji.tried)
+    // Optional library and font availability vary across hosts.
+    emoji.lookup(&t.emoji, t.sheet, "🦘", 4, 24)
+    expect(t.emoji.tried)
+}
+
+// A missing emoji asset never silently enables the optional system renderer.
+pub fn test_missing() {
+    var w = zeroed(ui.Window)
+    expect(ui.offscreen(&w, 32, 32))
+    defer ui.close(&w)
+    var entries: [3]*u8 = ["JIHOOP_GUI_ASSETS=assets/missing", "JIHOOP_GUI_SYSTEM_EMOJI=0", null]
+    expect(ui.enable_emoji(&w, &entries[0]) == null)
+    let t = cache(&w)
+    expect(t.emoji.builtin == null)
+    expect(emoji.lookup(&t.emoji, t.sheet, "😁", 4, 24) == null)
+    expect(!t.emoji.tried && !t.emoji.system)
 }

@@ -1,0 +1,71 @@
+// Only use DFLT features with one plain type 4 lookup. Text pairs use
+// 'liga' and complete color clusters use 'rlig'.
+fn follow(s: Slice, field: i64) -> Slice {
+    let offset = word(s, field)
+    if offset == 0 { return zeroed(Slice) }
+    section(s, offset, s.size - offset)
+}
+
+fn default_feature(gsub: Slice, tag: i64) -> Slice {
+    let scripts = follow(gsub, 4)
+    let features = follow(gsub, 6)
+    let n = word(scripts, 0)
+    if 2 + 6 * n > scripts.size || 2 + 6 * word(features, 0) > features.size { return zeroed(Slice) }
+    for i in 0..n {
+        if long(scripts, 2 + 6*i) != 0x44464c54 { continue } // DFLT
+        let language = follow(follow(scripts, 6 + 6*i), 0)
+        let count = word(language, 4)
+        if 6 + 2 * count > language.size { break }
+        // Try the required feature first (0xffff when absent).
+        for j in 0..count + 1 {
+            let index = if j == 0 { word(language, 2) } else { word(language, 4 + 2*j) }
+            if index < word(features, 0) && long(features, 2 + 6*index) == tag {
+                return follow(features, 6 + 6*index)
+            }
+        }
+        break
+    }
+    zeroed(Slice)
+}
+
+fn ligature_table(gsub: Slice, tag: i64) -> Slice {
+    if word(gsub, 0) != 1 { return zeroed(Slice) }
+    let feature = default_feature(gsub, tag)
+    if feature.size < 6 || word(feature, 2) != 1 { return zeroed(Slice) }
+    let lookups = follow(gsub, 8)
+    let index = word(feature, 4)
+    if index >= word(lookups, 0) { return zeroed(Slice) }
+    let table = follow(lookups, 2 + 2*index)
+    if word(table, 0) != 4 || word(table, 2) != 0 || word(table, 4) != 1 { return zeroed(Slice) }
+    let sub = follow(table, 6)
+    let coverage = follow(sub, 2)
+    let n = word(sub, 4)
+    if word(sub, 0) != 1 || 6 + 2*n > sub.size || word(coverage, 0) != 1 ||
+       word(coverage, 2) != n || 4 + 2*n > coverage.size { return zeroed(Slice) }
+    sub
+}
+
+fn find_ligature(sub: Slice, ids: []i64) -> i64 {
+    if ids.len < 2 || ids.len > 32 { return 0 }
+    let coverage = follow(sub, 2)
+    let count = word(sub, 4)
+    let left = ids[0]
+    var lo = 0
+    var hi = count
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if word(coverage, 4 + 2*mid) < left { lo = mid + 1 } else { hi = mid }
+    }
+    if lo == count || word(coverage, 4 + 2*lo) != left { return 0 }
+    let set = follow(sub, 6 + 2*lo)
+    let n = word(set, 0)
+    if n > 64 || 2 + 2*n > set.size { return 0 }
+    for i in 0..n {
+        let entry = follow(set, 2 + 2*i)
+        if word(entry, 2) != ids.len || 2 + 2*ids.len > entry.size { continue }
+        var j = 1
+        while j < ids.len && word(entry, 2 + 2*j) == ids[j] { j += 1 }
+        if j == ids.len { return word(entry, 0) }
+    }
+    0
+}

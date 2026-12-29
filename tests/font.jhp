@@ -7,15 +7,15 @@ import std.file
 fn main() -> i64 {
     let a = mem.arena()
     defer mem.release(a)
-    let data = file.read(a, "assets/NanumGothic-Regular.ttf", 4000000)
+    let data = file.read(a, "assets/JihoopGori-Regular.ttf", 4000000)
     var face = zeroed(font.Face)
     let f = &face
     if data == null || !font.parse(data.data, data.len, 0, f) { return 1 }
-    if f.em != 1000 || f.count != 13297 || font.lookup(f, 0xac00) == 0 || font.lookup(f, 0x41) == 0 { return 2 }
+    if f.em != 1000 || f.count < 11172 || font.lookup(f, 0xac00) == 0 || font.lookup(f, 0x41) == 0 { return 2 }
     if font.lookup(f, 0x1fffff) != 0 || font.lookup(f, 0xdfff) != 0 || font.lookup(f, -1) != 0 { return 3 }
     if font.advance(f, font.lookup(f, 0x41)) < 100 { return 4 }
     var limit = 1
-    while limit < 1000000 {
+    while limit < data.len {
         if font.parse(data.data, limit, 0, f) { return 5 }
         limit *= 2
     }

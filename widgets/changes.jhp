@@ -3,7 +3,7 @@
 // only visible text, never the entire model.
 struct Appearance {
     kind: Kind, id: i64, bounds: g.Rect, clip: g.Rect, pad: i64
-    text: str, pixels: i64, bold: bool, muted: bool, accent: bool, disabled: bool, symbol: Icon
+    text: str, pixels: i64, face: *g.Face, muted: bool, accent: bool, disabled: bool, symbol: Icon
     focused: bool, keyboard: bool, pressed: bool, hovered: bool, fade: i64
     row: Item, selected: bool, offset: i64, height: i64, count: i64
     input: str, pending: str, cursor: i64, anchor: i64, begin: i64, end: i64
@@ -115,7 +115,7 @@ fn record_view(s: *State, v: *View) {
     a.symbol = v.symbol
     a.pad = v.pad
     a.pixels = v.pixels
-    a.bold = v.bold
+    a.face = v.face
     a.muted = v.muted
     a.accent = v.accent
     a.disabled = v.disabled

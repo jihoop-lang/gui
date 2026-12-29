@@ -12,7 +12,7 @@ pub import canvas.api { Window, read_pixels }
 // Keep the original faces outside the short-lived atlas arena. A single
 // window shares the same outlines between labels and embedded terminals.
 pub struct CachedFace {
-    directory: *u8, name: *u8, face: *font.Face, fallback: *font.Face, next: *CachedFace
+    directory: *u8, name: *u8, face: *font.Face, next: *CachedFace
 }
 
 struct Text {

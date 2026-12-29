@@ -1,15 +1,14 @@
 import "../mod.jhp" as ui
-import "../font/mod.jhp" as font
+import "../src/window.jhp" { cache }
 
-// Fontconfig sees no color fonts. The direct TrueType fallback must
-// supply a real outline, tinted with the application's foreground.
+// VS15 asks for a foreground-tinted version of the local illustration.
 fn check(w: *ui.Window, entries: **u8) -> i64 {
     var f = zeroed(ui.CellFont)
     f.face = ui.bundled_font(w, entries, false)
     f.pixels = 24
     f.fallback[1] = ui.emoji_fallback(w)
-    if f.fallback[1] == null || font.lookup(f.fallback[1], 0x1f600) == 0 { return 2 }
-    if !ui.clear(w, 0) || !ui.cell_text(w, f, ui.rect(0, 0, 32, 32), "😀", 4, 0x00ff00) ||
+    if f.fallback[1] != null || cache(w).emoji.system { return 2 }
+    if !ui.clear(w, 0) || !ui.cell_text(w, f, ui.rect(0, 0, 32, 32), "😀︎", 7, 0x00ff00) ||
        !ui.present(w) { return 3 }
     let p = ui.read_pixels(w) as *u32
     if p == null { return 4 }
@@ -20,7 +19,7 @@ fn check(w: *ui.Window, entries: **u8) -> i64 {
         if (p[i] & 0xff00u32) != 0 { ink += 1 }
         i += 1
     }
-    if ink < 30 { return 6 }
+    if ink < 300 || cache(w).emoji.tried { return 6 }
     0
 }
 

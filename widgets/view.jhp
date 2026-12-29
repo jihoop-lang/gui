@@ -42,7 +42,7 @@ pub struct View {
     private frame: *mem.Arena, private depth: i64
     private x: Axis, private y: Axis, private weight: i64
     private width: i64, private height: i64, private gap: i64, private pad: i64, private columns: i64
-    private text: str, private pixels: i64, private bold: bool, private muted: bool, private symbol: Icon
+    private text: str, private pixels: i64, private face: *g.Face, private bold: bool, private muted: bool, private symbol: Icon
     private accent: bool, private disabled: bool, private modal: bool, private anchor: i64
     private image: g.Image, private field: *Field, private results: *View
     private rows: []Item, private selected: i64, private row_height: i64, private single: bool
@@ -181,6 +181,13 @@ pub fn accent(v: *View) -> *View { v.accent = true; v }
 pub fn muted(v: *View) -> *View { v.muted = true; v }
 pub fn disabled(v: *View, off: bool) -> *View { v.disabled = off; v }
 pub fn font(v: *View, pixels: i64, bold: bool) -> *View { v.pixels = pixels; v.bold = bold; v }
+
+// Borrow an exact face for a caption. A null face restores the host's
+// regular or bold choice. The size still comes from font or the theme.
+pub fn with_face(v: *View, face: *g.Face) -> *View {
+    if v.kind == Button || v.kind == Label { v.face = face }
+    v
+}
 
 // The symbol participates in sizing, clipping and damage. When a button
 // cannot fit both symbol and text, the symbol remains a usable target.

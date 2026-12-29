@@ -39,7 +39,8 @@ The [file browser](../examples/explorer.jhp) uses a [background worker](../examp
 for directory scans and previews. A newer request replaces a pending one.
 The event loop polls the completion pipe alongside Wayland, and only the
 window thread uploads images. The browser lists up to 100,000 entries per
-directory. A text preview reads up to 8 KiB and shows up to 120 lines.
+directory. A text preview reads up to 8 KiB and shows up to 120 lines
+in Jihoop Gori Mono so columns of code stay aligned.
 Images are limited to 16 MiB of input and 12 million decoded pixels.
 The preview shows the first frame of an animated image. Links and special
 files in the directory list stay unopened.
@@ -108,6 +109,13 @@ one tree or giving two controls the same ID makes `layout` fail.
 - `ui.dark()` and `ui.light()` return editable themes. Set `h.theme`
   before constructing a view. `font`, `accent`, `muted` and `disabled`
   modify individual controls.
+
+To set a label or button caption in a different face, load it once for
+the window, then use `ui.with_face(ui.label(h, line), mono)`. The file
+browser gets `mono` from `g.mono_font(w, envp, false, false)`. Layout and
+drawing use that face even when the line ends in an ellipsis. `ui.font`
+still sets the size. Passing `null` to `with_face` restores the host's
+regular or bold face.
 
 ## Add icons
 

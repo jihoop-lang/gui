@@ -13,7 +13,7 @@ fn exercise(w: *ui.Window, label: *ui.Label) -> i64 {
     match ui.poll(w, 0) { ui.Timeout => {}, _ => { return 23 } }
     if ui.open(w, "twice", 32, 32, null) || ui.read_pixels(w) != null { return 2 }
     if ui.load_font(w, "out/absent.ttf") != null { return 3 }
-    let f = ui.load_font(w, "assets/NanumGothic-Regular.ttf")
+    let f = ui.load_font(w, "assets/JihoopGori-Regular.ttf")
     if f == null || !ui.prepare(w, label, f, 18, "안녕하세요") { return 4 }
     let width = label.width
     if ui.prepare(w, label, f, 999, "bad") || width != label.width { return 5 }

@@ -1,7 +1,8 @@
-import "tables.jhp" { Face, lookup, advance, kerning }
+import "tables.jhp" { Face, lookup, advance, kerning, ligature }
 import "raster.jhp" { Mask, rasterize }
 import std.arena as memory
 import std.bytes { copy_bytes }
+import std.text { nfc }
 import std.utf8
 
 pub struct Glyph {
@@ -16,6 +17,7 @@ struct Shelf { y: i64, height: i64, right: i64, next: *Shelf }
 pub struct Atlas {
     a: *memory.Arena, pixels: *u32, side: i64
     buckets: **Glyph, shelves: *Shelf
+    accents: **i64
     rows: i64, count: i64, serial: i64, full: bool
 }
 
@@ -125,7 +127,7 @@ pub fn glyph(sheet: *Atlas, f: *Face, id: i64, size: i64) -> *Glyph {
 }
 
 // Compose modern Hangul L + V + optional T, or a precomposed LV + T.
-// Leave other code points to the font's Unicode character map.
+// Latin composition depends on the selected faces and happens in character.
 pub fn next(data: *u8, size: i64, consumed: *i64) -> i64 {
     let scalar = utf8.decode(data, size)
     *consumed = scalar.width
@@ -146,7 +148,59 @@ pub fn next(data: *u8, size: i64, consumed: *i64) -> i64 {
     cp
 }
 
-pub struct Placement { glyph: *Glyph, x: i64, y: i64, byte: i64 }
+// Resolve Latin letters followed by U+0300..036F. Cache both success and
+// failure per pair, independently of which face happens to be in use.
+fn accent(sheet: *Atlas, data: *u8, base: i64, mark: i64) -> i64 {
+    if sheet == null || data == null { return -1 }
+    if sheet.accents == null { sheet.accents = memory.alloc_array(*i64, sheet.a, 0x370 - 0x300) }
+    let row = mark - 0x300
+    if sheet.accents[row] == null {
+        sheet.accents[row] = memory.alloc_array(i64, sheet.a, 'z' as i64 - 'A' as i64 + 1)
+    }
+    let pair = sheet.accents[row] + (base - 'A' as i64)
+    if *pair == 0 {
+        let scratch = memory.arena()
+        let joined = nfc(scratch, str(slice_from(data, 3)))
+        let scalar = utf8.decode_slice(joined)
+        *pair = if scalar.valid && scalar.width == joined.len { scalar.code } else { -1 }
+        memory.release(scratch)
+    }
+    *pair
+}
+
+pub struct Character { code: i64, bytes: i64, face: *Face, id: i64 }
+
+fn resolve(f: *Face, fallback: [2]*Face, code: i64, bytes: i64) -> Character {
+    for face in [f, fallback[0], fallback[1]] {
+        if face == null { continue }
+        let id = lookup(face, code)
+        if id != 0 { return Character { code, bytes, face, id } }
+    }
+    Character { code, bytes, face: f, id: 0 }
+}
+
+// Keep original byte offsets and leave both scalars intact if none of
+// the configured faces has the combined glyph.
+pub fn character(sheet: *Atlas, f: *Face, fallback: [2]*Face, data: *u8, size: i64) -> Character {
+    var bytes = 0
+    let cp = next(data, size, &bytes)
+    if data != null && size >= 3 && (data[1] == 0xcc || data[1] == 0xcd) &&
+       ((data[0] >= 'A' && data[0] <= 'Z') || (data[0] >= 'a' && data[0] <= 'z')) {
+        let mark = utf8.decode(data + 1, size - 1)
+        if mark.code >= 0x300 && mark.code < 0x370 {
+            let joined = accent(sheet, data, cp, mark.code)
+            if joined >= 0 {
+                let combined = resolve(f, fallback, joined, 3)
+                if combined.id != 0 { return combined }
+            }
+        }
+    }
+    resolve(f, fallback, cp, bytes)
+}
+
+// A non-null pair paints this placement and the next at the first pen
+// origin. Both individual glyphs remain available for editing and layout.
+pub struct Placement { glyph: *Glyph, x: i64, y: i64, byte: i64, pair: *Glyph }
 pub struct Run { items: *Placement, count: i64, width: i64, height: i64, baseline: i64, stride: i64 }
 
 fn nearest(x: f32) -> i64 {
@@ -194,32 +248,36 @@ pub fn layout_with_fallback(a: *memory.Arena, sheet: *Atlas, f: *Face, fallback:
     run.stride = nearest((f.ascent - f.descent + f.gap) as f32 * scale)
     if run.stride < 1 { run.stride = 1 }
     var pen = zeroed(Pen)
+    var neighbor: *Placement = null
     var y = 0
     var i = 0
     while i < bytes {
         let at = i
-        var consumed = 0
-        let cp = next(text + i, bytes - i, &consumed)
-        i += consumed
+        let ch = character(sheet, f, [fallback, null], text + i, bytes - i)
+        let cp = ch.code
+        i += ch.bytes
         if cp == 13 && i < bytes && text[i] == 10 { continue }
         if cp == 10 || cp == 13 {
             pen = zeroed(Pen)
+            neighbor = null
             y += run.stride
             continue
         }
         if cp == 9 {
             advance_tab(&pen, pixels)
+            neighbor = null
         } else {
-            var face = f
-            var id = lookup(face, cp)
-            if id == 0 && fallback != null {
-                let alt = lookup(fallback, cp)
-                if alt != 0 { face = fallback; id = alt }
-            }
-            let g = glyph(sheet, face, id, pixels)
+            let face = ch.face
+            let g = glyph(sheet, face, ch.id, pixels)
             if g == null { return false }
             let x = advance_glyph(&pen, g)
-            run.items[run.count] = Placement { glyph: g, x: x + g.left, y: y + run.baseline + g.top, byte: at }
+            let item = run.items + run.count
+            *item = Placement { glyph: g, x: x + g.left, y: y + run.baseline + g.top, byte: at, pair: null }
+            if face.liga.size != 0 && neighbor != null && neighbor.glyph.face == face {
+                let pair = ligature(face, neighbor.glyph.id, g.id)
+                if pair != 0 { neighbor.pair = glyph(sheet, face, pair, pixels) }
+            }
+            neighbor = if neighbor != null && neighbor.pair != null { null } else { item }
             run.count += 1
         }
         if pen_width(pen) > run.width { run.width = pen_width(pen) }
