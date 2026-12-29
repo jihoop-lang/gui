@@ -67,16 +67,18 @@ fn action(app: *App, i: i64, theme: Theme) -> bool {
 
 fn draw(app: *App) -> bool {
     let w = &app.w
+    let variant = app.variant
+    if variant < 0 || variant >= app.titles.len { return false }
     let theme = if app.dark { dark() } else { light() }
     let narrow = w.width < 500
     let pad = if narrow { 10 } else { 16 }
     let bar = if narrow { 56 } else { 68 }
     let art = ui.rect(pad, pad, w.width - pad * 2, w.height - pad - bar)
     if !ui.clear(w, theme.background) ||
-       !landscape.draw(w, app.grain, art, app.dark, app.variant) { return false }
+       !landscape.draw(w, app.grain, art, app.dark, variant) { return false }
     let center = w.height - bar / 2
-    let label = &app.titles[app.variant]
-    let number = &app.indices[app.variant]
+    let label = &app.titles[variant]
+    let number = &app.indices[variant]
     let control = if narrow { 42 } else { 126 }
     app.targets[0] = ui.rect(w.width - pad - control * 2 - 8, center - 18, control, 36)
     app.targets[1] = ui.rect(w.width - pad - control, center - 18, control, 36)

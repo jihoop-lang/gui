@@ -94,7 +94,9 @@ pub fn bgra() -> i64 {
     var data: [8]u32 = [0x80400000, 0xffffffff, 0xff214365, 0xffff0000,
                          0xff00ff00, 0xffffffff, 0xffff0000, 0xffffffff]
     let p = (&data) as *u8
-    if ui.upload_bgra(&w, &img, 4, 2, p, 32) || !ui.offscreen(&w, 5, 3) { return 1 }
+    expect(!ui.upload_bgra(&w, &img, 4, 2, p, 32))
+    expect(ui.offscreen(&w, 5, 3))
+    defer ui.close(&w)
     if ui.upload_bgra(&w, null, 4, 2, p, 32) || ui.upload_bgra(&w, &img, 4, 2, p, 31) ||
        ui.upload_bgra(&w, &img, 4, 2, null, 32) || ui.upload_bgra(&w, &img, 0, 1, p, 32) ||
        ui.upload_bgra(&w, &img, 9223372036854775807, 2, p, 32) || img.width != 0 { return 2 }
@@ -112,7 +114,6 @@ pub fn bgra() -> i64 {
        ui.blit(&w, first, dst) || ui.upload_bgra(&w, &first, 4, 2, p, 32) ||
        !ui.blit(&w, img, dst) || !ui.free_image(&w, img) ||
        !ui.present(&w) || pixel(&w, 2, 1) != 0xff123456u32 { return 6 }
-    ui.close(&w)
     0
 }
 

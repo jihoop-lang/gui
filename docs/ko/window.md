@@ -9,15 +9,15 @@
 추가하세요. 같은 창과 프레임을 공유합니다. jway 서버는 선택 사항입니다.
 
 Vulkan과 Wayland만 필요하면
-`jihoop add canvas git https://github.com/jihoop-lang/canvas.git tag v0.1.0`으로
-[canvas 0.1.0](https://github.com/jihoop-lang/canvas/tree/v0.1.0)을 추가하고
+`jihoop add canvas git https://github.com/jihoop-lang/canvas.git branch main`으로
+[canvas](https://github.com/jihoop-lang/canvas)를 추가하고
 `import canvas as ui`를 쓰세요. 여러 패키지에서 canvas를 쓰면 같은 커밋으로
 고정합니다. 이전에 `gui.vulkan`과 `gui.wayland`의 내부 모듈을 직접
 가져왔다면 해당 경로의 첫 부분을 `canvas`로 바꾸세요.
 
 ## 풍경 예제 실행
 
-Git과 [Jihoop 0.21.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
@@ -67,11 +67,6 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 ## 내 프로젝트에서 그리기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
-`v1.1.0` 버전으로 고정하려면 다음 명령을 실행하세요.
-
-```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.1.0
-```
 
 `project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
 [모듈](../../mod.jhp)을 가져옵니다. 기본 제공 글꼴을 쓰면 프로그램의

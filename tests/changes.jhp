@@ -38,8 +38,7 @@ pub fn test_icon() {
         let changes = ui.changes(h)
         if i == 1 || i == 3 { expect_equal(changes.len, 0) }
         if i == 2 {
-            expect_equal(changes.len, 1)
-            expect_equal(changes[0].area, control.bounds)
+            expect(changes.len == 1 && changes[0].area == control.bounds)
         }
     }
     ui.release(h)
@@ -64,26 +63,25 @@ pub fn test_rows() {
     var rows = [ui.item(5, "One"), ui.item(7, str(bytes[..])), ui.item(9, "Three")]
     rows[0].icon = ui.Symbol(symbols.Terminal)
     let list = frame(h, rows[..], 5, 0)
-    expect_equal(ui.changes(h).len, 1)
-    expect_equal(ui.changes(h)[0].area, list.bounds)
+    let initial = ui.changes(h)
+    expect(initial.len == 1 && initial[0].area == list.bounds)
     rows[2].title = "Hidden"
     frame(h, rows[..], 5, 10)
     expect_equal(ui.changes(h).len, 0)
     bytes[0] = 68
     frame(h, rows[..], 5, 20)
     let changes = ui.changes(h)
-    expect_equal(changes.len, 1)
-    expect_equal(changes[0].area, g.rect(20, 136, 260, 36))
-    expect_equal(changes[0].item, 7)
+    expect(changes.len == 1 && changes[0].area == g.rect(20, 136, 260, 36) && changes[0].item == 7)
     rows[0].icon = ui.Symbol(symbols.Branch)
     frame(h, rows[..], 5, 25)
-    expect_equal(ui.changes(h).len, 1)
-    expect_equal(ui.changes(h)[0].item, 5)
+    let icons = ui.changes(h)
+    expect(icons.len == 1 && icons[0].item == 5)
     frame(h, rows[..], 7, 30)
     expect_equal(ui.changes(h).len, 2)
     h.theme = ui.light()
     frame(h, rows[..], 7, 40)
-    expect_equal(ui.changes(h)[0].area, g.rect(20, 100, 260, 72))
+    let themed = ui.changes(h)
+    expect(themed.len > 0 && themed[0].area == g.rect(20, 100, 260, 72))
     ui.release(h)
 }
 
@@ -101,9 +99,8 @@ pub fn test_move() {
         let changes = ui.changes(h)
         if i == 1 { expect_equal(changes.len, 0) }
         else if i == 2 {
-            expect_equal(changes.len, 2)
-            expect_equal(changes[0].area, g.rect(20, 20, 260, 260))
-            expect_equal(changes[1].area, g.rect(40, 40, 220, 220))
+            expect(changes.len == 2 && changes[0].area == g.rect(20, 20, 260, 260) &&
+                   changes[1].area == g.rect(40, 40, 220, 220))
         } else { expect_equal(changes.len, 1) }
     }
     expect_equal(counter, 0)

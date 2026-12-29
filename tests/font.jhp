@@ -6,6 +6,7 @@ import std.file
 
 fn main() -> i64 {
     let a = mem.arena()
+    defer mem.release(a)
     let data = file.read(a, "assets/NanumGothic-Regular.ttf", 4000000)
     var face = zeroed(font.Face)
     let f = &face
@@ -57,6 +58,5 @@ fn main() -> i64 {
     g.data[12] = (id >> 8) as u8
     g.data[13] = id as u8
     if font.rasterize(a, f, id, 64, &m) { return 19 }
-    mem.release(a)
     0
 }

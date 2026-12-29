@@ -6,8 +6,9 @@ import std.build { Context, mkdir, read, write, replace_file }
 import std.string { to_c }
 import std.testing { expect, expect_equal, fail }
 import std.text { repeat }
+import std.vec
 
-struct Fixture { dir: *u8, loader: *files.Loader }
+struct Fixture { dir: str, loader: *files.Loader }
 
 fn fixture(ctx: *Context) -> *Fixture {
     let root = format(ctx.mem, f"{ctx.tmp}/A folder")
@@ -18,7 +19,7 @@ fn fixture(ctx: *Context) -> *Fixture {
     write(ctx, format(ctx.mem, f"{root}/Image.PNG"), read(ctx, "tests/data/rgba.png"))
     expect_equal(os_symlink("README.md", to_c(ctx.mem, format(ctx.mem, f"{root}/link"))), 0)
     let f = alloc_one(Fixture, ctx.mem)
-    f.dir = to_c(ctx.mem, root)
+    f.dir = root
     f.loader = alloc_one(files.Loader, ctx.mem)
     expect(files.start(f.loader))
     f
@@ -47,35 +48,42 @@ fn finish(f: *Fixture) -> *files.Job {
     result
 }
 
+fn first_row(c: *files.Catalog) -> ui.Item {
+    let rows = vec.view(c.rows)
+    if rows.len == 0 { fail("expected a visible entry"); return zeroed(ui.Item) }
+    rows[0]
+}
+
 // Unicode filtering, folder navigation, hidden files and sorting preserve stable entry IDs.
 pub fn test_catalog(ctx: *Context) {
     let f = fixture(ctx)
-    queue_browse(f, f.dir, "한글.txt", 50)
+    queue_browse(f, to_c(ctx.mem, f.dir), "한글.txt", 50)
     let job = finish(f)
     expect_equal(job.error, "")
     let c = &job.catalog
-    expect_equal(c.count, 5)
-    expect_equal(c.rows[0].title, "Inside")
+    expect_equal(c.rows.len, 5)
+    let first = first_row(c)
+    expect_equal(first.title, "Inside")
     let chosen = c.selected
     expect_equal(files.entry(c, chosen).row.title, "한글.txt")
-    let sub = files.folder_path(ctx.mem, c, c.rows[0].id)
-    expect_equal(str(sub), format(ctx.mem, f"{str(f.dir)}/Inside"))
+    let sub = files.folder_path(ctx.mem, c, first.id)
+    expect(sub != null && str(sub) == format(ctx.mem, f"{f.dir}/Inside"))
     files.filter(ctx.mem, c, "한글", false, files.Size)
-    expect_equal(c.count, 1)
+    expect_equal(c.rows.len, 1)
     expect_equal(c.selected, chosen)
     files.filter(ctx.mem, c, "", true, files.Recent)
-    expect_equal(c.count, 6)
+    expect_equal(c.rows.len, 6)
     expect_equal(c.selected, chosen)
     files.filter(ctx.mem, c, "readme", false, files.Name)
-    expect_equal(c.count, 1)
-    expect_equal(c.rows[0].title, "README.md")
+    expect_equal(c.rows.len, 1)
+    expect_equal(first_row(c).title, "README.md")
     files.filter(ctx.mem, c, "unmatched", false, files.Name)
-    expect_equal(c.count, 0)
+    expect_equal(c.rows.len, 0)
     expect_equal(c.selected, 0)
     expect_equal(files.display(ctx.mem, "line\nbreak\xff"), "line?break?")
     queue_browse(f, sub, null, 100)
     let next = finish(f)
-    expect_equal(next.catalog.count, 0)
+    expect_equal(next.catalog.rows.len, 0)
     expect_equal(next.error, "")
     files.release(next)
     files.release(job)
@@ -85,17 +93,17 @@ pub fn test_catalog(ctx: *Context) {
 // Decode a bounded image, split UTF-8 text and refuse links or a file replaced since the scan.
 pub fn test_preview(ctx: *Context) {
     let f = fixture(ctx)
-    queue_browse(f, f.dir, "README.md", 1)
+    queue_browse(f, to_c(ctx.mem, f.dir), "README.md", 1)
     let job = finish(f)
     let c = &job.catalog
     let file = files.entry(c, c.selected)
     expect(file != null)
     queue_preview(f, c, file)
     let text = finish(f)
-    expect_equal(text.lines.len, 2)
-    expect_equal(text.lines[1], "둘째")
+    let lines = text.lines
+    expect(lines.len == 2 && lines[1] == "둘째")
     files.release(text)
-    replace_file(ctx, format(ctx.mem, f"{str(f.dir)}/README.md"), "Changed")
+    replace_file(ctx, format(ctx.mem, f"{f.dir}/README.md"), "Changed")
     queue_preview(f, c, file)
     let changed = finish(f)
     expect(changed.error.len > 0 && changed.lines.len == 0)
@@ -119,13 +127,51 @@ pub fn test_preview(ctx: *Context) {
     files.stop(f.loader)
 }
 
+// Keep the root and three nearest folders while rebuilding the filtered sidebar.
+pub fn test_ancestors(ctx: *Context) {
+    let f = fixture(ctx)
+    let dir = format(ctx.mem, f"{f.dir}/a/b/c/d")
+    mkdir(ctx, format(ctx.mem, f"{dir}/.child"))
+    queue_browse(f, to_c(ctx.mem, dir), null, 1)
+    let job = finish(f)
+    expect_equal(job.error, "")
+    let c = &job.catalog
+    for hidden in [false, true, false] {
+        files.filter(ctx.mem, c, "", hidden, files.Name)
+        let rows = vec.view(c.folders)
+        expect_equal(rows.len, if hidden { 5 } else { 4 })
+        expect(rows.len >= 4 && rows[0].title == "File system" && rows[1].title == "b" &&
+               rows[2].title == "c" && rows[3].title == "d" && rows[3].id == c.current)
+        if hidden { expect(rows.len == 5 && rows[4].title == ".child") }
+    }
+    files.release(job)
+    files.stop(f.loader)
+}
+
+// Preserve empty lines, strip CRLF and replace isolated carriage returns with spaces.
+pub fn test_line_endings(ctx: *Context) {
+    let f = fixture(ctx)
+    replace_file(ctx, format(ctx.mem, f"{f.dir}/README.md"), "A\r\n\nB\rC\r")
+    queue_browse(f, to_c(ctx.mem, f.dir), "README.md", 1)
+    let job = finish(f)
+    let c = &job.catalog
+    queue_preview(f, c, files.entry(c, c.selected))
+    let preview = finish(f)
+    let lines = preview.lines
+    expect(lines.len == 3 && lines[0] == "A" && lines[1] == "" && lines[2] == "B C ")
+    files.release(preview)
+    files.release(job)
+    files.stop(f.loader)
+}
+
 // Finish only the newest request, including a file argument with a preselected row.
 pub fn test_queue(ctx: *Context) {
     let f = fixture(ctx)
-    let file = format(ctx.mem, f"{str(f.dir)}/long.txt")
+    let file = format(ctx.mem, f"{f.dir}/long.txt")
     write(ctx, file, repeat(ctx.mem, "안녕하세요", 1024))
-    queue_browse(f, f.dir, null, 1)
-    queue_browse(f, f.dir, "README.md", 100)
+    let dir = to_c(ctx.mem, f.dir)
+    queue_browse(f, dir, null, 1)
+    queue_browse(f, dir, "README.md", 100)
     queue_browse(f, to_c(ctx.mem, file), null, 200)
     expect(files.receive(f.loader) == null && files.busy(f.loader))
     let job = finish(f)
@@ -135,11 +181,11 @@ pub fn test_queue(ctx: *Context) {
     expect_equal(row.row.title, "long.txt")
     queue_preview(f, c, row)
     let preview = finish(f)
-    expect(preview.clipped && preview.lines.len == 1)
-    expect_equal(preview.lines[0].len, 8190)
+    let lines = preview.lines
+    expect(preview.clipped && lines.len == 1 && lines[0].len == 8190)
     files.release(preview)
     files.release(job)
-    queue_browse(f, to_c(ctx.mem, format(ctx.mem, f"{str(f.dir)}/absent")), null, 1)
+    queue_browse(f, to_c(ctx.mem, format(ctx.mem, f"{f.dir}/absent")), null, 1)
     let error = finish(f)
     expect(error.error.len != 0)
     files.release(error)

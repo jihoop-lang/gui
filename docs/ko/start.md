@@ -1,6 +1,6 @@
 # 화면 없이 풍경 그리기
 
-Git과 [Jihoop 0.21.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 gui 저장소의 예제에는 glibc 2.34 이상과 Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe로 소프트웨어 렌더링도 가능합니다.
 `jihoop install gui`로 예제를 설치하려면 [풍경 예제 실행](window.md#풍경-예제-실행)을 참고하세요.

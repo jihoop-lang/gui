@@ -20,7 +20,7 @@ If you match every `widgets.Icon` variant, add a case for `widgets.Symbol(icon)`
 
 ## Run
 
-Use Git and [Jihoop 0.21.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) or later.
 The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
@@ -78,8 +78,8 @@ Use `import gui as ui` for text, images and direct drawing. Add
 Both use the same window and the same frame. The server is optional.
 
 For Vulkan and Wayland alone, add
-[canvas 0.1.0](https://github.com/jihoop-lang/canvas/tree/v0.1.0)
-with `jihoop add canvas git https://github.com/jihoop-lang/canvas.git tag v0.1.0`
+[canvas](https://github.com/jihoop-lang/canvas)
+with `jihoop add canvas git https://github.com/jihoop-lang/canvas.git branch main`
 and use `import canvas as ui`. When mixing libraries, keep all canvas pins
 on one commit. Replace imports of the old private `gui.vulkan` and
 `gui.wayland` modules with their `canvas` counterparts.
@@ -87,11 +87,6 @@ on one commit. Replace imports of the old private `gui.vulkan` and
 ## Use in another project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.
-To pin the `v1.1.0` release, run
-
-```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.1.0
-```
 
 Commit `project.jhp` and `jihoop.lock` together. Import the
 [module](mod.jhp) with `import gui as ui`. If your application uses
@@ -272,9 +267,9 @@ Release the texture with `ui.free_image(&w, img)`.
 
 ## How a frame reaches the screen
 
-- [Vulkan](https://github.com/jihoop-lang/canvas/blob/v0.1.0/vulkan/mod.jhp) selects a graphics device, allocates images,
+- [Vulkan](https://github.com/jihoop-lang/canvas/blob/main/vulkan/mod.jhp) selects a graphics device, allocates images,
   buffers and descriptors, and records and fences each frame.
-  [Jihoop shader code](https://github.com/jihoop-lang/canvas/blob/v0.1.0/vulkan/shaders.jhp) emits SPIR-V words for an
+  [Jihoop shader code](https://github.com/jihoop-lang/canvas/blob/main/vulkan/shaders.jhp) emits SPIR-V words for an
   instanced triangle strip and an antialiased rounded-rectangle distance
   function. A premultiplied BGRA atlas holds white masks and color emoji.
 - [TrueType](font/mod.jhp) reads `glyf` outlines, simple and composite
@@ -285,7 +280,7 @@ Release the texture with `ui.free_image(&w, img)`.
   glyph may show a placeholder. A label that cannot fit can still fail
   preparation. Modern Hangul jamo are composed. Complex script shaping,
   bidi, hinting and CFF are outside this version.
-- [Wayland](https://github.com/jihoop-lang/canvas/blob/v0.1.0/wayland/mod.jhp) speaks the socket protocol, including
+- [Wayland](https://github.com/jihoop-lang/canvas/blob/main/wayland/mod.jhp) speaks the socket protocol, including
   xdg-shell, optional decorations, fractional scale and buffer releases.
   On compatible systems Vulkan draws directly into a linear XR24 DMA-BUF
   using the driver's row pitch. Devices without a renderable linear image

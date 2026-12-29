@@ -11,8 +11,8 @@ import std.file
 import std.path
 import std.slice
 import std.sort
-import std.string { to_c, view }
-import std.text { casefold_nfc, contains, ends_with }
+import std.string { from_c, to_c, view }
+import std.text { casefold_nfc, collect, contains, ends_with, lines }
 import std.thread
 import std.utf8
 import std.vec
@@ -32,8 +32,8 @@ pub struct Entry {
 
 pub struct Catalog {
     path: *u8, title: str, first: i64, entries: []*Entry, ordered: [var]*Entry
-    rows: [var]ui.Item, count: i64, selected: i64, order: Order, limited: bool
-    folders: [var]ui.Item, folder_count: i64, ancestors: []*u8, current: i64
+    rows: *vec.Vec(ui.Item), selected: i64, order: Order, limited: bool
+    folders: *vec.Vec(ui.Item), ancestors: []*u8, current: i64
 }
 
 pub struct Job {
@@ -94,6 +94,7 @@ pub fn folder_path(a: *mem.Arena, c: *Catalog, id: i64) -> *u8 {
 // Never use a display string to open a directory entry. Filenames can
 // contain control bytes and malformed UTF-8, including line breaks.
 pub fn display(a: *mem.Arena, name: *u8) -> str {
+    if name == null { return "" }
     let text = str(name)
     var out: *mem.Buffer = null
     var i = 0
@@ -173,8 +174,10 @@ pub fn filter(a: *mem.Arena, c: *Catalog, query: str, hidden: bool, order: Order
     }
     let key = casefold_nfc(a, query)
     var kept = false
-    c.count = 0
-    c.folder_count = c.ancestors.len
+    var first = 0
+    vec.clear(c.rows)
+    // The ancestors stay at the front across filters.
+    c.folders.len = c.ancestors.len
     for e in c.ordered {
         if !hidden && e.name[0] == '.' { continue }
         if e.info.kind == os.OS_DIRECTORY {
@@ -182,40 +185,39 @@ pub fn filter(a: *mem.Arena, c: *Catalog, query: str, hidden: bool, order: Order
             row.icon = ui.Folder
             row.level = c.ancestors.len
             row.branch = ui.Collapsed
-            c.folders[c.folder_count] = row
-            c.folder_count += 1
+            vec.push(c.folders, row)
         }
-        if key.len > 0 && !contains(str(e.key), key) { continue }
-        c.rows[c.count] = e.row
-        c.count += 1
+        if key.len > 0 && !contains(str(from_c(e.key)), key) { continue }
+        if c.rows.len == 0 { first = e.row.id }
+        vec.push(c.rows, e.row)
         if c.selected == e.row.id { kept = true }
     }
-    if !kept { c.selected = if c.count == 0 { 0 } else { c.rows[0].id } }
+    if !kept { c.selected = first }
 }
 
 fn parents(a: *mem.Arena, c: *Catalog, folders: i64) {
     // Keep the root and the final three ancestors for narrow sidebars.
-    var pathnames = zeroed([4]*u8)
-    pathnames[0] = c.path
-    var n = 1
-    while n < 3 && !equal(pathnames[n - 1], "/") {
-        pathnames[n] = path.dir(a, pathnames[n - 1])
-        n += 1
+    var paths = zeroed([4]*u8)
+    var start = paths.len - 1
+    var dir = c.path
+    while start > 0 && !equal(dir, "/") {
+        paths[start] = dir
+        start -= 1
+        dir = path.dir(a, dir)
     }
-    if !equal(pathnames[n - 1], "/") { pathnames[n] = "/"; n += 1 }
-    let paths = mem.alloc_array(*u8, a, n)
-    c.folders = slice_from(mem.alloc_array(ui.Item, a, folders + n), folders + n)
-    for i in 0..n {
-        paths[i] = pathnames[n - i - 1]
-        let title: str = if i == 0 { "File system" } else { display(a, path.base(paths[i])) }
+    paths[start] = "/"
+    c.ancestors = slice.clone(a, paths[start..])
+    c.folders = vec.new(ui.Item, a)
+    vec.reserve(c.folders, folders + c.ancestors.len)
+    for i, name in c.ancestors {
+        let title: str = if i == 0 { "File system" } else { display(a, path.base(name)) }
         var row = ui.item(c.first + c.entries.len + i, title)
         row.level = i
         row.branch = ui.Expanded
         row.icon = ui.Folder
-        c.folders[i] = row
+        vec.push(c.folders, row)
+        c.current = row.id
     }
-    c.ancestors = slice_from(paths, n)
-    c.current = c.folders[n - 1].id
 }
 
 fn scan(j: *Job) {
@@ -261,41 +263,42 @@ fn scan(j: *Job) {
     c.entries = vec.view(entries)
     c.ordered = slice.clone(a, c.entries)
     sort.by(c.ordered, earlier)
-    c.rows = slice_from(mem.alloc_array(ui.Item, a, entries.len), entries.len)
+    c.rows = vec.new(ui.Item, a)
+    vec.reserve(c.rows, entries.len)
     parents(a, c, folders)
     filter(a, c, "", j.name != null && j.name[0] == '.', Name)
 }
 
 fn read_text(j: *Job, fd: i64) {
-    let data = mem.alloc(j.arena, MAX_TEXT)
+    let data = mem.alloc_slice(u8, j.arena, MAX_TEXT)
     var n = 0
-    while n < MAX_TEXT {
-        let got = os.os_read(fd, data + n, MAX_TEXT - n)
+    while n < data.len {
+        let got = os.os_read(fd, &data[n], data.len - n)
         if got == -4 { continue }
-        if got < 0 { j.error = "Could not read this file"; return }
         if got == 0 { break }
-        n += got
+        let end = n + got
+        if end < n || end > data.len { j.error = "Could not read this file"; return }
+        n = end
     }
-    let lines = vec.new(str, j.arena)
-    var start = 0
-    var i = 0
-    while i < n {
-        let cp = utf8.decode(data + i, n - i)
-        if !cp.valid && n == MAX_TEXT && i + 4 >= n { j.clipped = true; break }
+    let text = data[..n]
+    var through = 0
+    for i in 0..text.len {
+        if i < through { continue }
+        let cp = utf8.decode_at(text, i)
+        if !cp.valid && n == MAX_TEXT && i + 4 >= n {
+            j.lines = collect(j.arena, lines(str(text[..i])))
+            j.clipped = true
+            return
+        }
         if !cp.valid || (cp.code != 9 && cp.code != 10 && cp.code != 13 && !tui.printable(cp.code)) {
             j.error = "Binary file"
             return
         }
-        if cp.code == 10 {
-            let end = if i > start && data[i-1] == 13 { i - 1 } else { i }
-            vec.push(lines, str(slice_from(data + start, end - start)))
-            start = i + 1
-        } else if cp.code == 13 && (i + 1 >= n || data[i+1] != 10) { data[i] = 32 }
-        i += cp.width
+        if cp.code == 13 && (i + 1 >= text.len || text[i+1] != 10) { text[i] = 32 }
+        through = i + cp.width
     }
-    if i > start { vec.push(lines, str(slice_from(data + start, i - start))) }
-    j.lines = vec.view(lines)
-    j.clipped = j.clipped || j.expected.size > n
+    j.lines = collect(j.arena, lines(str(text)))
+    j.clipped = j.expected.size > n
 }
 
 fn read_preview(j: *Job) {

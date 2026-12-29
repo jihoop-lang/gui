@@ -14,9 +14,7 @@ struct Visual { data: Appearance, next: *Visual }
 
 fn saved(f: *Frame, text: str) -> str {
     if text.len == 0 { return "" }
-    let data = mem.alloc(f.arena, text.len)
-    for i, byte in text { data[i] = byte }
-    str(slice_from(data, text.len))
+    str(clone(u8, f.arena, text))
 }
 
 fn describe(s: *State, x: i64, y: i64) -> Info {
@@ -32,15 +30,26 @@ fn describe(s: *State, x: i64, y: i64) -> Info {
     zeroed(Info)
 }
 
+struct Changes { entries: [64]Change, count: i64 }
+
+fn recorded(list: *Changes) -> []Change {
+    let count = list.count
+    if count <= 0 { return list.entries[..0] }
+    if count >= list.entries.len { return list.entries[..] }
+    list.entries[..count]
+}
+
 fn mark(f: *Frame, id: i64, item: i64, r: g.Rect) {
     if r.width <= 0 || r.height <= 0 { return }
     let change = Change { id, item, area: r }
-    for i in 0..f.count_changes {
-        if f.changes[i] == change { return }
+    let list = &f.changes
+    let entries = recorded(list)
+    for prior in entries {
+        if prior == change { return }
     }
-    if f.count_changes == f.changes.len {
+    if entries.len >= list.entries.len {
         // Keep a bounded list. Coalesce excess changes into its last slot.
-        let last = &f.changes[f.count_changes - 1]
+        let last = &list.entries[list.entries.len - 1]
         let a = last.area
         let x = min(a.x, r.x)
         let y = min(a.y, r.y)
@@ -49,8 +58,8 @@ fn mark(f: *Frame, id: i64, item: i64, r: g.Rect) {
         last.area = g.rect(x, y, max(a.x + a.width, r.x + r.width) - x, max(a.y + a.height, r.y + r.height) - y)
         return
     }
-    f.changes[f.count_changes] = change
-    f.count_changes += 1
+    list.entries[entries.len] = change
+    list.count = entries.len + 1
 }
 
 fn changed(f: *Frame, a: *Appearance) { mark(f, a.id, a.row.id, a.clip) }
@@ -73,13 +82,13 @@ fn record_rows(s: *State, v: *View) {
     let f = &s.current
     let range = visible_rows(v)
     let clip = g.intersect(inset(v.bounds, v.pad), v.clip)
-    for i in range.first..range.end {
+    for i, row in visible_items(v.rows, range) {
         var a = zeroed(Appearance)
         a.kind = v.kind
         a.id = v.id
-        a.bounds = item_box(v, i)
+        a.bounds = item_box(v, range.first + i)
         a.clip = g.intersect(clip, a.bounds)
-        a.row = v.rows[i]
+        a.row = row
         a.row.title = saved(f, a.row.title)
         a.row.detail = saved(f, a.row.detail)
         a.row.trailing = saved(f, a.row.trailing)
@@ -147,7 +156,7 @@ fn capture(s: *State) {
     f.overlay = s.inspect
     f.theme = s.theme
     f.scale = if s.window == null { 120 } else { s.window.scale }
-    f.count_changes = 0
+    f.changes.count = 0
     f.first_record = null
     f.last_record = null
     f.cursor = old.first_record
@@ -161,7 +170,7 @@ fn capture(s: *State) {
         f.cursor = f.cursor.next
     }
     if f.incomplete || old.incomplete || !old.recorded || old.theme != f.theme || old.scale != f.scale || old.root.clip != f.root.clip {
-        f.count_changes = 0
+        f.changes.count = 0
         if old.recorded { mark(f, 0, 0, old.root.clip) }
         mark(f, 0, 0, f.root.clip)
     }

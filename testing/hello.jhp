@@ -1,21 +1,35 @@
 // Run the interaction as a separate command so the calling test can inspect
 // validation messages from the compositor and the GUI client together.
 import "../../jway/automation.jhp" as way
+import std.arena { release }
 import std.task { context, read }
-import std.testing { expect, expect_equal }
+import std.testing { expect, expect_equal, fail }
+
+fn pixels(image: str, start: i64, end: i64) -> str {
+    if start < 0 || end < start || end > image.len {
+        fail("frame is missing expected pixels")
+        return ""
+    }
+    image[start..end]
+}
 
 // Exclude the toolbar, whose hover and focus change during navigation.
-fn art(image: str) -> str { image[..864 * 536 * 4] }
+fn art(image: str) -> str { pixels(image, 0, 864 * 536 * 4) }
 
 fn main(argc: i64, argv: **u8) {
     let ctx = context(argc, argv)
-    let dark = read(ctx, "out/dark.bmp")[54..]
-    let light = read(ctx, "out/light.bmp")[54..]
+    defer release(ctx.mem)
+    let args = ctx.args
+    if args.len != 2 { fail("expected a client and transport"); return }
+    let dark_bmp = read(ctx, "out/dark.bmp")
+    let light_bmp = read(ctx, "out/light.bmp")
+    let dark = pixels(dark_bmp, 54, dark_bmp.len)
+    let light = pixels(light_bmp, 54, light_bmp.len)
     expect(dark != light && dark.len == 864 * 604 * 4)
     var options = zeroed(way.Options)
-    options.dma = ctx.args[1] == "dma"
+    options.dma = args[1] == "dma"
     let d = way.open(ctx, 1280, 960, options)
-    let app = way.launch(d, [ctx.args[0]])
+    let app = way.launch(d, [args[0]])
     let w = way.window(d, "Jihoop GUI", app)
     let initial = way.info(w)
     expect(initial.width == 864 && initial.height == 604 && initial.focused)
@@ -44,7 +58,7 @@ fn main(argc: i64, argv: **u8) {
     let screen = way.output(d)
     for row in 0..604 {
         let at = ((120 + row) * d.width + 96) * 4
-        expect_equal(screen[at..at + 3456], dusk[row * 3456..(row + 1) * 3456])
+        expect_equal(pixels(screen, at, at + 3456), pixels(dusk, row * 3456, (row + 1) * 3456))
     }
     for size in [[848, 409], [340, 240], [980, 675]] {
         let frame = way.resize(w, size[0], size[1])

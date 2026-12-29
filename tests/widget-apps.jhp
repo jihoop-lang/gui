@@ -87,7 +87,7 @@ pub fn test_snapshot(ctx: *Context) {
     let bmp = read(ctx, shot)
     expect_equal(bmp.len, 54 + 1152 * 720 * 4)
     let red = 54 + (180 * 1152 + 860) * 4
-    expect_equal(bmp[red..red+4], "\0\0\xff\xff")
+    expect_equal(px.rgb(bmp, red), 0xff0000)
 }
 
 fn color(w: *way.Window, x: i64, y: i64, rgb: i64) {

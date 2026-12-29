@@ -142,12 +142,12 @@ fn draw_rows(s: *State, v: *View, box: g.Rect) -> bool {
     let w = s.window
     if v.kind == Tabs && !g.fill(w, g.rect(box.x, box.y + box.height - 1, box.width, 1), s.theme.edge) { return false }
     let range = visible_rows(v)
-    for i in range.first..range.end {
-        let area = item_box(v, i)
+    for i, row in visible_items(v.rows, range) {
+        let area = item_box(v, range.first + i)
         let clip = g.intersect(area, box)
         if clip.width == 0 || clip.height == 0 { continue }
         if !g.clip(w, clip) { return false }
-        let ok = draw_item(s, v, v.rows[i], area)
+        let ok = draw_item(s, v, row, area)
         if !g.unclip(w) || !ok { return false }
     }
     true

@@ -335,6 +335,21 @@ fn paint(w: *g.Window, f: *Field, label: *g.Label, box: g.Rect, focused: bool, t
     true
 }
 
+fn display_text(a: *mem.Arena, f: *Field, focused: bool, hint: str) -> *u8 {
+    let text = mem.buffer(a)
+    let input = value(f)
+    if focused && f.pending.len > 0 {
+        let lo = first(f)
+        let hi = last(f)
+        if lo < 0 || hi < lo || hi > input.len { return null }
+        append(text, input[..lo])
+        append(text, view(f.pending))
+        append(text, input[hi..])
+    } else if input.len > 0 { append(text, input) }
+    else { append(text, hint) }
+    mem.as_c_string(text)
+}
+
 // Paint inside the caller's frame. An unfocused preview never becomes
 // part of the committed query or dictates the width of the empty hint.
 pub fn draw_field(w: *g.Window, f: *Field, box: g.Rect, face: *g.Face, pixels: i64,
@@ -350,15 +365,9 @@ pub fn draw_field(w: *g.Window, f: *Field, box: g.Rect, face: *g.Face, pixels: i
     let area = g.rect(box.x + pad, box.y, box.width - 2 * pad, box.height)
     if !g.clip(w, area) { return false }
     let temp = mem.arena()
-    let text = mem.buffer(temp)
-    if focused && f.pending.len > 0 {
-        append(text, value(f)[..first(f)])
-        append(text, view(f.pending))
-        append(text, value(f)[last(f)..])
-    } else if f.input.len > 0 { append(text, value(f)) }
-    else { append(text, hint) }
+    let text = display_text(temp, f, focused, hint)
     var label = zeroed(g.Label)
-    let ok = g.prepare(w, &label, face, pixels, mem.as_c_string(text)) && paint(w, f, &label, area, focused, theme)
+    let ok = g.prepare(w, &label, face, pixels, text) && paint(w, f, &label, area, focused, theme)
     g.release(&label)
     mem.release(temp)
     g.unclip(w) && (ok || g.atlas_full(w))

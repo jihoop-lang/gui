@@ -2,6 +2,7 @@ import "egl.jhp" { check_frame }
 import libjihoop.linux { os_close, os_read, os_wait_fd, POLLIN }
 import libjihoop.socket { pair, receive, send_all }
 import std.process
+import std.arena { release }
 import std.task { Context, command, context }
 import std.testing { expect, expect_equal, fail }
 
@@ -27,7 +28,10 @@ fn frame(ctx: *Context, socket: i64) {
 // Validate six exported frames independently and acknowledge each before reuse.
 fn main(argc: i64, argv: **u8) {
     let ctx = context(argc, argv)
-    let producer = ctx.args[0]
+    defer release(ctx.mem)
+    let args = ctx.args
+    if args.len != 1 { fail("expected a producer"); return }
+    let producer = args[0]
     var fds = zeroed([2]i32)
     expect_equal(pair(&fds), 0)
     var cmd = command(ctx, [producer])

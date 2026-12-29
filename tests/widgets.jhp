@@ -4,7 +4,7 @@ import "../icons.jhp" as symbols
 import std.arena as mem
 import std.string { to_c }
 import std.text { repeat }
-import std.testing { expect, expect_equal }
+import std.testing { expect, expect_equal, fail }
 
 type Action = Pick(i64) | Changed
 fn choose(id: i64) -> Action { Pick(id) }
@@ -137,6 +137,7 @@ pub fn test_ellipsis() {
         for width in 0..title.width {
             let text = g.ellipsize(a, &title, width)
             if text.len == 0 { continue }
+            if text.len < 3 { fail("missing ellipsis"); continue }
             expect(text[text.len - 3..] == "…")
             let prefix = text[..text.len - 3]
             expect(prefix != "AV\t한e" && prefix != "AV\t한é👩" && prefix != "AV\t한é👩‍")

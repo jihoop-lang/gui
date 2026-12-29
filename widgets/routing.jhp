@@ -12,14 +12,17 @@ fn item_box(v: *View, i: i64) -> g.Rect {
 fn item_at(v: *View, x: i64, y: i64) -> i64 {
     let box = inset(v.bounds, v.pad)
     if !collection(v) || !g.contains(box, x, y) { return 0 }
+    let rows = v.rows
     if v.kind == Tabs {
-        for i in 0..v.rows.len {
-            if g.contains(item_box(v, i), x, y) { return v.rows[i].id }
+        for i, row in rows {
+            if g.contains(item_box(v, i), x, y) { return row.id }
         }
         return 0
     }
-    let i = (y - box.y + v.offset) / v.row_height
-    if i < v.rows.len { v.rows[i].id } else { 0 }
+    let height = v.row_height
+    if height <= 0 { return 0 }
+    let i = (y - box.y + v.offset) / height
+    if i >= 0 && i < rows.len { rows[i].id } else { 0 }
 }
 
 fn hit(s: *State, x: i64, y: i64, scroll: bool) -> *View {
@@ -139,11 +142,21 @@ fn selected(comptime A: type, h: *Host(A), v: *View, id: i64, open: bool) -> Rep
     send(h, v, Select, id)
 }
 
+fn row_id(rows: []Item, i: i64) -> i64 {
+    if rows.len == 0 { return 0 }
+    if i < 0 { return rows[0].id }
+    if i >= rows.len { return rows[rows.len - 1].id }
+    rows[i].id
+}
+
 fn navigate(comptime A: type, h: *Host(A), v: *View, code: i64) -> Reply(A) {
     if !collection(v) || !focusable(&h.state.current, v) { return Ignored }
-    let n = v.rows.len
+    let rows = v.rows
+    let n = rows.len
     var i = v.selected_index
-    let page = max(1, inset(v.bounds, v.pad).height / v.row_height)
+    let height = v.row_height
+    if height <= 0 { return Ignored }
+    let page = max(1, inset(v.bounds, v.pad).height / height)
     if code == g.UP || (v.kind == Tabs && code == g.LEFT) { i = if i < 0 { n - 1 } else { i - 1 } }
     else if code == g.DOWN || (v.kind == Tabs && code == g.RIGHT) { i += 1 }
     else if code == g.HOME { i = 0 }
@@ -152,8 +165,7 @@ fn navigate(comptime A: type, h: *Host(A), v: *View, code: i64) -> Reply(A) {
     else if code == g.PAGE_UP { i -= page }
     else if code == 13 { return selected(h, v, if i < 0 { 0 } else { v.selected }, true) }
     else { return Ignored }
-    if n <= 0 { return Used }
-    selected(h, v, v.rows[clamp(i, 0, n - 1)].id, false)
+    selected(h, v, row_id(rows, i), false)
 }
 
 fn edit_field(comptime A: type, h: *Host(A), v: *View, e: g.Event) -> Reply(A) {
@@ -283,7 +295,9 @@ fn thumb(v: *View) -> g.Rect {
     let length = max_scroll(v)
     if length <= 0 || box.width < 10 || box.height < 20 { return zeroed(g.Rect) }
     let track = box.height - 4
-    let size = clamp(track * box.height / (box.height + length), 16, track)
+    let total = box.height + length
+    if total <= 0 { return zeroed(g.Rect) }
+    let size = clamp(track * box.height / total, 16, track)
     let y = box.y + 2 + v.offset * (track - size) / length
     g.rect(box.x + box.width - 5, y, 3, size)
 }
@@ -306,9 +320,12 @@ fn pointer(comptime A: type, h: *Host(A), e: g.Event, x: i64, y: i64, down: bool
     s.inside = true
     if down {
         if !equal(s.previous_click, key) { s.previous_click = zeroed(Hit) }
-        if popup != null && !g.contains(popup.children[1].clip, x, y) {
-            s.capture = true
-            return send(h, popup, Dismiss, 0)
+        if popup != null {
+            let children = popup.children
+            if children.len < 2 || !g.contains(children[1].clip, x, y) {
+                s.capture = true
+                return send(h, popup, Dismiss, 0)
+            }
         }
         let track = hit(s, x, y, true)
         if track != null {

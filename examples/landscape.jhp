@@ -130,6 +130,8 @@ fn sky(s: *Scene) -> bool {
 fn height(profile: [13]i64, x: i64, width: i64) -> f32 {
     let at = (x * 12) as f32 / width as f32
     let i = at as i64
+    if i < 0 { return profile[0] as f32 }
+    if i >= profile.len - 1 { return profile[profile.len - 1] as f32 }
     let t = at - i as f32
     profile[i] as f32 + (profile[i + 1] - profile[i]) as f32 * t
 }

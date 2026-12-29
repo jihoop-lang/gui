@@ -15,6 +15,7 @@ import std.path
 import std.string { to_c }
 import std.text { starts_with }
 import std.time { monotonic_ns }
+import std.vec
 
 const PATH = 1
 const SEARCH = 2
@@ -88,12 +89,15 @@ fn navigate(s: *App, dir: *u8, preferred: *u8) {
 fn location(s: *App) {
     let c = catalog(s)
     if c == null { return }
-    var label = c.title
-    if s.home != null && s.home[0] == '/' {
-        let home = str(s.home)
-        if label == home { label = "~" }
-        else if starts_with(label, home) && label.len > home.len && label[home.len] == '/' {
-            let rest = label[home.len..]
+    let title = c.title
+    let dir = s.home
+    var label = title
+    if dir != null && dir[0] == '/' {
+        let home = str(dir)
+        let n = home.len
+        if title == home { label = "~" }
+        else if n > 0 && n < title.len && title[n] == '/' && starts_with(title, home) {
+            let rest = title[n..]
             label = format(s.host.frame, f"~{rest}")
         }
     }
@@ -271,7 +275,7 @@ fn header(s: *App, h: *ui.Host(Action)) -> *ui.View {
 fn folders(s: *App, h: *ui.Host(Action)) -> *ui.View {
     let c = catalog(s)
     var rows = zeroed([]ui.Item)
-    if c != null { rows = c.folders[..c.folder_count] }
+    if c != null { rows = vec.view(c.folders) }
     let tree = ui.single_click(ui.tree(h, FOLDERS, rows, s.folder, highlight))
     ui.on_open(h, tree, visit)
     let message: str = if s.hidden { "Ctrl+H   Hide hidden files" } else { "Ctrl+H   Show hidden files" }
@@ -285,7 +289,7 @@ fn folders(s: *App, h: *ui.Host(Action)) -> *ui.View {
 fn entries(s: *App, h: *ui.Host(Action), compact: bool) -> *ui.View {
     let c = catalog(s)
     var rows = zeroed([]ui.Item)
-    if c != null { rows = c.rows[..c.count] }
+    if c != null { rows = vec.view(c.rows) }
     let query = ui.text_field(h, SEARCH, s.query, "Search this folder", Filter)
     let current = if c == null { 0 } else { c.selected }
     let table = ui.table(h, ENTRIES, rows, current, choose)
@@ -330,10 +334,11 @@ fn content(s: *App, h: *ui.Host(Action), e: *files.Entry, enlarged: bool) -> *ui
     } else if s.image.id != 0 {
         body = ui.padding(ui.version(ui.picture(h, s.image), s.image.id), 8)
     } else if preview != null && preview.lines.len > 0 {
-        let n = if preview.lines.len > 120 { 120 } else { preview.lines.len }
-        let lines = mem.alloc_array(*ui.View, h.frame, n)
-        for i in 0..n { lines[i] = ui.font(ui.label(h, preview.lines[i]), if enlarged { 16 } else { 13 }, false) }
-        let column = ui.spacing(ui.column(h, slice_from(lines, n)), 3)
+        let text = preview.lines
+        let shown = if text.len > 120 { text[..120] } else { text }
+        let lines = mem.alloc_slice(*ui.View, h.frame, shown.len)
+        for i, line in shown { lines[i] = ui.font(ui.label(h, line), if enlarged { 16 } else { 13 }, false) }
+        let column = ui.spacing(ui.column(h, lines), 3)
         body = ui.padding(ui.scroll(h, if enlarged { 45 } else { e.row.id }, column), 12)
     } else if e != null { body = ui.center(h, note(h, "Empty file")) }
     ui.stack(h, [bg, body])
@@ -406,8 +411,8 @@ fn footer(s: *App, h: *ui.Host(Action)) -> *ui.View {
     if s.loading { status = "Reading folder…" }
     else if status.len == 0 && c != null {
         let count = c.entries.len
-        if c.limited { status = format(h.frame, f"{c.count} shown from the first {count} items") }
-        else if c.count != count { status = format(h.frame, f"{c.count} of {count} items") }
+        if c.limited { status = format(h.frame, f"{c.rows.len} shown from the first {count} items") }
+        else if c.rows.len != count { status = format(h.frame, f"{c.rows.len} of {count} items") }
         else if count == 1 { status = "1 item" }
         else { status = format(h.frame, f"{count} items") }
     }

@@ -7,6 +7,7 @@ import "style.jhp" { Theme }
 import "field.jhp" { Field, Edit, Changed, Unhandled, PasteUnavailable, edit, value, draw_field, retire, late_input }
 import "animation.jhp" { Tween, sample, animating, retarget, EaseOut }
 import std.arena as mem
+import std.slice { clone }
 import std.string { hash, to_c, view }
 import std.bytes { ascii_lower }
 import std.hashmap
@@ -58,7 +59,7 @@ struct Frame {
     count: i64, failed: bool
     theme: Theme, scale: i64, recorded: bool, overlay: bool, incomplete: bool
     first_record: *Visual, last_record: *Visual, cursor: *Visual
-    changes: [64]Change, count_changes: i64
+    changes: Changes
 }
 
 struct State {
@@ -71,7 +72,7 @@ struct State {
     inspect: bool, paused: bool, wall: i64, offset: i64
     metrics: g.Stats
     visible: g.Region, repaired: g.Region, last_scale: i64
-    snapshot: [64]Change, snapshot_count: i64
+    snapshot: Changes
 }
 
 type Trigger = Activate | Select | Open | Shortcut | Submit | Dismiss
@@ -191,9 +192,7 @@ pub fn with_icon(v: *View, icon: icons.Icon) -> *View {
 fn group(comptime A: type, h: *Host(A), kind: Kind, id: i64, children: []*View) -> *View {
     let v = node(h, kind, id)
     // Array literals passed by the view function do not outlive that call.
-    let list = mem.alloc_array(*View, h.frame, children.len)
-    for i, child in children { list[i] = child }
-    v.children = slice_from(list, children.len)
+    v.children = clone(h.frame, children)
     v
 }
 
@@ -396,7 +395,7 @@ pub fn inspect(comptime A: type, h: *Host(A), x: i64, y: i64) -> Info {
 pub fn changes(comptime A: type, h: *Host(A)) -> []Change {
     let f = &h.state.current
     capture(h.state)
-    f.changes[..f.count_changes]
+    recorded(&f.changes)
 }
 
 // Opt in only if the owner reports changes to the rest of the scene too.
@@ -408,9 +407,9 @@ pub fn report_damage(comptime A: type, h: *Host(A)) -> bool {
     capture(s)
     if s.previous.overlay && !g.damage(h.window, s.previous.root.clip) { return false }
     if f.overlay { return g.damage(h.window, f.root.clip) }
-    if f.count_changes == 0 { return g.damage(h.window, zeroed(g.Rect)) }
-    for i in 0..f.count_changes {
-        if !g.damage(h.window, f.changes[i].area) { return false }
+    if f.changes.count == 0 { return g.damage(h.window, zeroed(g.Rect)) }
+    for change in recorded(&f.changes) {
+        if !g.damage(h.window, change.area) { return false }
     }
     true
 }
@@ -418,9 +417,7 @@ pub fn report_damage(comptime A: type, h: *Host(A)) -> bool {
 // Copy small inline models into this frame. Long virtualized lists can
 // instead borrow a stable model from the application until the next begin.
 pub fn items(comptime A: type, h: *Host(A), rows: []Item) -> []Item {
-    let entries = mem.alloc_array(Item, h.frame, rows.len)
-    for i, row in rows { entries[i] = row }
-    slice_from(entries, rows.len)
+    clone(h.frame, rows)
 }
 
 pub fn row_height(v: *View, height: i64) -> *View { v.row_height = height; v }

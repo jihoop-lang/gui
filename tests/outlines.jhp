@@ -5,7 +5,9 @@ import std.io *
 
 fn main(argc: i64, argv: **u8) -> i64 {
     let a = mem.arena()
+    defer mem.release(a)
     let scratch = mem.arena()
+    defer mem.release(scratch)
     let source = if argc > 1 { argv[1] } else { "assets/NanumGothic-Regular.ttf" }
     let f = font.load(a, source, 0)
     if f == null { return 1 }
@@ -32,7 +34,5 @@ fn main(argc: i64, argv: **u8) -> i64 {
     print(" composites, ")
     print_int(vertices)
     println(" points")
-    mem.release(scratch)
-    mem.release(a)
     0
 }

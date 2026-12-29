@@ -105,6 +105,8 @@ pub fn release(label: *Label) {
 pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *u8) -> bool {
     let t = cache(w)
     if t == null || face == null || text == null || pixels < 1 || pixels > 512 { return false }
+    let scale = w.scale
+    if scale <= 0 { return false }
     let n = length(text)
     if n > 1048576 { return false }
     var next = zeroed(Label)
@@ -113,16 +115,16 @@ pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *
     next.face = face
     next.size = pixels
     next.source = mem.substring(next.arena, text, n)
-    next.scale = w.scale
+    next.scale = scale
     next.generation = t.generation
     let fallback = label_fallback(w, face)
-    if !layout_with_fallback(next.arena, t.sheet, face, fallback, scaled(pixels, w.scale), text, n, &next.run) {
+    if !layout_with_fallback(next.arena, t.sheet, face, fallback, scaled(pixels, scale), text, n, &next.run) {
         release(&next)
         return false
     }
-    next.width = (next.run.width * 120 + w.scale - 1) / w.scale
-    next.height = (next.run.height * 120 + w.scale - 1) / w.scale
-    next.baseline = (next.run.baseline * 120 + w.scale / 2) / w.scale
+    next.width = (next.run.width * 120 + scale - 1) / scale
+    next.height = (next.run.height * 120 + scale - 1) / scale
+    next.baseline = (next.run.baseline * 120 + scale / 2) / scale
     release(label)
     *label = next
     true
@@ -146,7 +148,9 @@ pub fn atlas_full(w: *Window) -> bool {
 // after a scale or atlas change, just as for label.width. An offset inside
 // a composed glyph advances to the next placement. End offsets use width.
 pub fn caret_x(label: *Label, byte: i64) -> i64 {
-    if label == null || label.owner == null || label.scale <= 0 || byte <= 0 { return 0 }
+    if label == null || label.owner == null || byte <= 0 { return 0 }
+    let scale = label.scale
+    if scale <= 0 { return 0 }
     let t = cache(label.owner)
     if t == null || label.generation != t.generation { return 0 }
     var lo = 0
@@ -157,7 +161,7 @@ pub fn caret_x(label: *Label, byte: i64) -> i64 {
     }
     if lo == label.run.count { return label.width }
     let p = label.run.items + lo
-    ((p.x - p.glyph.left) * 120 + label.scale / 2) / label.scale
+    ((p.x - p.glyph.left) * 120 + scale / 2) / scale
 }
 
 include "elision.jhp"
@@ -257,8 +261,10 @@ pub fn cell_text(w: *Window, style: CellFont, cell: Rect, data: *u8, bytes: i64,
             return stroke(w, cell, 0, 1.0, ink)
         }
         let advance = (glyph.advance + 0.5f32) as i64
-        let line = ((f.ascent - f.descent) * px + f.em / 2) / f.em
-        let baseline = (area.height - line) / 2 + (f.ascent * px + f.em / 2) / f.em
+        let em = f.em
+        if em <= 0 { return false }
+        let line = ((f.ascent - f.descent) * px + em / 2) / em
+        let baseline = (area.height - line) / 2 + (f.ascent * px + em / 2) / em
         var x = (area.width - advance) / 2 + glyph.left
         if advance == 0 || x < 0 || x + glyph.width > area.width { x = (area.width - glyph.width) / 2 }
         let box = rect(area.x + x, area.y + baseline + glyph.top, glyph.width, glyph.height)

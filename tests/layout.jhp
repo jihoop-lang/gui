@@ -67,3 +67,16 @@ pub fn test_visible() {
     expect_equal(ui.visible(list).end, 1000)
     ui.release(h)
 }
+
+// Reject a zero column count or a changed view kind that needs a second child.
+pub fn test_shape() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    defer ui.release(h)
+    let area = g.rect(0, 0, 90, 72)
+    ui.begin(h, 0)
+    expect(!ui.layout(h, ui.grid(h, 0, [ui.space(h)]), area))
+    ui.begin(h, 1)
+    let panel = ui.scroll(h, 7, ui.space(h))
+    panel.kind = ui.Split
+    expect(!ui.layout(h, panel, area))
+}

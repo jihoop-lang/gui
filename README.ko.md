@@ -21,7 +21,7 @@ Jihoop으로 Wayland 앱을 만듭니다. 행과 열, 목록과 대화상자로 
 
 ## 실행
 
-Git과 [Jihoop 0.21.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
@@ -76,8 +76,8 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 추가하세요. 같은 창과 프레임을 공유합니다. jway 서버는 선택 사항입니다.
 
 Vulkan과 Wayland만 필요하면
-`jihoop add canvas git https://github.com/jihoop-lang/canvas.git tag v0.1.0`으로
-[canvas 0.1.0](https://github.com/jihoop-lang/canvas/tree/v0.1.0)을 추가하고
+`jihoop add canvas git https://github.com/jihoop-lang/canvas.git branch main`으로
+[canvas](https://github.com/jihoop-lang/canvas)를 추가하고
 `import canvas as ui`를 쓰세요. 여러 패키지에서 canvas를 쓰면 같은 커밋으로
 고정합니다. 이전에 `gui.vulkan`과 `gui.wayland`의 내부 모듈을 직접
 가져왔다면 해당 경로의 첫 부분을 `canvas`로 바꾸세요.
@@ -85,11 +85,6 @@ Vulkan과 Wayland만 필요하면
 ## 다른 패키지에서 사용하기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
-`v1.1.0` 버전으로 고정하려면 다음 명령을 실행하세요.
-
-```sh
-jihoop add gui git https://github.com/jihoop-lang/gui.git tag v1.1.0
-```
 
 `project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
 [모듈](mod.jhp)을 가져옵니다. 기본 제공 글꼴을 쓰면 프로그램의
@@ -274,9 +269,9 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 
 ## 한 프레임이 화면에 나오기까지
 
-- [Vulkan](https://github.com/jihoop-lang/canvas/blob/v0.1.0/vulkan/mod.jhp) 코드가 그래픽 장치를 고르고 이미지, 버퍼와
+- [Vulkan](https://github.com/jihoop-lang/canvas/blob/main/vulkan/mod.jhp) 코드가 그래픽 장치를 고르고 이미지, 버퍼와
   디스크립터를 할당한 뒤 프레임마다 명령을 기록하고 펜스로 완료를 확인합니다.
-  [Jihoop 셰이더 코드](https://github.com/jihoop-lang/canvas/blob/v0.1.0/vulkan/shaders.jhp)가 인스턴스별 삼각형 스트립과
+  [Jihoop 셰이더 코드](https://github.com/jihoop-lang/canvas/blob/main/vulkan/shaders.jhp)가 인스턴스별 삼각형 스트립과
   둥근 사각형의 거리 함수로 가장자리를 부드럽게 그리는 SPIR-V를 생성합니다.
   흰색 글자 마스크와 컬러 이모지는 알파를 미리 곱한 BGRA 아틀라스에서 읽습니다.
 - [TrueType](font/mod.jhp) 코드는 `glyf` 윤곽선, 단순 및 합성 글리프,
@@ -287,7 +282,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   셀에 임시 표시가 나올 수 있고 공간이 부족하면 레이블 준비가 실패할 수 있습니다.
   현대 한글 자모를 조합합니다. 복잡한 문자 조형, 양방향 조판, 힌팅,
   CFF는 이 버전의 지원 범위 밖입니다.
-- [Wayland](https://github.com/jihoop-lang/canvas/blob/v0.1.0/wayland/mod.jhp) 코드는 소켓으로 xdg-shell, 선택적 창 장식,
+- [Wayland](https://github.com/jihoop-lang/canvas/blob/main/wayland/mod.jhp) 코드는 소켓으로 xdg-shell, 선택적 창 장식,
   소수 배율, 버퍼 반환을 처리합니다. 지원하는 환경에서는 드라이버가 정한
   행 간격으로 선형 XR24 DMA-BUF에 직접 그립니다. 선형 이미지에 직접
   그릴 수 없으면 GPU가 행 간격을 256바이트 단위로 맞춘 버퍼에 복사합니다.

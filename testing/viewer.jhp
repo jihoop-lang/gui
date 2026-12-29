@@ -1,8 +1,9 @@
 import "../../jway/automation.jhp" as way
 import "../design.jhp" { CANVAS }
 import "pixels.jhp" as px
+import std.arena { release }
 import std.task { context }
-import std.testing { expect, expect_equal }
+import std.testing { expect, expect_equal, fail }
 
 // The fixture changes every 30 ms. A paused viewer should not even
 // redraw the same pixels while no input or resize is pending.
@@ -13,23 +14,24 @@ fn held(w: *way.Window) {
 }
 
 fn inspect_frames(w: *way.Window) {
-    let white: str = "\xff\xff\xff\xff"
-    let red: str = "\0\0\xff\xff"
+    let white = 0xffffff
+    let red = 0xff0000
     way.key(w, "Return")
     way.key(w, "Space")
     // Either frame may have been visible when Enter reached the viewer.
-    let first = way.wait_pixels(w, fn img => img[..4] == red || img[..4] == white)[..4]
+    let frame = way.wait_pixels(w, fn img => px.rgb(img, 0) == red || px.rgb(img, 0) == white)
+    let first = px.rgb(frame, 0)
     let second = if first == red { white } else { red }
     held(w)
     way.key(w, "Right")
-    way.wait_pixels(w, fn img => img[..4] == second)
+    way.wait_pixels(w, fn img => px.rgb(img, 0) == second)
     way.resize(w, 320, 480)
-    expect_equal(way.pixels(w)[..4], second)
+    expect_equal(px.rgb(way.pixels(w), 0), second)
     way.key(w, "Right")
-    way.wait_pixels(w, fn img => img[..4] == first)
+    way.wait_pixels(w, fn img => px.rgb(img, 0) == first)
     held(w)
     way.key(w, "Return")
-    way.wait_pixels(w, fn img => img[..4] == second)
+    way.wait_pixels(w, fn img => px.rgb(img, 0) == second)
     // Right can also start frame inspection directly during playback.
     way.key(w, "Right")
     way.key(w, "Space")
@@ -39,48 +41,51 @@ fn inspect_frames(w: *way.Window) {
 
 fn main(argc: i64, argv: **u8) {
     let ctx = context(argc, argv)
+    defer release(ctx.mem)
+    let args = ctx.args
+    if args.len != 3 { fail("expected a viewer, an image and a mode"); return }
     let d = way.session(ctx, 1280, 960)
-    let app = way.launch(d, ctx.args[..2])
+    let app = way.launch(d, args[..2])
     let w = way.window(d, "Jihoop Image", app)
-    let red: str = "\0\0\xff\xff"
-    let mode = ctx.args[2]
+    let red = 0xff0000
+    let mode = args[2]
     if mode == "inspect" {
         inspect_frames(w)
     } else if mode == "late-error" {
-        way.wait_pixels(w, fn img => img[400..404] == red)
+        way.wait_pixels(w, fn img => px.rgb(img, 400) == red)
         // The next frame is due in 30 ms. It must not close the viewer.
         expect(!way.poll(app, 150))
         way.key(w, "Space")
-        way.wait_pixels(w, fn img => img[..4] == red)
+        way.wait_pixels(w, fn img => px.rgb(img, 0) == red)
         way.resize(w, 320, 480)
-        expect_equal(way.pixels(w)[..4], red)
+        expect_equal(px.rgb(way.pixels(w), 0), red)
     } else if mode == "playback" {
-        let white: str = "\xff\xff\xff\xff"
-        way.wait_pixels(w, fn img => img[400..404] == white)
-        way.wait_pixels(w, fn img => img[400..404] == red)
+        let white = 0xffffff
+        way.wait_pixels(w, fn img => px.rgb(img, 400) == white)
+        way.wait_pixels(w, fn img => px.rgb(img, 400) == red)
         way.key(w, "Space")
-        way.wait_pixels(w, fn img => img[..4] == white)
+        way.wait_pixels(w, fn img => px.rgb(img, 0) == white)
         way.resize(w, 320, 480)
-        way.wait_pixels(w, fn img => img[..4] == red);
+        way.wait_pixels(w, fn img => px.rgb(img, 0) == red);
     } else {
         let initial = way.pixels(w)
-        expect(px.rgb(initial, 0) == CANVAS && initial[400..404] == red)
+        expect(px.rgb(initial, 0) == CANVAS && px.rgb(initial, 400) == red)
         way.key(w, "Return")
         way.key(w, "Right")
         way.key(w, "Space")
         // A centered crop of this 2x2 picture still shows both rows and
         // columns. Rounding the source to a whole texel loses a corner.
-        let corner: str = "\x5a\x3c\x1e\xff"
-        let wide = way.wait_pixels(w, fn img => img[..4] == red)
-        expect_equal(wide[wide.len - 4..], corner)
+        let corner = 0x1e3c5a
+        let wide = way.wait_pixels(w, fn img => px.rgb(img, 0) == red)
+        expect_equal(px.rgb(wide, wide.len - 4), corner)
         way.resize(w, 320, 480)
         let tall = way.pixels(w)
-        expect_equal(tall[..4], red)
-        expect_equal(tall[tall.len - 4..], corner)
+        expect_equal(px.rgb(tall, 0), red)
+        expect_equal(px.rgb(tall, tall.len - 4), corner)
         way.key(w, "Space")
         let fit = way.wait_pixels(w, fn img => px.rgb(img, 0) == CANVAS)
         let start = 320 * 80 * 4
-        expect_equal(fit[start..start + 4], red)
+        expect_equal(px.rgb(fit, start), red)
     }
     way.key(w, "Escape")
     expect_equal(way.wait(app), if mode == "late-error" { 3 } else { 0 })

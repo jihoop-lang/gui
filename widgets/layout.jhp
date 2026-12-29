@@ -10,7 +10,8 @@ fn get_label(s: *State, text: str, pixels: i64, bold: bool) -> *g.Label {
     let face = if bold { s.bold } else { s.regular }
     let bucket = (hash(text) ^ pixels ^ ((bold as i64) * 67)) & 127
     let entry = &s.cache.labels[bucket]
-    if entry.source != null && entry.face == face && entry.size == pixels && str(entry.source) == text {
+    let source = entry.source
+    if source != null && entry.face == face && entry.size == pixels && str(source) == text {
         if g.measure(s.window, entry) { return entry }
         return null
     }
@@ -68,15 +69,17 @@ fn content_size(v: *View, across: bool) -> Axis {
     var min_size = 0
     var ideal = 0
     let additive = ((v.kind == Row || v.kind == Split) && across) || (v.kind == Column && !across)
-    let count = if v.kind == Menu || v.kind == Dialog { 1 } else { n }
-    for i in 0..count {
-        let a = axis(v.children[i], across)
+    for child in v.children {
+        let a = axis(child, across)
         if additive { min_size += a.min; ideal += a.ideal }
         else { min_size = max(min_size, a.min); ideal = max(ideal, a.ideal) }
+        // Only the base contributes to an overlay's natural size.
+        if v.kind == Menu || v.kind == Dialog { break }
     }
     var gaps = if additive { max(n - 1, 0) } else { 0 }
-    if v.kind == Grid && n > 0 {
-        let tracks = if across { v.columns } else { (n + v.columns - 1) / v.columns }
+    let cols = v.columns
+    if v.kind == Grid && n > 0 && cols > 0 {
+        let tracks = if across { cols } else { (n + cols - 1) / cols }
         min_size *= tracks
         ideal *= tracks
         gaps = tracks - 1
@@ -88,6 +91,17 @@ fn content_size(v: *View, across: bool) -> Axis {
 fn fit(a: *Axis, intrinsic: Axis, preferred: i64, pad: i64) {
     a.min = max(a.min, intrinsic.min + pad * 2)
     a.ideal = max(a.min, if preferred > 0 { preferred } else { intrinsic.ideal + pad * 2 })
+}
+
+fn selection(rows: []Item, id: i64, old: *View) -> i64 {
+    if old != null {
+        let i = old.selected_index
+        if i >= 0 && i < rows.len && rows[i].id == id { return i }
+    }
+    for i, entry in rows {
+        if entry.id == id { return i }
+    }
+    -1
 }
 
 fn natural(s: *State, v: *View) -> bool {
@@ -127,15 +141,7 @@ fn natural(s: *State, v: *View) -> bool {
         x.ideal = if v.kind == Tabs { v.rows.len * 80 } else { 220 }
         y.ideal = if v.kind == Tabs { v.row_height } else { v.row_height * clamp(v.rows.len, 1, 8) }
         if v.selected != 0 {
-            let old = find(&s.previous, v.id)
-            if old != null && old.selected_index >= 0 && old.selected_index < v.rows.len &&
-               v.rows[old.selected_index].id == v.selected {
-                v.selected_index = old.selected_index
-            } else {
-                for i, entry in v.rows {
-                    if entry.id == v.selected { v.selected_index = i; break }
-                }
-            }
+            v.selected_index = selection(v.rows, v.selected, find(&s.previous, v.id))
         }
     } else if v.kind == Picture {
         x.ideal = v.image.width
@@ -241,6 +247,7 @@ fn linear(s: *State, v: *View, box: g.Rect, across: bool) {
 
 fn tiled(s: *State, v: *View, box: g.Rect) {
     let cols = v.columns
+    if cols <= 0 { s.current.failed = true; return }
     let rows = (v.children.len + cols - 1) / cols
     let gx = gap_size(v.gap, box.width, cols)
     let gy = gap_size(v.gap, box.height, rows)
@@ -257,7 +264,8 @@ fn tiled(s: *State, v: *View, box: g.Rect) {
 }
 
 fn max_scroll(v: *View) -> i64 {
-    let height = if v.kind == Scroll { v.children[0].y.ideal } else { v.rows.len * v.row_height }
+    let children = v.children
+    let height = if v.kind == Scroll && children.len > 0 { children[0].y.ideal } else { v.rows.len * v.row_height }
     max(0, height - inset(v.bounds, v.pad).height)
 }
 
@@ -266,15 +274,25 @@ fn visible_rows(v: *View) -> Range {
     if v.kind == Tabs { return Range { first: 0, end: v.rows.len } }
     let box = inset(v.bounds, v.pad)
     let clip = g.intersect(box, v.clip)
-    if clip.height == 0 { return zeroed(Range) }
+    let height = v.row_height
+    if clip.height == 0 || height <= 0 { return zeroed(Range) }
     let y = clip.y - box.y + v.offset
-    Range { first: min(v.rows.len, y / v.row_height),
-            end: min(v.rows.len, (y + clip.height + v.row_height - 1) / v.row_height) }
+    Range { first: min(v.rows.len, y / height),
+            end: min(v.rows.len, (y + clip.height + height - 1) / height) }
+}
+
+fn visible_items(rows: []Item, range: Range) -> []Item {
+    let start = range.first
+    let end = range.end
+    if start < 0 || end < start || end > rows.len { return rows[..0] }
+    rows[start..end]
 }
 
 fn right_pane(v: *View, room: i64) -> i64 {
-    let first = v.children[0].x.min
-    let second = v.children[1].x.min
+    let children = v.children
+    if children.len != 2 { return 0 }
+    let first = children[0].x.min
+    let second = children[1].x.min
     if room < first + second { return portion(room, first, first + second) }
     clamp(v.split, first, room - second)
 }
@@ -283,37 +301,45 @@ fn place(s: *State, v: *View, bounds: g.Rect, clip: g.Rect) {
     v.bounds = bounds
     v.clip = g.intersect(bounds, clip)
     let box = inset(bounds, v.pad)
+    let children = v.children
     match v.kind {
         Row => linear(s, v, box, true)
         Column => linear(s, v, box, false)
         Grid => tiled(s, v, box)
-        Center => place(s, v.children[0], centered(box, v.children[0]), v.clip)
+        Center => {
+            if children.len != 1 { s.current.failed = true; return }
+            place(s, children[0], centered(box, children[0]), v.clip)
+        }
         Split => {
+            if children.len != 2 { s.current.failed = true; return }
             let gap = min(max(4, v.gap), box.width)
             let first = right_pane(v, box.width - gap)
             v.divider = g.rect(box.x + first, box.y, gap, box.height)
-            place(s, v.children[0], g.rect(box.x, box.y, first, box.height), v.clip)
-            place(s, v.children[1], g.rect(box.x + first + gap, box.y, box.width - first - gap, box.height), v.clip)
+            place(s, children[0], g.rect(box.x, box.y, first, box.height), v.clip)
+            place(s, children[1], g.rect(box.x + first + gap, box.y, box.width - first - gap, box.height), v.clip)
         }
         Scroll => {
+            if children.len != 1 { s.current.failed = true; return }
             v.offset = clamp(v.offset, 0, max_scroll(v))
-            let contents = g.rect(box.x, box.y - v.offset, box.width, max(v.children[0].y.ideal, box.height))
-            place(s, v.children[0], contents, g.intersect(box, v.clip))
+            let contents = g.rect(box.x, box.y - v.offset, box.width, max(children[0].y.ideal, box.height))
+            place(s, children[0], contents, g.intersect(box, v.clip))
         }
         Menu => {
-            place(s, v.children[0], box, v.clip)
+            if children.len != 2 { s.current.failed = true; return }
+            place(s, children[0], box, v.clip)
             let anchor = find(&s.current, v.anchor)
             if anchor == null || anchor.modal { s.current.failed = true; return }
             let a = anchor.bounds
-            var r = centered(box, v.children[1])
+            var r = centered(box, children[1])
             r.x = clamp(a.x + a.width - r.width, box.x, box.x + box.width - r.width)
             r.y = a.y + a.height + v.gap
             if r.y + r.height > box.y + box.height { r.y = max(box.y, a.y - r.height - v.gap) }
-            place(s, v.children[1], r, v.clip)
+            place(s, children[1], r, v.clip)
         }
         Dialog => {
-            place(s, v.children[0], box, v.clip)
-            place(s, v.children[1], centered(box, v.children[1]), v.clip)
+            if children.len != 2 { s.current.failed = true; return }
+            place(s, children[0], box, v.clip)
+            place(s, children[1], centered(box, children[1]), v.clip)
         }
         _ => {
             for child in v.children { place(s, child, box, v.clip) }

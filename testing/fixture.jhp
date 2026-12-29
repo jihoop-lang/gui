@@ -8,6 +8,7 @@ import std.text { contains, join, replace }
 // first LZW code in the final six-byte data block.
 pub fn broken_gif(ctx: *Context) -> str {
     let gif = read(ctx, "tests/data/first.gif")
+    if gif.len < 8 { fail("missing final GIF data block"); return "" }
     let start = gif.len - 8
     let path = format(ctx.mem, f"{ctx.tmp}/broken.gif")
     write(ctx, path, join(ctx.mem, [gif[..start], "\xff", gif[start + 1..]], ""))

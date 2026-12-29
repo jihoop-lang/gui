@@ -85,6 +85,23 @@ pub fn test_picker() {
     mem.release(a)
 }
 
+// Empty lists consume navigation without selecting a row. Paging clamps to the model.
+pub fn test_empty() {
+    let h = ui.host(Action, null, null, null, ui.dark())
+    defer ui.release(h)
+    let rows = [ui.item(1, "One"), ui.item(2, "Two")]
+    let area = g.rect(0, 0, 240, 216)
+    ui.begin(h, 0)
+    expect(ui.layout(h, ui.list(h, 7, rows[..0], 0, choose), area))
+    for key in [g.UP, g.DOWN, g.HOME, g.END, g.PAGE_UP, g.PAGE_DOWN, 13] {
+        consumed(ui.event(h, g.Key(key)))
+    }
+    ui.begin(h, 10)
+    expect(ui.layout(h, ui.list(h, 7, rows[..], 1, choose), area))
+    sent(ui.event(h, g.Key(g.PAGE_UP)), Select(1))
+    sent(ui.event(h, g.Key(g.PAGE_DOWN)), Select(2))
+}
+
 // Focus loss cancels composition. A pending clipboard reply cannot enter the new field.
 pub fn test_blur() {
     let a = mem.arena()
