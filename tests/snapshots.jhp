@@ -1,6 +1,105 @@
-import "../testing/fixture.jhp" { validate }
-import std.build { Context, cd, jihoop, mkdir, read, set_env }
+import "../testing/fixture.jhp" { compile, validate }
+import "../mod.jhp" as ui
+import image as codec
+import libjihoop.linux { os_id }
+import std.build { Context, cd, jihoop, mkdir, read, set_env, write }
+import std.bytes { equal_bytes }
+import std.string { to_c }
+import std.task { entries }
 import std.testing { expect, expect_equal }
+import std.text { repeat }
+
+// Files chooses PNG for a mixed-case extension and preserves every color from the BMP.
+pub fn test_files_png(ctx: *Context) {
+    set_env(ctx, "JIHOOP_GUI_ASSETS", format(ctx.mem, f"{ctx.root}/assets"))
+    let bin = compile(ctx, "examples/main.jhp")
+    let bmp = format(ctx.mem, f"{ctx.tmp}/files.bmp")
+    let png = format(ctx.mem, f"{ctx.tmp}/파일 목록.PnG")
+    for path in [bmp, png] {
+        validate(ctx, [bin, "--files", "--snapshot", path, "tests/data/rgba.png"])
+    }
+    let raw = read(ctx, png)
+    expect(raw.len > 57 && raw[0] == 137 && raw[1] == 'P' && raw[2] == 'N' && raw[3] == 'G')
+    let before = codec.load(to_c(ctx.mem, bmp))
+    let after = codec.load(to_c(ctx.mem, png))
+    expect(before != null && after != null)
+    expect_equal(after.width, 1152)
+    expect_equal(after.height, 720)
+    expect_equal(before.width, after.width)
+    expect_equal(before.height, after.height)
+    expect(equal_bytes(before.pixels, after.pixels, after.width * after.height * 4))
+    codec.free(before)
+    codec.free(after)
+}
+
+// Unpremultiply translucent colors at device resolution and leave the cached frame untouched.
+pub fn test_alpha(ctx: *Context) {
+    let path = to_c(ctx.mem, format(ctx.mem, f"{ctx.tmp}/frame.png"))
+    var w = zeroed(ui.Window)
+    expect(!ui.capture_png(null, path))
+    expect(!ui.capture_png(&w, path))
+    expect(ui.offscreen(&w, 3, 2))
+    expect(ui.resize_offscreen(&w, 3, 2, 240))
+    expect(!ui.capture_png(&w, path))
+    expect(ui.clear(&w, 0))
+    w.frame.clear = f32x4(0.25, 0.125, 0.0, 0.5)
+    expect(ui.fill(&w, ui.rect(2, 1, 1, 1), 0x12abff))
+    let frame = ui.read_pixels(&w) as *u32
+    expect(frame != null && frame[0] == 0x80402000 && frame[23] == 0xff12abff)
+    expect(ui.capture_png(&w, path))
+    expect(frame[0] == 0x80402000 && frame[23] == 0xff12abff)
+    expect(ui.present(&w))
+    let b = codec.load(path)
+    expect(b != null && b.width == 6 && b.height == 4)
+    expect(equal_bytes(b.pixels, "\x80\x40\x00\x80", 4))
+    expect(equal_bytes(b.pixels + 23 * 4, "\x12\xab\xff\xff", 4))
+    codec.free(b)
+    expect(ui.clear(&w, 0))
+    w.frame.clear = f32x4(0.0, 0.0, 0.0, 0.0)
+    expect(ui.present(&w))
+    expect(ui.capture_png(&w, path))
+    let transparent = codec.load(path)
+    expect(transparent != null && equal_bytes(transparent.pixels, "\x00\x00\x00\x00", 4))
+    codec.free(transparent)
+    ui.close(&w)
+}
+
+// Reuse a full-length filename, keep a pre-existing sibling and clean up a failed rename.
+pub fn test_publish(ctx: *Context) {
+    var w = zeroed(ui.Window)
+    expect(ui.offscreen(&w, 2, 2))
+    expect(ui.clear(&w, 0xabcdef))
+    expect(ui.present(&w))
+    let dir = format(ctx.mem, f"{ctx.tmp}/captures")
+    let stem = repeat(ctx.mem, "한", 83)
+    let name = format(ctx.mem, f"{dir}/{stem}12.png")
+    let path = to_c(ctx.mem, name)
+    let id = os_id()
+    let sibling = format(ctx.mem, f"{dir}/.gui-capture-{id}-0")
+    expect(!ui.capture_png(&w, null))
+    expect(!ui.capture_png(&w, ""))
+    expect(!ui.capture_png(&w, path))
+    mkdir(ctx, dir)
+    write(ctx, sibling, "keep")
+    expect(ui.capture(&w, path))
+    let bmp = read(ctx, name)
+    expect(bmp.len == 70 && bmp[0] == 'B' && bmp[1] == 'M')
+    expect(ui.capture_png(&w, path))
+    let before = read(ctx, name)
+    expect(before.len > 57 && before[0] == 137)
+    expect(ui.clear(&w, 0))
+    expect(ui.clip(&w, ui.rect(0, 0, 1, 1)))
+    expect(!ui.capture_png(&w, path))
+    expect_equal(read(ctx, name), before)
+    expect(ui.unclip(&w))
+    expect(ui.present(&w))
+    let folder = format(ctx.mem, f"{dir}/folder.png")
+    mkdir(ctx, folder)
+    expect(!ui.capture_png(&w, to_c(ctx.mem, folder)))
+    expect_equal(read(ctx, sibling), "keep")
+    expect_equal(entries(ctx, dir).len, 3)
+    ui.close(&w)
+}
 
 // Distinguish both themes and reproduce them at both optimization levels.
 pub fn test_themes(ctx: *Context) {

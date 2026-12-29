@@ -8,7 +8,7 @@ import "files.jhp" as files
 import image as codec
 import libjihoop.linux { OS_DIRECTORY, OS_REGULAR, OS_SYMLINK }
 import std.arena as mem
-import std.bytes { equal, length }
+import std.bytes { ascii_lower, equal, length }
 import std.env
 import std.io { println, write_all }
 import std.path
@@ -467,12 +467,21 @@ fn draw(s: *App, now: i64) -> bool {
         ui.paint(h) && ui.report_damage(h) && g.present(w)
 }
 
+fn save_frame(w: *g.Window, name: *u8) -> bool {
+    let n = length(name)
+    if n >= 4 && name[n - 4] == '.' && ascii_lower(name[n - 3]) == 'p' &&
+            ascii_lower(name[n - 2]) == 'n' && ascii_lower(name[n - 1]) == 'g' {
+        return g.capture_png(w, name)
+    }
+    g.capture(w, name)
+}
+
 fn loop(s: *App, snapshot: *u8) -> i64 {
     let w = &s.window
     let h = s.host
     if snapshot != null {
         while files.busy(&s.loader) { completed(s) }
-        if s.listing == null || !draw(s, 0) || !g.capture(w, snapshot) { return 3 }
+        if s.listing == null || !draw(s, 0) || !save_frame(w, snapshot) { return 3 }
         return 0
     }
     var watch = files.watch(&s.loader)
@@ -550,8 +559,8 @@ fn start(s: *App, envp: **u8, dir: *u8, snapshot: *u8) -> i64 {
 fn help() {
     println("Usage: explorer [--pick] [PATH]")
     println("       gui --files [--pick] [PATH]")
-    println("       gui --files --snapshot FILE.bmp [PATH]")
-    println("       explorer --snapshot FILE.bmp [PATH]")
+    println("       gui --files --snapshot FILE.bmp|FILE.png [PATH]")
+    println("       explorer --snapshot FILE.bmp|FILE.png [PATH]")
     println("Browse a folder or preview a file. Press F1 for keyboard shortcuts.")
     println("Use --pick to write the chosen file path to stdout and exit.")
 }
