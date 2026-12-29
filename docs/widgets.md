@@ -42,8 +42,9 @@ window thread uploads images. The browser lists up to 100,000 entries per
 directory. A text preview reads up to 8 KiB and shows up to 120 lines
 in Jihoop Gori Mono so columns of code stay aligned.
 Images are limited to 16 MiB of input and 12 million decoded pixels.
-The preview shows the first frame of an animated image. Links and special
-files in the directory list stay unopened.
+The preview follows EXIF orientation for JPEG, PNG and lossless WebP.
+Animated images show their first frame. Links and special files in the
+directory list stay unopened.
 
 ## Start with a counter
 

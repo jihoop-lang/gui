@@ -1,3 +1,4 @@
+import "../testing/fixture.jhp" { portrait }
 import "../examples/files.jhp" as files
 import "../widgets.jhp" as ui
 import libjihoop.linux { os_symlink, OS_SYMLINK }
@@ -189,5 +190,25 @@ pub fn test_queue(ctx: *Context) {
     let error = finish(f)
     expect(error.error.len != 0)
     files.release(error)
+    files.stop(f.loader)
+}
+
+// A photo preview uses the camera orientation before computing its display dimensions.
+pub fn test_orientation(ctx: *Context) {
+    let f = fixture(ctx)
+    portrait(ctx, f.dir);
+    queue_browse(f, to_c(ctx.mem, f.dir), "세로.jpg", 1)
+    let job = finish(f)
+    let c = &job.catalog
+    let entry = files.entry(c, c.selected)
+    expect(entry != null && entry.row.icon == ui.Photo)
+    queue_preview(f, c, entry)
+    let preview = finish(f)
+    expect_equal(preview.error, "")
+    expect(preview.image != null)
+    expect_equal(preview.image.width, 2)
+    expect_equal(preview.image.height, 3)
+    files.release(preview)
+    files.release(job)
     files.stop(f.loader)
 }

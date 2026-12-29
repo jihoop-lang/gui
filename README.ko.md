@@ -156,7 +156,11 @@ QOI, GIF와 무손실 WebP를 Jihoop으로 읽습니다. 시스템 이미지 코
 한 프레임 앞으로 이동한 뒤 멈춥니다. 같은 프레임을 보면서 화면 채우기 모드를
 전환하거나 창 크기를 바꿀 수 있습니다.
 
-`ui.load_image`는 첫 프레임만 반환합니다.
+Jihoop Files와 이미지 뷰어는 JPEG, PNG, 무손실 WebP의 EXIF 방향을 먼저
+적용한 뒤 사진을 창에 맞추거나 자릅니다. 예를 들어 가로로 저장한 사진에
+90도 회전 정보가 있으면 세로로 표시합니다.
+
+`ui.load_image`는 저장된 방향 그대로 첫 프레임만 반환합니다.
 창을 연 뒤 이미지를 한 번 읽고 다시 그릴 때마다 같은 핸들을 사용하세요.
 
 ```jihoop
@@ -188,9 +192,12 @@ if !ok { return 2 }
 
 `ui.fit_image(width, height, box)`는 비율을 유지하면서
 이미지를 영역 가운데에 맞춥니다. 재생 방법은 [뷰어](examples/image.jhp)를
-참고하세요. 0으로 초기화한 `ui.Playback`의 `sequence`에 `image.open(path)`
-또는 `image.open_bytes(data, bytes, max_pixels)`의 결과를 넣으면 재생기가
-시퀀스를 소유합니다. `player.current`를 그리기 전에 단조 시계의 밀리초 값으로
+참고하세요. 0으로 초기화한 `ui.Playback`의 `sequence`에
+`image.open_oriented(path, max_pixels)`나
+`image.open_bytes_oriented(data, bytes, max_pixels)`의 결과를 넣으면 재생기가
+시퀀스를 소유합니다. 기본 픽셀 한도는 `image.MAX_PIXELS`입니다.
+저장된 방향을 유지하려면 `image.open(path)`나
+`image.open_bytes(data, bytes, max_pixels)`를 사용하세요. `player.current`를 그리기 전에 단조 시계의 밀리초 값으로
 `ui.play_frame(&w, &player, now)`를 호출합니다. `ui.frame_wait(&player, now)`는
 다음 프레임까지 남은 밀리초를 반환합니다. 바로 그릴 때는 0, 정지 이미지는
 −1입니다. 숨겨진 동안에는 호출을 건너뛰어도 됩니다. 다음 프레임을 표시하지

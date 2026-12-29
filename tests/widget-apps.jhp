@@ -1,7 +1,8 @@
+import "../design.jhp" { CANVAS }
 import "../../jway/automation.jhp" as way
 import "../widgets.jhp" as ui
 import "../testing/pixels.jhp" as px
-import "../testing/fixture.jhp" { compile, private_display, validate }
+import "../testing/fixture.jhp" { compile, private_display, validate, portrait }
 import libjihoop.linux { os_create_private, os_close }
 import std.build { Context, command, mkdir, read, set_env, write }
 import std.string { to_c }
@@ -147,4 +148,29 @@ pub fn test_pointer(ctx: *Context) {
     way.key(w, "Ctrl+q")
     expect_equal(way.wait(app), 0)
     way.close(d)
+}
+
+// Fit a rotated photograph in portrait orientation, fill the window, then return to fit.
+pub fn test_orientation(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "examples/image.jhp")
+    let photo = portrait(ctx, ctx.tmp)
+    let d = way.session(ctx, 960, 720)
+    let app = way.launch(d, [bin, photo])
+    let w = way.window(d, "Jihoop Image", app)
+    way.resize(w, 480, 360)
+    let fit = way.pixels(w)
+    action(w, "Space")
+    let fill = way.pixels(w)
+    action(w, "Space")
+    let restored = way.pixels(w)
+    way.key(w, "Escape")
+    expect_equal(way.wait(app), 0)
+    way.close(d)
+    let center = px.at(fit, 480, 240, 180)
+    expect(center > 0 && center != CANVAS)
+    expect_equal(px.at(fit, 480, 10, 180), CANVAS)
+    expect_equal(px.at(fit, 480, 240, 4), center)
+    expect_equal(px.at(fill, 480, 10, 180), center)
+    expect(restored == fit)
 }
