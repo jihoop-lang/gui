@@ -88,6 +88,10 @@ and use `import canvas as ui`. When mixing libraries, keep all canvas pins
 on one commit. Replace imports of the old private `gui.vulkan` and
 `gui.wayland` modules with their `canvas` counterparts.
 
+Both GUI and the pinned Canvas revision expose `ui.capture(&w, "frame.bmp")`.
+It saves the same top-down BGRA bytes in either library. Use GUI's
+`ui.capture_png(&w, "frame.png")` for straight-alpha output.
+
 ## Use in another project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.

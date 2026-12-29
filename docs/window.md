@@ -124,7 +124,8 @@ nanoseconds. A new slot can need a full render even for a small update.
    `present`. The stack supports 31 nested regions including one rounded
    ancestor. Adjacent primitives with the same clip, texture and source limits
    share one instanced draw. `ui.capture(&w, "frame.bmp")` writes a
-   top-down BGRA bitmap. `ui.capture_png(&w, "frame.png")` writes PNG at
+   top-down BGRA bitmap through the same Canvas function as the standalone
+   renderer. `ui.capture_png(&w, "frame.png")` writes PNG at
    the same device resolution, converting premultiplied colors to straight
    alpha. Each API keeps its format regardless of the file extension. Both
    return `false` if capture or writing fails. A PNG larger than 64 MiB
