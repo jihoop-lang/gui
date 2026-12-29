@@ -33,13 +33,46 @@ fn find_table(source: Slice, base: i64, tag: *u8) -> Slice {
 
 pub struct Face {
     em: i64, ascent: i64, descent: i64, gap: i64
-    count: i64, advances: i64, wide: bool
+    count: i64, advances: i64, wide: bool, fixed: bool
     metrics: Slice, locations: Slice, glyphs: Slice
-    bmp: Slice, full: Slice, kern: Slice, liga: Slice
+    bmp: Slice, full: Slice, text_forms: Slice, kern: Slice, liga: Slice
     colr: Slice, cpal: Slice, rlig: Slice
 }
 
 include "ligatures.jhp"
+
+// Format 14 stores 24-bit character codes. A non-default mapping for
+// VS15 supplies the actual text drawing of a normally painted symbol.
+fn text_forms(cmap: Slice, offset: i64) -> Slice {
+    let map = section(cmap, offset, long(cmap, offset + 2))
+    let count = long(map, 6)
+    if map.size < 10 + 11 * count || count > 256 { return zeroed(Slice) }
+    for i in 0..count {
+        let at = 10 + 11*i
+        if long(map, at) >> 8 != 0xfe0e { continue }
+        let pos = long(map, at + 7)
+        if pos < 10 + 11 * count { break }
+        return section(map, pos + 4, 5 * long(map, pos))
+    }
+    zeroed(Slice)
+}
+
+pub fn text_form(f: *Face, code: i64) -> i64 {
+    let forms = f.text_forms
+    var lo = 0
+    var hi = forms.size / 5
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        let c = long(forms, mid * 5) >> 8
+        if code < c { hi = mid }
+        else if code > c { lo = mid + 1 }
+        else {
+            let id = word(forms, mid * 5 + 3)
+            return if id < f.count { id } else { 0 }
+        }
+    }
+    0
+}
 
 fn maps(face: *Face, cmap: Slice) -> bool {
     let n = word(cmap, 2)
@@ -60,6 +93,8 @@ fn maps(face: *Face, cmap: Slice) -> bool {
         } else if kind == 12 && face.full.size == 0 {
             let table = section(cmap, offset, long(cmap, offset + 4))
             if 16 + 12 * long(table, 12) <= table.size { face.full = table }
+        } else if kind == 14 && platform == 0 && encoding == 5 {
+            face.text_forms = text_forms(cmap, offset)
         }
     }
     face.bmp.size > 0 || face.full.size > 0
@@ -95,6 +130,8 @@ pub fn parse(data: *u8, size: i64, index: i64, face: *Face) -> bool {
     f.count = word(maxp, 4)
     f.advances = word(hhea, 34)
     f.wide = word(head, 50) == 1
+    let post = find_table(source, base, "post")
+    f.fixed = post.size >= 16 && long(post, 12) != 0
     f.metrics = find_table(source, base, "hmtx")
     f.locations = find_table(source, base, "loca")
     f.glyphs = find_table(source, base, "glyf")

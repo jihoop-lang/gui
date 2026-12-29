@@ -1,5 +1,7 @@
 import "../font/mod.jhp" as font
 import "../src/emoji.jhp" as emoji
+import "../src/window.jhp" { cache }
+import "../mod.jhp" as ui
 import std.arena as mem
 import std.bytes { length }
 import std.task { Context, jihoop }
@@ -20,10 +22,11 @@ pub fn test_art() {
     r.enabled = true
     r.builtin = font.load(a, "assets/JihoopGoriEmoji-Regular.ttf", 0)
     expect(r.builtin != null)
-    let samples: [37]*u8 = ["😀", "😁", "😂", "🙂", "❤️", "🔥", "❤‍🔥", "❤️‍🔥", "🇰🇷",
+    let samples: [60]*u8 = ["😀", "😁", "😂", "🙂", "❤️", "🔥", "❤‍🔥", "❤️‍🔥", "🇰🇷",
         "🤔", "😅", "😇", "😎", "😜", "😡", "😢", "😴", "🥳", "🥺", "🐰",
         "👩‍💻", "👩‍⚕", "👩‍⚕️", "👨🏿‍⚕️", "🧑🏻‍💻", "💻", "👍🏽", "🌱", "🐇", "☕", "✨", "🎟", "😍",
-        "🍎", "🍊", "🍐", "🌒"]
+        "🍎", "🍊", "🍐", "🌒", "⭐", "⚡", "❌", "✅", "⚠️", "☀️", "☂️", "🚀", "👋🏽", "🎉", "💡",
+        "🐱", "🐶", "🌙", "🏮", "🪴", "🌈", "🏳️‍🌈", "🏳‍🌈", "👩🏽‍🔬", "👎🏿", "🥹", "🥰"]
     for side in [17, 32] {
         for s in samples {
             let icon = emoji.lookup(&r, sheet, s, length(s), side)
@@ -58,6 +61,112 @@ pub fn test_art() {
     expect(!r.tried)
 }
 
+// Both eyebrows stay separate from the eyes on the thinking face at 1x and 2x.
+pub fn test_thinking() {
+    let a = mem.arena()
+    defer mem.release(a)
+    let sheet = font.atlas(a, 128)
+    var r = zeroed(emoji.Renderer)
+    r.builtin = font.load(a, "assets/JihoopGoriEmoji-Regular.ttf", 0)
+    r.enabled = true
+    for side in [18, 36] {
+        let icon = emoji.lookup(&r, sheet, "🤔", 4, side)
+        expect(icon != null && !icon.tint)
+        let start = sheet.pixels + icon.glyph.y * sheet.side + icon.glyph.x
+        var raised = 0
+        for center in [37, 66] {
+            let x = center * side / 100
+            var dark = false
+            var strokes = 0
+            for y in 0..side/2 {
+                let p = start[y * sheet.side + x]
+                let ink = (p >> 24) > 200 && (p >> 8 & 255) < 125
+                if ink && !dark {
+                    if strokes == 0 {
+                        if center == 37 { raised = y }
+                        else { expect(raised < y) }
+                    }
+                    strokes += 1
+                }
+                dark = ink
+            }
+            expect_equal(strokes, 2)
+        }
+        // The lighter hand should still read against the shaded cheek.
+        var palm = 0
+        for y in side*2/3..side {
+            for x in 0..side/2 {
+                let pixel = start[y * sheet.side + x]
+                if (pixel >> 8 & 255) > 210 && (pixel & 255) > 80 { palm += 1 }
+            }
+        }
+        expect(palm > side * side / 30)
+    }
+}
+
+// A text heart takes the foreground ink, while both joined forms keep identical colors.
+pub fn test_presentation() {
+    let a = mem.arena()
+    defer mem.release(a)
+    let sheet = font.atlas(a, 128)
+    var r = zeroed(emoji.Renderer)
+    r.builtin = font.load(a, "assets/JihoopGoriEmoji-Regular.ttf", 0)
+    r.enabled = true
+    let plain = emoji.lookup(&r, sheet, "❤", 3, 17)
+    let text = emoji.lookup(&r, sheet, "❤︎", 6, 17)
+    let painted = emoji.lookup(&r, sheet, "❤️", 6, 17)
+    let joined = emoji.lookup(&r, sheet, "❤‍🔥", 10, 17)
+    let qualified = emoji.lookup(&r, sheet, "❤️‍🔥", 13, 17)
+    let symbols: [3]*u8 = ["☀", "☂", "⚠"]
+    for s in symbols {
+        let icon = emoji.lookup(&r, sheet, s, length(s), 17)
+        expect(icon != null && icon.tint)
+    }
+    expect(plain != null && plain.tint && text != null && text.tint)
+    expect(painted != null && !painted.tint)
+    expect(joined != null && qualified != null && !joined.tint && !qualified.tint)
+    var solid = 0
+    for y in 0..17 {
+        for x in 0..17 {
+            let p = sheet.pixels + y * sheet.side + x
+            let mono = p[plain.glyph.y * sheet.side + plain.glyph.x]
+            expect_equal(mono, p[text.glyph.y * sheet.side + text.glyph.x])
+            expect_equal(mono, (mono >> 24) * 0x01010101u32)
+            if mono >> 24 > 224 { solid += 1 }
+            expect_equal(p[joined.glyph.y * sheet.side + joined.glyph.x],
+                         p[qualified.glyph.y * sheet.side + qualified.glyph.x])
+        }
+    }
+    expect(solid > 50 && !r.tried)
+}
+
+// Requesting text keeps the primary font's original outline and baseline.
+pub fn test_text_face() {
+    var w = zeroed(ui.Window)
+    expect(ui.offscreen(&w, 80, 32))
+    defer ui.close(&w)
+    var entries: [2]*u8 = ["JIHOOP_GUI_ASSETS=assets", null]
+    var style = zeroed(ui.CellFont)
+    style.face = ui.mono_font(&w, &entries[0], true, false)
+    style.pixels = 23
+    expect(ui.clear(&w, 0))
+    expect(ui.cell_text(&w, style, ui.rect(0, 0, 40, 32), "🌱", 4, 0xffffff))
+    ui.enable_emoji(&w, &entries[0])
+    expect(ui.cell_text(&w, style, ui.rect(40, 0, 40, 32), "🌱︎", 7, 0xffffff))
+    expect(ui.present(&w))
+    let pixels = ui.read_pixels(&w) as *u32
+    expect(pixels != null)
+    var ink = 0
+    for y in 0..32 {
+        for x in 0..40 {
+            let i = y * 80 + x
+            expect_equal(pixels[i], pixels[i + 40])
+            if pixels[i] != 0xff000000u32 { ink += 1 }
+        }
+    }
+    expect(ink > 15)
+}
+
 // Never replace a missing or malformed sequence with a known prefix.
 pub fn test_boundaries() {
     let a = mem.arena()
@@ -68,11 +177,56 @@ pub fn test_boundaries() {
     expect(r.builtin != null)
     expect(emoji.lookup(&r, sheet, "😀", 4, 20) == null)
     r.enabled = true
-    let misses: [10]*u8 = ["한", "A", "🦘", "😀😁", "👍🏽🏽", "😀🏽", "👩‍", "👩‍한", "👩‍\xf0", "❤️️"]
+    let misses: [14]*u8 = ["한", "A", "🦘", "😀😁", "👍🏽🏽", "😀🏽", "👩‍", "👩‍한", "👩‍\xf0", "❤️️",
+                           "❤️︎", "❤︎‍🔥", "❤‍️🔥", "❤️️‍🔥"]
     for s in misses { expect(emoji.lookup(&r, sheet, s, length(s), 20) == null) }
     for side in [-1, 0, 127, 513] { expect(emoji.lookup(&r, sheet, "😀", 4, side) == null) }
     expect(emoji.lookup(&r, sheet, "😀", 3, 20) == null)
     expect(emoji.lookup(&r, sheet, "😀\x00", 5, 20) == null)
     expect_equal(sheet.count, 0)
     expect(!r.tried && !sheet.full)
+}
+
+// Two adjacent joined emoji keep Mono advances, caret stops and colors after relayout.
+pub fn test_labels() {
+    var w = zeroed(ui.Window)
+    expect(ui.offscreen(&w, 100, 36))
+    defer ui.close(&w)
+    var entries: [2]*u8 = ["JIHOOP_GUI_ASSETS=assets", null]
+    let face = ui.mono_font(&w, &entries[0], false, false)
+    var label = zeroed(ui.Label)
+    var short = zeroed(ui.Label)
+    defer ui.release(&label)
+    defer ui.release(&short)
+    let a = mem.arena()
+    defer mem.release(a)
+    expect(ui.prepare(&w, &label, face, 17, "A👩🏽‍💻❤️‍🔥B"))
+    ui.enable_emoji(&w, &entries[0])
+    for scale in [120, 150, 240] {
+        expect(ui.resize_offscreen(&w, 100, 36, scale) && ui.measure(&w, &label))
+        expect_equal(label.run.count, 4)
+        for i, offset in [0, 1, 16, 29] { expect_equal(label.run.items[i].byte, offset) }
+        for i in [1, 2] {
+            let g = label.run.items[i].glyph
+            expect(g.color && g.advance == 2.0f32 * label.run.items[0].glyph.advance)
+        }
+        for byte in 2..16 { expect_equal(ui.caret_x(&label, byte), ui.caret_x(&label, 16)) }
+        expect(ui.prepare(&w, &short, face, 17, "A한…"))
+        expect_equal(ui.ellipsize(a, &label, short.width), "A👩🏽‍💻…")
+        // Black text on black leaves only the two pictures visible.
+        cache(&w).sheet.full = true
+        expect(ui.clear(&w, 0) && ui.text(&w, &label, 0, 0, 0) && ui.present(&w))
+        let pixels = ui.read_pixels(&w) as *u32
+        expect(pixels != null)
+        for i in [1, 2] {
+            let item = label.run.items[i]
+            var ink = 0
+            for y in 0..item.glyph.height {
+                for x in 0..item.glyph.width {
+                    if pixels[(item.y + y) * w.pixels_w + item.x + x] != 0xff000000u32 { ink += 1 }
+                }
+            }
+            expect(ink > 30)
+        }
+    }
 }

@@ -136,6 +136,53 @@ pub fn test_color() {
     expect(!color.draw(&broken, "👩", pixels, 32))
 }
 
+// Text selectors leave open counters in symbols whose color would otherwise fill them.
+pub fn test_text_forms() {
+    let a = mem.arena()
+    defer mem.release(a)
+    let f = font.load(a, "assets/JihoopGoriEmoji-Regular.ttf", 0)
+    expect(f != null)
+    for text in ["⚠︎", "✅︎", "💻︎", "😐︎"] {
+        let pixels = mem.alloc_array(u32, a, 40 * 40)
+        expect(color.draw_text(f, text, pixels, 40))
+        var ink = 0
+        for i in 0..1600 {
+            let p = pixels[i]
+            expect_equal(p, (p >> 24) * 0x01010101u32)
+            if p >> 24 > 128 { ink += 1 }
+        }
+        expect(ink > 150)
+        expect_equal(pixels[20 * 40 + 20], 0u32)
+    }
+    let sample = mem.alloc_array(u32, a, 16 * 16)
+    for text in ["⚠️", "👋🏽", "⚠︎!", "❤️‍🔥", "❤︎︎", ""] {
+        expect(!color.draw_text(f, text, sample, 16))
+    }
+    var missing = *f
+    missing.text_forms.size = 4
+    expect(!color.draw_text(&missing, "❤︎", sample, 16))
+    expect(color.draw(&missing, "❤️", sample, 16))
+}
+
+// A small expression retains the combined color and coverage of its finer details.
+pub fn test_small_color() {
+    let a = mem.arena()
+    defer mem.release(a)
+    let f = font.load(a, "assets/JihoopGoriEmoji-Regular.ttf", 0)
+    let small = mem.alloc_array(u32, a, 18 * 18)
+    let large = mem.alloc_array(u32, a, 36 * 36)
+    expect(color.draw(f, "🥺", small, 18) && color.draw(f, "🥺", large, 36))
+    for i in 0..324 {
+        let top = 2 * (i / 18 * 36 + i % 18)
+        for shift in [0, 8, 16, 24] {
+            var total = 0
+            for offset in [0, 1, 36, 37] { total += (large[top + offset] >> shift & 255) as i64 }
+            let delta = total - 4 * (small[i] >> shift & 255) as i64
+            expect(delta >= -2 && delta <= 2)
+        }
+    }
+}
+
 // Walk every simple and composite outline in Gori Regular.
 pub fn test_regular(ctx: *Context) {
     expect_command(ctx, [ctx.compiler, "run", "--offline", ctx.opt, "tests/outlines.jhp"],

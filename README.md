@@ -264,13 +264,16 @@ Release the texture with `ui.free_image(&w, img)`.
   faces and `pixels` on a `ui.CellFont`. Call
   `ui.cell_text(&w, style, rect, data, bytes, rgb)` once per UTF-8 cluster
   during a frame. It clips to the cell without retaining the input.
-  Call `ui.emoji_fallback(&w)` once to draw 😁, 👍🏽 and 👩‍💻 from the
-  bundled Gori Emoji font. It returns `null` by default.
+- Call `ui.emoji_fallback(&w)` once to enable Gori Emoji in cells, labels
+  and text fields. It returns `null` by default. A joined emoji such as
+  👩🏽‍🔬 occupies two Latin cells in Gori Mono and moves as one character.
+  A text selector (VS15) prefers the matching text face. An emoji
+  selector (VS16) requests color, as in `☀️`.
   To accept user preferences, set
   `style.fallback[1] = ui.enable_emoji(&w, entries)` on the first call.
   For additional emoji, users can set `JIHOOP_GUI_EMOJI_FONT` to a TrueType
   outline file or opt into PangoCairo with `JIHOOP_GUI_SYSTEM_EMOJI=1`.
-  Run `jihoop test emoji/clusters` to check the built-in drawings.
+  Run `jihoop test emoji/clusters emoji/labels` to check both rendering paths.
   See [the cell rendering test](tests/cells.jhp).
 
 ## How a frame reaches the screen
@@ -281,14 +284,17 @@ Release the texture with `ui.free_image(&w, img)`.
   instanced triangle strip and an antialiased rounded-rectangle distance
   function. A premultiplied BGRA atlas holds white masks and color emoji.
 - [TrueType](font/mod.jhp) reads `glyf` outlines, simple and composite
-  glyphs, cmap 4/12, advances and basic kern pairs. It flattens quadratic
+  glyphs, cmap 4/12, advances and basic kern pairs. It reads VS15 mappings
+  from cmap 14 to preserve details like the check in `✅︎`. It flattens quadratic
   curves and accumulates nonzero winding coverage on eight subscanlines.
   The 2048×2048 atlas caches face, size and glyph combinations. When full,
   it resets at the next frame and labels refresh on use. A missing cell
   glyph may show a placeholder. A label that cannot fit can still fail
   preparation. Labels and cells compose modern Hangul jamo and common
-  Latin accents. Cells match entire emoji sequences with GSUB and paint
-  the COLR v0 layers with the first CPAL palette. Complex script shaping,
+  Latin accents. Both match entire emoji sequences with GSUB and paint
+  the COLR v0 layers with the first CPAL palette. For emoji up to 32 device
+  pixels, the renderer blends the layers at twice the target resolution
+  before reducing the image to its final size. Complex script shaping,
   bidi, hinting and CFF are outside this version.
 - [Wayland](https://github.com/jihoop-lang/canvas/blob/main/wayland/mod.jhp) speaks the socket protocol, including
   xdg-shell, optional decorations, fractional scale and buffer releases.

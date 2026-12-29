@@ -265,13 +265,16 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   `pixels`를 설정하고 프레임 안에서 글자마다
   `ui.cell_text(&w, style, rect, data, bytes, rgb)`를 호출합니다.
   셀 경계를 넘어가는 부분은 자르고 입력 데이터는 보관하지 않습니다.
-  `ui.emoji_fallback(&w)`를 한 번 호출하면 내장 글꼴 Gori Emoji로
-  😁, 👍🏽, 👩‍💻 등을 컬러로 그립니다. 기본 반환값은 `null`입니다.
+- `ui.emoji_fallback(&w)`를 한 번 호출하면 셀과 레이블, 입력란에서
+  Gori Emoji를 사용합니다. 기본 반환값은 `null`입니다. 👩🏽‍🔬 같은 조합형
+  이모지는 Gori Mono에서 영문 두 칸을 차지하며 커서가 한 번에 지나갑니다.
+  텍스트 선택자(VS15)를 붙이면 본문 글꼴을 먼저 사용합니다.
+  `☀️`처럼 이모지 선택자(VS16)를 붙이면 컬러로 표시합니다.
   사용자 설정을 반영하려면 처음에
   `style.fallback[1] = ui.enable_emoji(&w, entries)`를 사용하세요.
   더 많은 이모지가 필요하면 `JIHOOP_GUI_EMOJI_FONT`에 TrueType 윤곽선 글꼴
   경로를 지정하거나 `JIHOOP_GUI_SYSTEM_EMOJI=1`로 PangoCairo를 켤 수 있습니다.
-  `jihoop test emoji/clusters`로 내장 이모지를 확인할 수 있습니다.
+  `jihoop test emoji/clusters emoji/labels`로 셀과 레이블의 표시 결과를 확인하세요.
   [셀 렌더링 검사](tests/cells.jhp)에서 사용 예를 볼 수 있습니다.
 
 ## 한 프레임이 화면에 나오기까지
@@ -282,14 +285,17 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
   둥근 사각형의 거리 함수로 가장자리를 부드럽게 그리는 SPIR-V를 생성합니다.
   흰색 글자 마스크와 컬러 이모지는 알파를 미리 곱한 BGRA 아틀라스에서 읽습니다.
 - [TrueType](font/mod.jhp) 코드는 `glyf` 윤곽선, 단순 및 합성 글리프,
-  cmap 4와 12, 글자 폭과 기본 커닝 쌍을 읽습니다. 2차 곡선을 선분으로
+  cmap 4와 12, 글자 폭과 기본 커닝 쌍을 읽습니다. cmap 14에서 VS15에 대응하는
+  윤곽선을 찾아 `✅︎` 안의 체크 표시처럼 단색으로도 구분할 부분을 살립니다. 2차 곡선을 선분으로
   나누고 한 픽셀 높이마다 여덟 줄에서 감김 수가 0이 아닌 부분의 면적을
   구합니다. 2048×2048 아틀라스에 글꼴, 크기, 글리프별로 결과를 보관합니다.
   가득 차면 다음 프레임에 초기화하고 레이블은 사용 시 다시 배치합니다.
   셀에 임시 표시가 나올 수 있고 공간이 부족하면 레이블 준비가 실패할 수 있습니다.
   레이블과 셀은 현대 한글 자모와 라틴 문자에 붙은 악센트를 조합합니다.
-  셀에서는 GSUB으로 이모지 조합 전체를 찾고 첫 번째 CPAL 팔레트로
-  COLR v0 레이어를 그립니다. 복잡한 문자 조형, 양방향 조판, 힌팅,
+  두 경우 모두 GSUB으로 이모지 조합 전체를 찾고 첫 번째 CPAL 팔레트로
+  COLR v0 레이어를 그립니다. 장치 픽셀 기준 32픽셀 이하의 이모지는
+  두 배 크기로 레이어를 합친 뒤 원래 크기로 줄입니다.
+  복잡한 문자 조형, 양방향 조판, 힌팅,
   CFF는 이 버전의 지원 범위 밖입니다.
 - [Wayland](https://github.com/jihoop-lang/canvas/blob/main/wayland/mod.jhp) 코드는 소켓으로 xdg-shell, 선택적 창 장식,
   소수 배율, 버퍼 반환을 처리합니다. 지원하는 환경에서는 드라이버가 정한

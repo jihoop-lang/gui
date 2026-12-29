@@ -8,7 +8,7 @@ import std.utf8
 pub struct Glyph {
     face: *Face, id: i64, size: i64
     x: i64, y: i64, width: i64, height: i64
-    left: i64, top: i64, advance: f32
+    left: i64, top: i64, advance: f32, color: bool
     next: *Glyph
 }
 
@@ -213,7 +213,7 @@ fn nearest(x: f32) -> i64 {
 pub struct Pen { private x: f32, private previous: *Glyph }
 
 pub fn advance_glyph(p: *Pen, g: *Glyph) -> i64 {
-    if p.previous != null && p.previous.face == g.face {
+    if g.face != null && p.previous != null && p.previous.face == g.face {
         p.x += kerning(g.face, p.previous.id, g.id) as f32 * g.size as f32 / g.face.em as f32
     }
     let start = nearest(p.x)
@@ -240,6 +240,14 @@ pub fn layout(a: *memory.Arena, sheet: *Atlas, f: *Face, pixels: i64, text: *u8,
 // pairs belong to a single face, even when two faces share an em size.
 pub fn layout_with_fallback(a: *memory.Arena, sheet: *Atlas, f: *Face, fallback: *Face,
                             pixels: i64, text: *u8, bytes: i64, out: *Run) -> bool {
+    layout_with_icons(a, sheet, f, fallback, pixels, text, bytes, out, fn(data, size, ch) => null)
+}
+
+// A window may supply an atlas image for an entire cluster. The resolver
+// sets the number of bytes consumed, keeping the first byte as a caret stop.
+pub fn layout_with_icons(a: *memory.Arena, sheet: *Atlas, f: *Face, fallback: *Face,
+                         pixels: i64, text: *u8, bytes: i64, out: *Run,
+                         comptime icon: fn(*u8, i64, *Character) -> *Glyph) -> bool {
     if f == null || text == null || bytes < 0 || bytes > 1048576 || pixels < 1 || pixels > 512 { return false }
     let scale = pixels as f32 / f.em as f32
     var run = zeroed(Run)
@@ -253,7 +261,9 @@ pub fn layout_with_fallback(a: *memory.Arena, sheet: *Atlas, f: *Face, fallback:
     var i = 0
     while i < bytes {
         let at = i
-        let ch = character(sheet, f, [fallback, null], text + i, bytes - i)
+        var ch = character(sheet, f, [fallback, null], text + i, bytes - i)
+        let image = icon(text + i, bytes - i, &ch)
+        if ch.bytes <= 0 || ch.bytes > bytes - i { return false }
         let cp = ch.code
         i += ch.bytes
         if cp == 13 && i < bytes && text[i] == 10 { continue }
@@ -268,16 +278,17 @@ pub fn layout_with_fallback(a: *memory.Arena, sheet: *Atlas, f: *Face, fallback:
             neighbor = null
         } else {
             let face = ch.face
-            let g = glyph(sheet, face, ch.id, pixels)
+            let g = if image != null { image } else { glyph(sheet, face, ch.id, pixels) }
             if g == null { return false }
             let x = advance_glyph(&pen, g)
             let item = run.items + run.count
-            *item = Placement { glyph: g, x: x + g.left, y: y + run.baseline + g.top, byte: at, pair: null }
-            if face.liga.size != 0 && neighbor != null && neighbor.glyph.face == face {
+            let top = if image != null { (run.stride - g.height) / 2 } else { run.baseline + g.top }
+            *item = Placement { glyph: g, x: x + g.left, y: y + top, byte: at, pair: null }
+            if image == null && face.liga.size != 0 && neighbor != null && neighbor.glyph.face == face {
                 let pair = ligature(face, neighbor.glyph.id, g.id)
                 if pair != 0 { neighbor.pair = glyph(sheet, face, pair, pixels) }
             }
-            neighbor = if neighbor != null && neighbor.pair != null { null } else { item }
+            neighbor = if image != null || (neighbor != null && neighbor.pair != null) { null } else { item }
             run.count += 1
         }
         if pen_width(pen) > run.width { run.width = pen_width(pen) }

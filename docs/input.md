@@ -69,11 +69,14 @@ if choice == 1 { n += 1 }
   faces and `pixels` on a `ui.CellFont`. Call
   `ui.cell_text(&w, style, rect, data, bytes, rgb)` once per UTF-8 cluster
   during a frame. It clips to the cell without retaining the input.
-  Call `ui.emoji_fallback(&w)` once to draw 😁, 👍🏽 and 👩‍💻 from the
-  bundled Gori Emoji font. It returns `null` by default.
+- Call `ui.emoji_fallback(&w)` once to enable Gori Emoji in cells, labels
+  and text fields. It returns `null` by default. A joined emoji such as
+  👩🏽‍🔬 occupies two Latin cells in Gori Mono and moves as one character.
+  A text selector (VS15) prefers the matching text face. An emoji
+  selector (VS16) requests color, as in `☀️`.
   To accept user preferences, set
   `style.fallback[1] = ui.enable_emoji(&w, entries)` on the first call.
   For additional emoji, users can set `JIHOOP_GUI_EMOJI_FONT` to a TrueType
   outline file or opt into PangoCairo with `JIHOOP_GUI_SYSTEM_EMOJI=1`.
-  Run `jihoop test emoji/clusters` to check the built-in drawings.
+  Run `jihoop test emoji/clusters emoji/labels` to check both rendering paths.
   See [the cell rendering test](../tests/cells.jhp).

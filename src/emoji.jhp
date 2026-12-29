@@ -2,11 +2,13 @@
 // choice. Cache both hits and misses for one atlas lifetime.
 import "../font/mod.jhp" as font
 import "../font/color.jhp" as color
+import "../font/atlas.jhp" { Character }
 import std.arena as mem
 import std.bytes { equal_bytes }
 import std.text { ends_with }
 import std.utf8
 import std.ffi
+import tui
 
 struct Ink { x: i32, y: i32, width: i32, height: i32 }
 pub struct Icon { glyph: font.Glyph, tint: bool }
@@ -79,13 +81,19 @@ fn candidate(data: *u8, bytes: i64) -> bool {
     let first = utf8.decode(data, bytes)
     if !first.valid || first.code < 32 { return false }
     let cp = first.code
-    var emoji = (cp >= 0x1f000 && cp <= 0x1faff) || (cp >= 0x2600 && cp <= 0x27bf)
+    // Include wide symbols such as ⭐ and ⏰ that sit outside Dingbats.
+    var emoji = (cp >= 0x1f000 && cp <= 0x1faff) || (cp >= 0x2600 && cp <= 0x27bf) ||
+                (cp >= 0x2300 && cp < 0x2c00 && tui.glyph(data, first.width).cells == 2)
     var i = first.width
+    var previous = cp
     while i < bytes {
         let part = utf8.decode(data + i, bytes - i)
         if !part.valid || part.code < 32 { return false }
+        if (part.code == 0xfe0e || part.code == 0xfe0f) &&
+           (previous == 0xfe0f || previous == 0x200d) { return false }
         if part.code == 0xfe0e && i + part.width != bytes { return false }
         if part.code == 0xfe0f { emoji = true }
+        previous = part.code
         i += part.width
     }
     emoji
@@ -129,22 +137,30 @@ fn raster(r: *Renderer, e: *Entry, pixels: *u32) -> bool {
     let data = e.data
     if data == null { return false }
     let text = str(data)
-    let plain = ends_with(text, "\xef\xb8\x8e") // VS15
-    let selected = plain || ends_with(text, "\xef\xb8\x8f") // VS16
-    let base = if selected && text.len >= 3 { text[..text.len - 3] } else { text }
-    let cluster = if base == "❤️‍🔥" { "❤‍🔥" } else { base }
-    if !color.draw(r.builtin, cluster, pixels, e.side) {
+    // VS15 explicitly requests text. A narrow symbol such as ❤ or ⚠
+    // stays in the foreground ink until promoted by VS16 or a joiner.
+    let cluster = tui.glyph(data, e.bytes)
+    if !cluster.safe || cluster.bytes != e.bytes { return false }
+    let plain = ends_with(text, "\xef\xb8\x8e") || cluster.cells == 1
+    if plain && color.draw_text(r.builtin, text, pixels, e.side) {
+        e.icon.tint = true
+        return true
+    }
+    if !color.draw(r.builtin, text, pixels, e.side) {
         if plain || !r.system || !available(r) { return false }
         // A damaged final layer can leave the earlier layers in the buffer.
         for i in 0..e.side * e.side { pixels[i] = 0 }
         return system_raster(r, e, pixels)
     }
-    // VS15 uses the foreground, preserving details in a single ink mask.
-    if plain || text == "❤" {
+    // The strongest premultiplied channel keeps saturated colors legible
+    // as foreground ink without filling in dark eyes and expressions.
+    if plain {
         e.icon.tint = true
         for i in 0..e.side * e.side {
             let color = pixels[i]
-            let level = ((color >> 16 & 255) + 2 * (color >> 8 & 255) + (color & 255)) / 4
+            var level = color & 255
+            if (color >> 8 & 255) > level { level = color >> 8 & 255 }
+            if (color >> 16 & 255) > level { level = color >> 16 & 255 }
             pixels[i] = level * 0x01010101u32
         }
     }
@@ -181,4 +197,39 @@ pub fn lookup(r: *Renderer, sheet: *font.Atlas, data: *u8, bytes: i64, side: i64
     let ok = raster(r, e, pixels) && font.bitmap(sheet, pixels, side, &e.icon.glyph)
     mem.release(scratch)
     if ok { &e.icon } else { null }
+}
+
+// Give an odd spare pixel to the icon while keeping a clear margin on
+// both sides of a wide cell.
+pub fn size(pixels: i64, width: i64) -> i64 {
+    let spare = width - pixels
+    if spare < 0 { return width }
+    if spare >= 3 && (spare & 1) != 0 && pixels < 512 { return pixels + 1 }
+    pixels
+}
+
+// Labels share the cell atlas. Copy only the placement metrics so that
+// the same bitmap can sit in a proportional run or a two-column Mono run.
+pub fn inline_icon(a: *mem.Arena, r: *Renderer, sheet: *font.Atlas, px: i64,
+                   data: *u8, bytes: i64, ch: *Character) -> *font.Glyph {
+    if !r.enabled || bytes < 3 || (ch.code < 128 && data[1] < 128) { return null }
+    let cluster = tui.glyph(data, bytes)
+    if !cluster.safe || !candidate(data, cluster.bytes) { return null }
+    ch.bytes = cluster.bytes
+    let f = ch.face
+    var advance = px as f32
+    if f.fixed {
+        let cell = font.advance(f, font.lookup(f, 32))
+        if cell > 0 { advance = (cell * px * cluster.cells) as f32 / f.em as f32 }
+    }
+    let width = (advance + 0.5f32) as i64
+    let icon = lookup(r, sheet, data, cluster.bytes, size(px, width))
+    if icon == null || (icon.tint && ch.id != 0) { return null }
+    let g = mem.alloc_one(font.Glyph, a)
+    *g = icon.glyph
+    g.size = px
+    g.left = (width - g.width) / 2
+    g.advance = advance
+    g.color = !icon.tint
+    g
 }

@@ -69,11 +69,14 @@ if choice == 1 { n += 1 }
   `pixels`를 설정하고 프레임 안에서 글자마다
   `ui.cell_text(&w, style, rect, data, bytes, rgb)`를 호출합니다.
   셀 경계를 넘어가는 부분은 자르고 입력 데이터는 보관하지 않습니다.
-  `ui.emoji_fallback(&w)`를 한 번 호출하면 내장 글꼴 Gori Emoji로
-  😁, 👍🏽, 👩‍💻 등을 컬러로 그립니다. 기본 반환값은 `null`입니다.
+- `ui.emoji_fallback(&w)`를 한 번 호출하면 셀과 레이블, 입력란에서
+  Gori Emoji를 사용합니다. 기본 반환값은 `null`입니다. 👩🏽‍🔬 같은 조합형
+  이모지는 Gori Mono에서 영문 두 칸을 차지하며 커서가 한 번에 지나갑니다.
+  텍스트 선택자(VS15)를 붙이면 본문 글꼴을 먼저 사용합니다.
+  `☀️`처럼 이모지 선택자(VS16)를 붙이면 컬러로 표시합니다.
   사용자 설정을 반영하려면 처음에
   `style.fallback[1] = ui.enable_emoji(&w, entries)`를 사용하세요.
   더 많은 이모지가 필요하면 `JIHOOP_GUI_EMOJI_FONT`에 TrueType 윤곽선 글꼴
   경로를 지정하거나 `JIHOOP_GUI_SYSTEM_EMOJI=1`로 PangoCairo를 켤 수 있습니다.
-  `jihoop test emoji/clusters`로 내장 이모지를 확인할 수 있습니다.
+  `jihoop test emoji/clusters emoji/labels`로 셀과 레이블의 표시 결과를 확인하세요.
   [셀 렌더링 검사](../../tests/cells.jhp)에서 사용 예를 볼 수 있습니다.

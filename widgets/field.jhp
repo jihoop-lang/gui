@@ -18,7 +18,7 @@ pub struct Field {
     private retired: bool
     private offset: i64, private left: i64, private box: g.Rect
     private stops: *Stop, private count: i64, private capacity: i64, private dragging: bool
-    private face: *g.Face, private scale: i64, private size: i64
+    private face: *g.Face, private scale: i64, private size: i64, private generation: i64
 }
 
 struct Stop { x: i64, byte: i64 }
@@ -278,10 +278,12 @@ pub fn edit(f: *Field, w: *g.Window, event: g.Event) -> Edit {
 // Use the same run as the painter so kerning, Hangul composition and
 // fractional display scales agree with the cursor and pointer positions.
 fn remember_stops(f: *Field, label: *g.Label) {
-    if f.count > 0 && f.face == label.face && f.scale == label.scale && f.size == label.size { return }
+    if f.count > 0 && f.face == label.face && f.scale == label.scale && f.size == label.size &&
+       f.generation == label.generation { return }
     f.face = label.face
     f.scale = label.scale
     f.size = label.size
+    f.generation = label.generation
     f.count = 0
     mem.reserve_array(Stop, f.input.arena, &f.stops, 0, &f.capacity, f.input.len + 1)
     var byte = 0

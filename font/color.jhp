@@ -1,6 +1,6 @@
 // A square cell rendered from the first CPAL palette and the COLR v0
 // layers of a single glyph. Never accept a ligature for a shorter prefix.
-import "tables.jhp" { Face, Slice, section, word, long, lookup, required_ligature }
+import "tables.jhp" { Face, Slice, section, word, long, lookup, text_form, required_ligature }
 import "outline.jhp" { Outline, read }
 import "raster.jhp" { Mask, rasterize_outline }
 import std.arena as mem
@@ -18,6 +18,19 @@ fn cluster(f: *Face, text: str) -> i64 {
         ids[n] = id
         n += 1
         i += part.width
+        // Gori's required ligatures use the base glyph, including when
+        // VS16 sits before a joiner. Consume at most one selector on a
+        // base. Never discard a joiner, a modifier or an unknown suffix.
+        if i < text.len {
+            let selector = utf8.decode_at(text, i)
+            if selector.code == 0xfe0e || selector.code == 0xfe0f {
+                if part.code == 0x200d { return 0 }
+                i += selector.width
+                if i < text.len && (selector.code != 0xfe0f || utf8.decode_at(text, i).code != 0x200d) {
+                    return 0
+                }
+            }
+        }
     }
     if n == 1 { return ids[0] }
     required_ligature(f, ids[..n])
@@ -77,25 +90,69 @@ fn blend(pixels: *u32, side: i64, mask: *Mask, color: *u8) {
     }
 }
 
+fn paint(a: *mem.Arena, f: *Face, id: i64, color: *u8, pixels: *u32, side: i64) -> bool {
+    var outline = zeroed(Outline)
+    if id == 0 || !read(a, f, id, &outline) { return false }
+    // Move the baseline before scaling so all layers share the fractional origin.
+    for j in 0..outline.count { outline.points[j].y -= f.ascent as f32 }
+    var mask = zeroed(Mask)
+    if !rasterize_outline(a, &outline, side as f32 / f.em as f32, &mask) { return false }
+    blend(pixels, side, &mask, color)
+    true
+}
+
+// A single ink outline can preserve cutouts that disappear when the
+// colored layers are flattened, such as the tick in the check button.
+pub fn draw_text(f: *Face, text: str, pixels: *u32, side: i64) -> bool {
+    if f == null || f.em <= 0 || pixels == null || side < 1 || side > 512 { return false }
+    let base = utf8.decode_slice(text)
+    if !base.valid || base.width > text.len { return false }
+    if base.width != text.len && str(text[base.width..]) != "\xef\xb8\x8e" { return false }
+    let id = text_form(f, base.code)
+    if id == 0 { return false }
+    let a = mem.arena()
+    defer mem.release(a)
+    var white = [255u8, 255u8, 255u8, 255u8]
+    paint(a, f, id, &white[0], pixels, side)
+}
+
+fn compose(f: *Face, records: Slice, colors: Slice, pixels: *u32, side: i64) -> bool {
+    let a = mem.arena()
+    defer mem.release(a)
+    for i in 0..records.size / 4 {
+        mem.reset_arena(a)
+        let id = word(records, 4*i)
+        let index = word(records, 4*i + 2)
+        if index >= colors.size / 4 || !paint(a, f, id, colors.data + 4*index, pixels, side) { return false }
+    }
+    true
+}
+
 pub fn draw(f: *Face, text: str, pixels: *u32, side: i64) -> bool {
     if f == null || f.em <= 0 || pixels == null || side < 1 || side > 512 { return false }
     let records = layers(f.colr, cluster(f, text))
     let colors = palette(f.cpal)
     if records.size == 0 || colors.size == 0 { return false }
+    if side > 32 { return compose(f, records, colors, pixels, side) }
+
+    // Facial features and their highlights often share a pixel in small
+    // cells. Resolve overlapping layers before averaging their coverage.
     let a = mem.arena()
     defer mem.release(a)
-    let scale = side as f32 / f.em as f32
-    for i in 0..records.size / 4 {
-        mem.reset_arena(a)
-        let id = word(records, 4*i)
-        let index = word(records, 4*i + 2)
-        var outline = zeroed(Outline)
-        if id == 0 || index >= colors.size / 4 || !read(a, f, id, &outline) { return false }
-        // Move the baseline before scaling so all layers share the fractional origin.
-        for j in 0..outline.count { outline.points[j].y -= f.ascent as f32 }
-        var mask = zeroed(Mask)
-        if !rasterize_outline(a, &outline, scale, &mask) { return false }
-        blend(pixels, side, &mask, colors.data + 4*index)
+    let stride = 2 * side
+    let samples = mem.alloc_array(u32, a, stride * stride)
+    if !compose(f, records, colors, samples, stride) { return false }
+    for y in 0..side {
+        for x in 0..side {
+            let p = samples + 2 * (y * stride + x)
+            var pixel = 0u32
+            for shift in [0, 8, 16, 24] {
+                let sum = (p[0] >> shift & 255) + (p[1] >> shift & 255) +
+                          (p[stride] >> shift & 255) + (p[stride + 1] >> shift & 255)
+                pixel |= ((sum + 2) / 4) << shift
+            }
+            pixels[y * side + x] = pixel
+        }
     }
     true
 }

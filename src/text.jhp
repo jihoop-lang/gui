@@ -1,5 +1,5 @@
 import "emoji.jhp" as emoji
-import "../font/atlas.jhp" { character }
+import "../font/atlas.jhp" { character, layout_with_icons }
 import "../font/mod.jhp" as font
 import "window.jhp" { Window, cache, CachedFace }
 import canvas.api { Rect, rect, scaled, bounded, physical, intersect }
@@ -102,7 +102,10 @@ pub fn prepare(w: *Window, label: *Label, face: *font.Face, pixels: i64, text: *
     next.source = mem.substring(next.arena, text, n)
     next.scale = scale
     next.generation = t.generation
-    if !font.layout(next.arena, t.sheet, face, scaled(pixels, scale), text, n, &next.run) {
+    let a = next.arena
+    let px = scaled(pixels, scale)
+    if !layout_with_icons(a, t.sheet, face, null, px, text, n, &next.run,
+        fn(data, bytes, ch) => emoji.inline_icon(a, &t.emoji, t.sheet, px, data, bytes, ch)) {
         release(&next)
         return false
     }
@@ -175,7 +178,7 @@ pub fn text_scrolled(w: *Window, label: *Label, x: i64, y: i64, offset: i64, rgb
         let glyph = if item.pair != null { item.pair } else { item.glyph }
         let bounds = rect(left + item.x - item.glyph.left + glyph.left,
                           top + item.y - item.glyph.top + glyph.top, glyph.width, glyph.height)
-        if !mask(w, bounds, glyph.x, glyph.y, brush) { return false }
+        if !mask(w, bounds, glyph.x, glyph.y, if glyph.color { solid(0xffffff) } else { brush }) { return false }
         i += if item.pair != null { 2 } else { 1 }
     }
     true
@@ -194,6 +197,7 @@ pub fn enable_emoji(w: *Window, entries: **u8) -> *font.Face {
         t.emoji.system = system != null && equal(system, "1")
         let path = env.nonempty(entries, "JIHOOP_GUI_EMOJI_FONT")
         if path != null { t.emoji.outline = load_font(w, path) }
+        t.generation += 1
     }
     t.emoji.outline
 }
@@ -214,11 +218,14 @@ pub fn cell_text(w: *Window, style: CellFont, cell: Rect, data: *u8, bytes: i64,
     let px = scaled(style.pixels, w.scale)
     if px < 1 || px > 512 { return false }
     let area = physical(cell, w.scale)
-    var side = px
+    // A nominal width keeps the same icon size across a fractionally scaled row.
+    var side = emoji.size(px, scaled(cell.width, w.scale))
     if area.width < side { side = area.width }
     if area.height < side { side = area.height }
     let icon = emoji.lookup(&t.emoji, t.sheet, data, bytes, side)
-    if icon != null {
+    // A requested text form should match the surrounding face and style.
+    // Only use a tinted illustration when the text fonts lack the glyph.
+    if icon != null && (!icon.tint || character(t.sheet, style.face, style.fallback, data, bytes).id == 0) {
         let box = rect(area.x + (area.width - side) / 2, area.y + (area.height - side) / 2, side, side)
         return mask(w, box, icon.glyph.x, icon.glyph.y, solid(if icon.tint { ink } else { 0xffffff }))
     }
