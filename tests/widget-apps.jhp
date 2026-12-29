@@ -42,6 +42,35 @@ fn ready(w: *way.Window) {
     color(w, 278, 96, ui.dark().accent)
 }
 
+// A window-backed field copies the selected UTF-8 bytes before removing them on cut.
+pub fn test_field_clipboard(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "examples/explorer.jhp")
+    let dir = format(ctx.mem, f"{ctx.tmp}/Workspace")
+    mkdir(ctx, dir)
+    write(ctx, format(ctx.mem, f"{dir}/가나다.txt"), "Text")
+    let d = way.session(ctx, 1280, 900)
+    let app = way.launch(d, [bin, dir])
+    let w = way.window(d, "Jihoop Files", app)
+    ready(w)
+    way.text(w, "가나다", "", -1, -1)
+    way.key(w, "Shift+Left")
+    way.key(w, "Ctrl+Insert")
+    way.sync(w)
+    expect_equal(way.clipboard_get(d), "다")
+    way.key(w, "Shift+Left")
+    way.key(w, "Shift+Delete")
+    way.sync(w)
+    expect_equal(way.clipboard_get(d), "나다")
+    way.key(w, "Ctrl+a")
+    way.key(w, "Ctrl+c")
+    way.sync(w)
+    expect_equal(way.clipboard_get(d), "가")
+    way.key(w, "Ctrl+q")
+    expect_equal(way.wait(app), 0)
+    way.close(d)
+}
+
 // Filter by a composed Korean name, inspect dialogs and choose the matched file after a resize.
 pub fn test_explorer(ctx: *Context) {
     private_display(ctx, false)
