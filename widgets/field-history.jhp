@@ -1,0 +1,97 @@
+// An edit stores the removed and inserted bytes together. The record
+// uses offsets so that growing or compacting the byte buffer is safe.
+struct Revision {
+    offset: i64, start: i64, removed: i64, added: i64, anchor: i64, cursor: i64
+}
+
+struct Edits {
+    bytes: *mem.Buffer, records: [32]Revision
+    count: i64, position: i64, typing: bool, time: i64
+}
+
+fn end_typing(f: *Field) {
+    if f.edits != null { f.edits.typing = false }
+}
+
+fn forget_edits(f: *Field) {
+    let h = f.edits
+    if h == null { return }
+    h.typing = false
+    h.count = 0
+    h.position = 0
+    h.bytes.len = 0
+}
+
+fn saved_text(h: *Edits, start: i64, length: i64) -> str {
+    let text = str(view(h.bytes))
+    let end = start + length
+    if start < 0 || end < start || end > text.len { return "" }
+    text[start..end]
+}
+
+// Keep the newest edits, including a full-field replacement at the byte
+// limit. Reuse the same arena storage for the lifetime of the field.
+fn make_room(h: *Edits, size: i64, budget: i64, merge: bool) {
+    var drop = 0
+    var prefix = 0
+    for i in 0..h.records.len {
+        let fits = (merge || h.count - i < h.records.len) && h.bytes.len - prefix + size <= budget
+        if i >= h.count || fits { break }
+        let old = &h.records[i]
+        prefix = old.offset + old.removed + old.added
+        drop = i + 1
+    }
+    if drop == 0 { return }
+    h.bytes.len -= prefix
+    copy_bytes(h.bytes.data, h.bytes.data + prefix, h.bytes.len)
+    h.count -= drop
+    for i in 0..h.records.len {
+        if i >= h.count { break }
+        let source = i + drop
+        if source < 0 || source >= h.records.len { break }
+        h.records[i] = h.records[source]
+        h.records[i].offset -= prefix
+    }
+    h.position = h.count
+}
+
+fn record(f: *Field, lo: i64, hi: i64, text: str, typed: bool) -> str {
+    if f.edits == null {
+        f.edits = mem.alloc_one(Edits, f.input.arena)
+        f.edits.bytes = mem.buffer(f.input.arena)
+    }
+    let h = f.edits
+    let b = h.bytes
+    // Only an accepted edit invalidates the redo branch.
+    let pos = h.position
+    if pos >= 0 && pos < h.count && pos < h.records.len {
+        b.len = h.records[pos].offset
+        h.count = pos
+    }
+    let now = if typed { millis() } else { 0 }
+    var merge = false
+    let last = h.count - 1
+    if typed && h.typing && last >= 0 && last < h.records.len && lo == hi &&
+       now >= h.time && now - h.time <= 1000 {
+        let previous = &h.records[last]
+        merge = previous.start + previous.added == lo
+    }
+    let budget = if f.limit < 2048 { 4096 } else { 2 * f.limit }
+    make_room(h, hi - lo + text.len, budget, merge)
+    let at = if merge { h.count - 1 } else { h.count }
+    if at < 0 || at >= h.records.len { forget_edits(f); return text }
+    if merge {
+        h.records[at].added += text.len
+    } else {
+        h.records[at] = Revision { offset: b.len, start: lo, removed: hi - lo,
+            added: text.len, anchor: f.anchor, cursor: f.cursor }
+        h.count += 1
+        if hi > lo { mem.append(b, f.input.data + lo, hi - lo) }
+    }
+    h.position = h.count
+    h.typing = typed
+    h.time = now
+    let start = b.len
+    append(b, text)
+    saved_text(h, start, text.len)
+}

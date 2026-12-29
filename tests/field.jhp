@@ -47,6 +47,39 @@ pub fn test_copy() {
     mem.release(a)
 }
 
+// Undo or redo a cut and a pasted replacement without asking the clipboard twice.
+pub fn test_clipboard_undo() {
+    let a = mem.arena()
+    let f = ui.field(a, 32)
+    var c = zeroed(Clipboard)
+    c.text = mem.buffer(a)
+    c.accept = true
+    expect(ui.set_value(f, "한글"))
+    expect_equal(remote(f, &c, g.Stroke(g.LEFT, g.SHIFT)), ui.Handled)
+    expect_equal(remote(f, &c, g.Stroke('x', g.CTRL)), ui.Changed)
+    expect_equal(remote(f, &c, g.Stroke('z', g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "한글")
+    expect(f.cursor == 3 && f.anchor == 6)
+    expect_equal(remote(f, &c, g.Stroke('y', g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "한")
+    expect_equal(remote(f, &c, g.Stroke('z', g.CTRL)), ui.Changed)
+    expect_equal(remote(f, &c, g.Stroke('v', g.CTRL)), ui.Handled)
+    expect(ui.can_undo(f) && !ui.can_redo(f))
+    expect_equal(remote(f, &c, g.Stroke('z', g.CTRL)), ui.Handled)
+    expect(ui.can_submit(f) && ui.can_redo(f))
+    expect_equal(remote(f, &c, g.Clipboard("old", 3)), ui.Handled)
+    expect_equal(ui.value(f), "한글")
+    expect_equal(remote(f, &c, g.Stroke('v', g.CTRL)), ui.Handled)
+    expect_equal(remote(f, &c, g.Clipboard("국", 3)), ui.Changed)
+    expect_equal(remote(f, &c, g.Stroke('z', g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "한글")
+    expect_equal(remote(f, &c, g.Stroke('y', g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "한국")
+    expect(c.reads == 2 && c.copies == 1)
+    expect_equal(str(view(c.text)), "글")
+    mem.release(a)
+}
+
 // A remote paste has one reply. A later edit restores submission and drains a stale reply.
 pub fn test_remote_paste() {
     let a = mem.arena()

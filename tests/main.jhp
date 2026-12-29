@@ -5,6 +5,7 @@ pub import "compile.jhp" as compile
 pub import "package.jhp" as package
 
 pub import "field.jhp" as field
+pub import "undo.jhp" as undo
 pub import "motion.jhp" as motion
 pub import "layout.jhp" as layout
 pub import "routing.jhp" as routing

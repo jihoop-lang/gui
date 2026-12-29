@@ -109,6 +109,37 @@ pub fn test_path_words(ctx: *Context) {
     way.close(d)
 }
 
+// Restore a cut selection, redo the cut and undo clearing the search in a live Files window.
+pub fn test_field_undo(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "examples/explorer.jhp")
+    let dir = format(ctx.mem, f"{ctx.tmp}/Workspace")
+    mkdir(ctx, dir)
+    let target = format(ctx.mem, f"{dir}/한글.txt")
+    write(ctx, format(ctx.mem, f"{dir}/가.txt"), "Text")
+    write(ctx, target, "Text")
+    let d = way.session(ctx, 1280, 900)
+    let app = way.launch(d, [bin, dir])
+    let w = way.window(d, "Jihoop Files", app)
+    ready(w)
+    way.text(w, "가", "", -1, -1)
+    way.key(w, "Ctrl+a")
+    expect_copy(w, "Ctrl+x", "가")
+    way.key(w, "Ctrl+z")
+    expect_copy(w, "Ctrl+c", "가")
+    way.key(w, "Ctrl+Shift+z")
+    way.key(w, "End")
+    way.text(w, "한", "", -1, -1)
+    way.key(w, "Ctrl+u")
+    way.key(w, "Ctrl+z")
+    expect_copy(w, "Ctrl+c", target)
+    way.key(w, "Ctrl+a")
+    expect_copy(w, "Ctrl+c", "한")
+    way.key(w, "Ctrl+q")
+    expect_equal(way.wait(app), 0)
+    way.close(d)
+}
+
 // Filter by a composed Korean name, inspect dialogs and choose the matched file after a resize.
 pub fn test_explorer(ctx: *Context) {
     private_display(ctx, false)

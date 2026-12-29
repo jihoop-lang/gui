@@ -188,6 +188,20 @@ changing the selection, editing the text or starting an IME composition
 cancels the paste. Keep forwarding events so the field can discard the late
 reply.
 
+Ctrl+Z restores the previous text and selection. Ctrl+Shift+Z or Ctrl+Y
+redoes the edit. Typing at the same caret in quick succession (up to one
+second between keys) counts as one step. Each IME commit, cut, paste or
+Ctrl+U is a separate step. Undoing and redoing never contact the clipboard.
+If a paste is still pending, the first Ctrl+Z cancels that request. Both
+shortcuts leave an active IME composition alone.
+
+To add menu commands, check `ui.can_undo(field)` or `ui.can_redo(field)` and
+call `ui.undo(field)` or `ui.redo(field)`. Update the model on `Changed`.
+Cancelling a paste returns `Handled`, and an unavailable command returns
+`Unhandled`. Each field keeps up to 32 edits. The saved text fits in twice
+the field's byte limit or 4096 bytes, whichever is larger. A successful
+`ui.set_value` starts a fresh history.
+
 Create each row with `ui.item(id, title)`. Use a positive ID unique in that
 model, and use zero for no selection. `list`, `table`, `tree` and `tabs`
 share the item type. Fill `detail`, `trailing` and `icon` where useful.
