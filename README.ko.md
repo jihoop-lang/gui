@@ -85,6 +85,10 @@ Vulkan과 Wayland만 필요하면
 고정합니다. 이전에 `gui.vulkan`과 `gui.wayland`의 내부 모듈을 직접
 가져왔다면 해당 경로의 첫 부분을 `canvas`로 바꾸세요.
 
+GUI와 이 프로젝트에서 고정한 Canvas는 모두 `ui.capture(&w, "frame.bmp")`를
+제공합니다. 어느 쪽에서나 위에서 아래로 같은 BGRA 픽셀을 저장합니다. 알파를
+곱하기 전의 색이 필요하면 GUI의 `ui.capture_png(&w, "frame.png")`를 쓰세요.
+
 ## 다른 패키지에서 사용하기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.

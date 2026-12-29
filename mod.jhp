@@ -2,6 +2,7 @@ pub import canvas.api *
 pub import "src/window.jhp" { open, offscreen }
 pub import "src/text.jhp" *
 pub import "src/button.jhp" *
-pub import "src/capture.jhp" { capture, capture_png }
+pub import canvas.snapshot { capture }
+pub import "src/capture.jhp" { capture_png }
 pub import "font/mod.jhp" { Face }
 pub import "src/image.jhp" *

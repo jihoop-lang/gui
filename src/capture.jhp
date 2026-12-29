@@ -1,33 +1,8 @@
 import "window.jhp" { Window, read_pixels }
+import canvas.snapshot
 import image as codec
-import libjihoop.linux { os_create_private, os_close, os_id, os_unlink, os_rename }
 import std.arena as mem
-import std.bytes { equal }
 import std.io { write_all }
-import std.path as paths
-import std.string { to_c }
-
-// The two-byte signature precedes the naturally aligned 52-byte payload.
-// A negative height describes Vulkan's top-down, tightly packed BGRA rows.
-struct Bitmap {
-    bytes: u32, reserved: u32, offset: u32, header: u32
-    width: i32, height: i32, planes: u16, depth: u16
-    compression: u32, size: u32, xppm: i32, yppm: i32, colors: u32, important: u32
-}
-
-fn write_bmp(fd: i64, w: *Window, data: *u8) -> bool {
-    let size = w.pixels_w * w.pixels_h * 4
-    var h = zeroed(Bitmap)
-    h.bytes = (54 + size) as u32
-    h.offset = 54
-    h.header = 40
-    h.width = w.pixels_w as i32
-    h.height = (-w.pixels_h) as i32
-    h.planes = 1
-    h.depth = 32
-    h.size = size as u32
-    write_all(fd, "BM", 2) && write_all(fd, (&h) as *u8, size_of(Bitmap)) && write_all(fd, data, size)
-}
 
 fn straight(value: u8, alpha: i64) -> u8 {
     if alpha == 0 { return 0 }
@@ -59,38 +34,12 @@ fn encode(a: *mem.Arena, w: *Window, src: *u8) -> *mem.Buffer {
     codec.encode_png(a, &b)
 }
 
-fn snapshot(w: *Window, path: *u8, png: bool) -> bool {
+pub fn capture_png(w: *Window, path: *u8) -> bool {
     if w == null || path == null || path[0] == 0 { return false }
-    let leaf = paths.base(path)
-    if leaf[0] == 0 { return false }
     let data = read_pixels(w)
     if data == null { return false }
     let a = mem.arena()
     defer mem.release(a)
-    var bytes: *mem.Buffer = null
-    if png {
-        bytes = encode(a, w, data)
-        if bytes == null { return false }
-    }
-    // Even a full-length destination name can have a short sibling.
-    let dir = paths.dir(a, path)
-    let id = os_id()
-    for i in 0..32 {
-        let name = to_c(a, format(a, f".gui-capture-{id}-{i}"))
-        if equal(name, leaf) { continue }
-        let tmp = paths.join(a, dir, name)
-        let fd = os_create_private(tmp)
-        if fd == -17 { continue }
-        if fd < 0 { return false }
-        let ok = if bytes == null { write_bmp(fd, w, data) } else { write_all(fd, bytes.data, bytes.len) }
-        if os_close(fd) == 0 && ok && os_rename(tmp, path) == 0 { return true }
-        os_unlink(tmp)
-        return false
-    }
-    false
+    let bytes = encode(a, w, data)
+    bytes != null && snapshot.publish(path, fn fd => write_all(fd, bytes.data, bytes.len))
 }
-
-// Keep the original BMP API independent of the filename extension.
-pub fn capture(w: *Window, path: *u8) -> bool { snapshot(w, path, false) }
-
-pub fn capture_png(w: *Window, path: *u8) -> bool { snapshot(w, path, true) }
