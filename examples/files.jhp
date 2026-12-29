@@ -316,7 +316,7 @@ fn read_preview(j: *Job) {
         if info.size > MAX_IMAGE { j.error = "Image exceeds 16 MiB" }
         else {
             let bytes = file.read_stream(temp, fd, MAX_IMAGE)
-            if bytes != null { j.image = codec.decode_limited(bytes.data, bytes.len, MAX_PIXELS) }
+            if bytes != null { j.image = codec.decode_oriented(bytes.data, bytes.len, MAX_PIXELS) }
             if j.image == null { j.error = "Unsupported or oversized image" }
         }
     } else { read_text(j, fd) }

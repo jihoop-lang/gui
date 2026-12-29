@@ -69,7 +69,7 @@ fn main(argc: i64, argv: **u8) -> i64 {
         return 1
     }
     var player = zeroed(ui.Playback)
-    player.sequence = codec.open(path)
+    player.sequence = codec.open_oriented(path, codec.MAX_PIXELS)
     if player.sequence == null {
         put(2, "could not load image (expected PNG, JPEG, BMP, QOI, GIF or lossless WebP)\n")
         ui.close(&w)
