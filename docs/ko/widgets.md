@@ -91,6 +91,10 @@ Tab과 Shift+Tab으로 포커스를 옮기고 Enter와 Space로 버튼을 누릅
 초기화 버튼과 숫자 0 키는 같은 `Reset` 명령을 보냅니다. 앱에서 따로 처리하지
 않은 Escape는 창을 닫습니다.
 
+앱 ID를 지정하려면 마지막 호출을
+`ui.run_app("org.example.counter", "Counter", 420, 280, argv + argc + 1, &n, counter, update)`로
+바꾸세요. 표시 언어나 창 제목이 바뀌어도 첫 번째 인수에는 같은 ID를 씁니다.
+
 ## 화면 구성하기
 
 매 프레임 새 뷰 트리를 만듭니다. 입력받는 컨트롤, 스크롤 영역과 팝업에는

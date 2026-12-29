@@ -90,6 +90,10 @@ waits for input between frames. Tab and Shift+Tab move focus. Enter and
 Space activate buttons. Both the Reset button and the 0 key send `Reset`.
 An unhandled Escape closes the window.
 
+For a distinct application ID, replace the last call with
+`ui.run_app("org.example.counter", "Counter", 420, 280, argv + argc + 1, &n, counter, update)`.
+The first argument stays the same across locales and window title changes.
+
 ## Build a view
 
 Construct a new tree on each frame. Give every interactive view, scroll

@@ -1,0 +1,19 @@
+import "../mod.jhp" as ui
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    let entries = argv + argc + 1
+    var w = zeroed(ui.Window)
+    defer ui.close(&w)
+    if ui.open_app(&w, "invalid\0id", "Rejected", 160, 120, entries) { return 1 }
+    if !ui.open_app(&w, "org.example.notes", "New", 160, 120, entries) { return 2 }
+    if !ui.clear(&w, 0) || !ui.present(&w) { return 3 }
+    if !ui.set_title(&w, "문서 — 📙") || ui.set_title(&w, "bad\xff") || ui.set_app_id(&w, "") { return 4 }
+    while true {
+        match ui.wait(&w) {
+            ui.Quit => { return 0 }
+            ui.Failed => { return 5 }
+            _ => {}
+        }
+    }
+    0
+}

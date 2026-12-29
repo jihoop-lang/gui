@@ -52,7 +52,7 @@ fn main(argc: i64, argv: **u8) -> i64 {
     var labels = zeroed([3]ui.Label)
     let snapshot = argc == 2 && equal(argv[1], "--offscreen")
     let ok = if snapshot { ui.offscreen(&w, 420, 280) }
-             else { ui.open(&w, "Counter", 420, 280, argv + argc + 1) }
+             else { ui.open_app(&w, "io.github.jihoop-lang.gui.counter", "Counter", 420, 280, argv + argc + 1) }
     if !ok { return 1 }
     let result = count(&w, &labels, snapshot, argv + argc + 1)
     ui.release(&labels[0])

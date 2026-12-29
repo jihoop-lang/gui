@@ -524,7 +524,7 @@ fn loop(s: *App, snapshot: *u8) -> i64 {
 
 fn start(s: *App, envp: **u8, dir: *u8, snapshot: *u8) -> i64 {
     let w = &s.window
-    let ok = if snapshot == null { g.open(w, "Jihoop Files", 1152, 720, envp) }
+    let ok = if snapshot == null { g.open_app(w, "io.github.jihoop-lang.files", "Jihoop Files", 1152, 720, envp) }
              else { g.offscreen(w, 1152, 720) }
     if !ok { return 1 }
     let regular = g.interface_font(w, envp, false)
