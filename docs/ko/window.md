@@ -81,6 +81,19 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 창을 열 때는 `ui.open(&w, title, width, height, argv + argc + 1)`을,
 화면 없이 그릴 때는 `ui.offscreen(&w, width, height)`를 호출합니다.
 
+앱 실행기나 창 배치 규칙이 앱을 구별해야 한다면
+`ui.open_app(&w, "org.example.notes", "메모", width, height, argv + argc + 1)`을
+쓰세요. 데스크톱 파일 이름에서 `.desktop`을 뺀 값을 ID로 쓰면 첫 프레임부터
+앱을 구별할 수 있습니다. 파일 탐색기는 `io.github.jihoop-lang.files`,
+풍경 예제는 `io.github.jihoop-lang.gui.landscape`, 이미지 뷰어는
+`io.github.jihoop-lang.image`를 사용합니다.
+
+문서가 바뀌면 ID를 유지한 채 `ui.set_title(&w, "메모 — 여행")`으로
+창 제목을 바꾸세요. 새 프레임을 그릴 필요는 없습니다. `ui.open`으로 연
+창에서도 `ui.set_app_id(&w, id)`를 쓸 수 있습니다. 두 함수는 닫힌 창이나
+화면 없이 그리는 창에서 `false`를 반환합니다. 문자열은 NUL을 포함하지 않는
+4,000바이트 이내의 UTF-8이어야 하며, ID는 비워 둘 수 없습니다.
+
 일부만 갱신하려면 `ui.clear` 뒤에 이전 위치와 새 위치 각각에 대해
 `ui.damage(&w, box)`를 호출합니다. 장면 전체를 그리는 명령을 보낸 다음
 프레임을 제출하세요. 변경 영역을 지정하지 않으면 전체를 갱신합니다.

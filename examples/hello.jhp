@@ -147,7 +147,7 @@ pub fn run_example(argc: i64, argv: **u8) -> i64 {
     var app = zeroed(App)
     app.dark = true
     let opened = if snapshot { ui.offscreen(&app.w, WIDTH, HEIGHT) }
-                 else { ui.open(&app.w, "Jihoop GUI", WIDTH, HEIGHT, entries) }
+                 else { ui.open_app(&app.w, "io.github.jihoop-lang.gui.landscape", "Jihoop GUI", WIDTH, HEIGHT, entries) }
     if !opened {
         put(2, if snapshot { "could not initialize Vulkan\n" } else { "could not initialize Wayland or Vulkan\n" })
         return 1

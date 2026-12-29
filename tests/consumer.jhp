@@ -11,6 +11,8 @@ fn main() -> i64 {
     if !gui.activated(button, gui.Key(13)) || gui.activated(button, gui.Click(0, 0)) { return 1 }
     var w = zeroed(gui.Window)
     defer gui.close(&w)
+    if gui.open_app(&w, "", "Invalid", 100, 80, null) ||
+       gui.set_app_id(&w, "org.example.demo") || gui.set_title(&w, "Demo") { return 6 }
     let img: gui.Image = gui.load_image(&w, "missing.png")
     if img.width != 0 || gui.image(&w, img, button.bounds) ||
        gui.image_cover(&w, img, button.bounds) || gui.free_image(&w, img) { return 2 }

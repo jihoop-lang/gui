@@ -83,6 +83,19 @@ Keep a zeroed `ui.Window` at a stable address on one
 thread. Call `ui.open(&w, title, width, height, argv + argc + 1)` for a
 window or `ui.offscreen(&w, width, height)` for a display-free target.
 
+Use `ui.open_app(&w, "org.example.notes", "Notes", width, height, argv + argc + 1)`
+when a launcher or a compositor rule needs to recognize your app. Give it
+the name of your desktop file without the `.desktop` suffix. The ID is in
+place before the first frame. Files uses `io.github.jihoop-lang.files`,
+the landscape uses `io.github.jihoop-lang.gui.landscape` and the image viewer
+uses `io.github.jihoop-lang.image`.
+
+After opening, `ui.set_title(&w, "Notes — 여행")` updates the visible title
+without drawing a frame. Keep the ID stable as documents change.
+`ui.set_app_id(&w, id)` is also available when using `ui.open`. Both setters
+return `false` on an offscreen target or a closed window. Use UTF-8 without
+NUL bytes, up to 4,000 bytes per string. IDs must be nonempty.
+
 To redraw only a changed area, call `ui.damage(&w, box)` after
 `ui.clear` for each old and new bound, then describe the complete picture
 and present. Omit damage to redraw everything. After a successful present,

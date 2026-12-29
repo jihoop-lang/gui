@@ -1,5 +1,5 @@
 pub import canvas.api *
-pub import "src/window.jhp" { open, offscreen }
+pub import "src/window.jhp" { open, open_app, offscreen }
 pub import "src/text.jhp" *
 pub import "src/button.jhp" *
 pub import "src/capture.jhp" { capture }
