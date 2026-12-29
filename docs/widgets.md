@@ -15,12 +15,16 @@ opens its parent directory with that item selected.
 gui .
 gui --pick .
 gui --files --snapshot files.bmp .
+gui --files --snapshot files.png .
 ```
 
 The browser reads files without changing them. In chooser mode,
 `--pick` writes the selected regular file's absolute path and a newline
 to standard output, then exits. Closing without a choice writes nothing.
-The snapshot command writes a BMP through the offscreen Vulkan backend.
+The snapshot command uses the offscreen Vulkan backend. A filename ending
+in `.png` in any letter case selects PNG. Other filenames keep the BMP
+format. Choose an output path you can replace. The command waits for the
+preview to load before it saves the frame.
 
 | Action | Control |
 | --- | --- |

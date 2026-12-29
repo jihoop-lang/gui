@@ -49,8 +49,10 @@ jihoop build --offline
 out/gui
 ```
 
-`out/gui --files --snapshot out/files.bmp examples`로 파일 탐색기를 화면 없이
-그립니다. `out/gui --landscape`로 풍경을 연 뒤 버튼을 클릭하거나 Tab, Shift+Tab, 방향키로 포커스를 옮긴 다음
+`out/gui --files --snapshot out/files.png examples`로 파일 탐색기를 화면 없이
+그려 PNG로 저장합니다. 비트맵으로 저장하려면 `out/files.bmp`를 쓰세요. 두 형식
+모두 프레임을 다 쓴 뒤에 기존 스냅샷을 교체합니다.
+`out/gui --landscape`로 풍경을 연 뒤 버튼을 클릭하거나 Tab, Shift+Tab, 방향키로 포커스를 옮긴 다음
 Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 **Next scene**으로 해안 열차, 등대, 송전탑을 차례로 봅니다. **Daylight**와
 **Night**로 같은 장면의 [낮](examples/light.png)과 [밤](examples/hello.png)을
@@ -343,7 +345,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 | `jihoop test viewer/inspect viewer/late_error` | jway에서 GIF 일시 정지와 한 프레임 이동을 검사하고 디코딩 오류 뒤에도 마지막 이미지가 유지되는지 확인합니다. |
 | `jihoop test viewer/resize` | jway에서 PNG를 열고 창 크기와 자르기 모드를 바꿔 검사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
 | `jihoop test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
-| `jihoop test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |
+| `jihoop test snapshots` | 두 테마의 재현성, PNG와 BMP 픽셀 일치, 투명도와 파일 교체를 확인합니다. |
 | `jihoop test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`으로 검사합니다. |
 | `jihoop -C ../canvas test shaders` | SPIRV-Tools의 `spirv-val`로 두 모듈 검사. |
 | `jihoop -C ../canvas test abi` | 설치된 C 헤더와 Vulkan 크기, 정렬, 필드 오프셋 비교. 이 검사에만 `cc`와 Vulkan 헤더가 필요합니다. |

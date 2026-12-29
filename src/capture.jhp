@@ -1,7 +1,11 @@
 import "window.jhp" { Window, read_pixels }
+import image as codec
 import libjihoop.linux { os_create_private, os_close, os_id, os_unlink, os_rename }
 import std.arena as mem
+import std.bytes { equal }
 import std.io { write_all }
+import std.path as paths
+import std.string { to_c }
 
 // The two-byte signature precedes the naturally aligned 52-byte payload.
 // A negative height describes Vulkan's top-down, tightly packed BGRA rows.
@@ -11,14 +15,7 @@ struct Bitmap {
     compression: u32, size: u32, xppm: i32, yppm: i32, colors: u32, important: u32
 }
 
-pub fn capture(w: *Window, path: *u8) -> bool {
-    if path == null || path[0] == 0 { return false }
-    let data = read_pixels(w)
-    if data == null { return false }
-    let a = mem.arena()
-    let tmp = mem.join(a, path, mem.join(a, ".tmp-", mem.int_string(a, os_id())))
-    let fd = os_create_private(tmp)
-    if fd < 0 { mem.release(a); return false }
+fn write_bmp(fd: i64, w: *Window, data: *u8) -> bool {
     let size = w.pixels_w * w.pixels_h * 4
     var h = zeroed(Bitmap)
     h.bytes = (54 + size) as u32
@@ -29,9 +26,71 @@ pub fn capture(w: *Window, path: *u8) -> bool {
     h.planes = 1
     h.depth = 32
     h.size = size as u32
-    let ok = write_all(fd, "BM", 2) && write_all(fd, (&h) as *u8, size_of(Bitmap)) && write_all(fd, data, size)
-    let saved = os_close(fd) == 0 && ok && os_rename(tmp, path) == 0
-    if !saved { os_unlink(tmp) }
-    mem.release(a)
-    saved
+    write_all(fd, "BM", 2) && write_all(fd, (&h) as *u8, size_of(Bitmap)) && write_all(fd, data, size)
 }
+
+fn straight(value: u8, alpha: i64) -> u8 {
+    if alpha == 0 { return 0 }
+    if value as i64 >= alpha { return 255 }
+    ((value as i64 * 255 + (alpha >> 1)) / alpha) as u8
+}
+
+// The cached Vulkan readback remains in premultiplied BGRA order. The
+// PNG encoder borrows a separate straight-alpha RGBA copy of the frame.
+fn encode(a: *mem.Arena, w: *Window, src: *u8) -> *mem.Buffer {
+    let size = w.pixels_w * w.pixels_h * 4
+    let dst = mem.alloc(a, size)
+    var i = 0
+    while i < size {
+        let alpha = src[i + 3] as i64
+        if alpha == 255 {
+            dst[i] = src[i + 2]
+            dst[i + 1] = src[i + 1]
+            dst[i + 2] = src[i]
+        } else {
+            dst[i] = straight(src[i + 2], alpha)
+            dst[i + 1] = straight(src[i + 1], alpha)
+            dst[i + 2] = straight(src[i], alpha)
+        }
+        dst[i + 3] = src[i + 3]
+        i += 4
+    }
+    var b = codec.Bitmap { width: w.pixels_w, height: w.pixels_h, pixels: dst, arena: a }
+    codec.encode_png(a, &b)
+}
+
+fn snapshot(w: *Window, path: *u8, png: bool) -> bool {
+    if w == null || path == null || path[0] == 0 { return false }
+    let leaf = paths.base(path)
+    if leaf[0] == 0 { return false }
+    let data = read_pixels(w)
+    if data == null { return false }
+    let a = mem.arena()
+    defer mem.release(a)
+    var bytes: *mem.Buffer = null
+    if png {
+        bytes = encode(a, w, data)
+        if bytes == null { return false }
+    }
+    // Even a full-length destination name can have a short sibling.
+    let dir = paths.dir(a, path)
+    let id = os_id()
+    for i in 0..32 {
+        let name = to_c(a, format(a, f".gui-capture-{id}-{i}"))
+        if equal(name, leaf) { continue }
+        let tmp = paths.join(a, dir, name)
+        let fd = os_create_private(tmp)
+        if fd == -17 { continue }
+        if fd < 0 { return false }
+        let ok = if bytes == null { write_bmp(fd, w, data) } else { write_all(fd, bytes.data, bytes.len) }
+        if os_close(fd) == 0 && ok && os_rename(tmp, path) == 0 { return true }
+        os_unlink(tmp)
+        return false
+    }
+    false
+}
+
+// Keep the original BMP API independent of the filename extension.
+pub fn capture(w: *Window, path: *u8) -> bool { snapshot(w, path, false) }
+
+pub fn capture_png(w: *Window, path: *u8) -> bool { snapshot(w, path, true) }

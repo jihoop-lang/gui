@@ -49,8 +49,10 @@ jihoop build --offline
 out/gui
 ```
 
-Run `out/gui --files --snapshot out/files.bmp examples` for an offscreen
-preview. Open the landscape with `out/gui --landscape`. Click either
+Run `out/gui --files --snapshot out/files.png examples` for an offscreen
+PNG of the file browser. Use `out/files.bmp` for a bitmap. Both commands
+replace an existing snapshot only after writing the complete frame.
+Open the landscape with `out/gui --landscape`. Click either
 button or use Tab, Shift+Tab or the arrows to move focus.
 Space and Enter activate the focused control. Esc closes the window.
 **Next scene** cycles through a coastal train, a lighthouse and power lines.
@@ -344,7 +346,7 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 | `jihoop test viewer/inspect viewer/late_error` | Hold and step through GIF frames on jway and keep the last good image after a decoding error. |
 | `jihoop test viewer/resize` | Open a PNG and toggle cropping across a resize on jway. Requires Vulkan and a sibling jway checkout. |
 | `jihoop test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
-| `jihoop test snapshots` | Reproduce both themes at both optimization levels. |
+| `jihoop test snapshots` | Reproduce both themes, compare PNG and BMP captures, and check transparency and file replacement. |
 | `jihoop test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory. |
 | `jihoop -C ../canvas test shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |
 | `jihoop -C ../canvas test abi` | Vulkan sizes, alignments and field offsets against the installed C headers. Requires `cc` and Vulkan headers for this test only. |

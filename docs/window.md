@@ -110,7 +110,12 @@ nanoseconds. A new slot can need a full render even for a small update.
 3. Use `clip` or `round_clip` and balance each call with `unclip` before
    `present`. The stack supports 31 nested regions including one rounded
    ancestor. Adjacent primitives with the same clip, texture and source limits
-   share one instanced draw. `ui.capture` writes a top-down BGRA bitmap.
+   share one instanced draw. `ui.capture(&w, "frame.bmp")` writes a
+   top-down BGRA bitmap. `ui.capture_png(&w, "frame.png")` writes PNG at
+   the same device resolution, converting premultiplied colors to straight
+   alpha. Each API keeps its format regardless of the file extension. Both
+   return `false` if capture or writing fails. A PNG larger than 64 MiB
+   also fails. An existing file is replaced only after a complete write.
    `ui.read_pixels` returns borrowed device-pixel data valid until the next
    draw, resize or close.
 4. Call `ui.wait` between frames or `ui.poll(&w, milliseconds)` for a timeout.
