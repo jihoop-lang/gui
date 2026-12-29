@@ -20,7 +20,8 @@ pub fn test_art() {
     r.enabled = true
     r.builtin = font.load(a, "assets/JihoopGoriEmoji-Regular.ttf", 0)
     expect(r.builtin != null)
-    let samples: [26]*u8 = ["😀", "😁", "😂", "🙂", "❤️", "🔥", "❤‍🔥", "❤️‍🔥", "🇰🇷",
+    let samples: [37]*u8 = ["😀", "😁", "😂", "🙂", "❤️", "🔥", "❤‍🔥", "❤️‍🔥", "🇰🇷",
+        "🤔", "😅", "😇", "😎", "😜", "😡", "😢", "😴", "🥳", "🥺", "🐰",
         "👩‍💻", "👩‍⚕", "👩‍⚕️", "👨🏿‍⚕️", "🧑🏻‍💻", "💻", "👍🏽", "🌱", "🐇", "☕", "✨", "🎟", "😍",
         "🍎", "🍊", "🍐", "🌒"]
     for side in [17, 32] {
@@ -44,7 +45,7 @@ pub fn test_art() {
             expect(edges > 0 && ink > side)
         }
     }
-    expect_equal(sheet.count, 52)
+    expect_equal(sheet.count, 2 * samples.len)
     let tones: [6]*u8 = ["👍", "👍🏻", "👍🏼", "👍🏽", "👍🏾", "👍🏿"]
     var palms = zeroed([6]u32)
     for i, s in tones {
