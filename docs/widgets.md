@@ -163,6 +163,17 @@ Enter or a double-click emits `Open(id)`. `ui.single_click` activates a
 sidebar on the first click. Use `ui.submit` for a field with its own
 Enter action, such as the path bar.
 
+While composing text, the field consumes Enter and Escape cancels just the
+composition. In a dialog, press Escape again to close it. Ctrl+U clears the
+whole field. Both Ctrl+U and `ui.set_value` cancel any unfinished composition
+so a late IME commit cannot restore it.
+
+After Ctrl+V or Shift+Insert, a field consumes Enter while it waits for the
+clipboard. Press Enter again once the pasted text appears. Moving the caret,
+changing the selection, editing the text or starting an IME composition
+cancels the paste. Keep forwarding events so the field can discard the late
+reply.
+
 Create each row with `ui.item(id, title)`. Use a positive ID unique in that
 model, and use zero for no selection. `list`, `table`, `tree` and `tabs`
 share the item type. Fill `detail`, `trailing` and `icon` where useful.

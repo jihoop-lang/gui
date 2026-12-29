@@ -67,7 +67,7 @@ struct State {
     theme: Theme, current: Frame, previous: Frame, cache: Cache
     hover: Hit, press: Hit, focus: i64, restore: i64, active: bool, keyboard: bool
     pointer_x: i64, pointer_y: i64, inside: bool, grab: i64, scrolling: i64
-    paste: *Field, retired: *Field, clock: i64, wait: i64
+    paste: *Field, composition: *Field, clock: i64, wait: i64
     previous_click: Hit, clicked_at: i64, capture: bool, next_focus: i64
     inspect: bool, paused: bool, wall: i64, offset: i64
     metrics: g.Stats

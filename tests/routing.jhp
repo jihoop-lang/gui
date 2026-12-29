@@ -85,6 +85,34 @@ pub fn test_picker() {
     mem.release(a)
 }
 
+// Enter waits for the requested paste before opening a result or submitting a path.
+pub fn test_paste() {
+    let a = mem.arena()
+    let h = ui.host(Action, null, null, null, ui.dark())
+    let f = ui.field(a, 64)
+    let rows = [ui.item(15, "One"), ui.item(21, "Two")]
+    picker(h, f, rows[..], 15, 0)
+    f.paste = true
+    consumed(ui.event(h, g.Key(13)))
+    sent(ui.event(h, g.Clipboard("Two", 3)), Filter)
+    expect_equal(ui.value(f), "Two")
+    picker(h, f, rows[1..], 21, 10)
+    sent(ui.event(h, g.Key(13)), Open(21))
+
+    ui.begin(h, 20)
+    let path = ui.text_field(h, 12, f, "Path", Filter)
+    ui.submit(h, path, Confirm)
+    expect(ui.layout(h, path, g.rect(0, 0, 200, 48)))
+    f.paste = true
+    consumed(ui.event(h, g.Stroke(13, 0)))
+    sent(ui.event(h, g.Commit("!", 1)), Filter)
+    sent(ui.event(h, g.Stroke(13, 0)), Confirm)
+    consumed(ui.event(h, g.Clipboard("old", 3)))
+    expect_equal(ui.value(f), "Two!")
+    ui.release(h)
+    mem.release(a)
+}
+
 // Empty lists consume navigation without selecting a row. Paging clamps to the model.
 pub fn test_empty() {
     let h = ui.host(Action, null, null, null, ui.dark())
@@ -166,6 +194,54 @@ pub fn test_dialog() {
     consumed(ui.event(h, g.Release(4, 4)))
     expect_equal(ui.focus_id(h), 2)
     ui.release(h)
+}
+
+// Escape first cancels the focused field's preedit. A second Escape can dismiss the dialog.
+pub fn test_dialog_ime() {
+    let a = mem.arena()
+    let h = ui.host(Action, null, null, null, ui.dark())
+    let f = ui.field(a, 64)
+    expect(ui.set_value(f, "한"))
+    ui.begin(h, 0)
+    let input = ui.text_field(h, 3, f, "Name", Filter)
+    let popup = ui.dialog(h, 2, ui.button(h, 1, "New", New), input, Close)
+    expect(ui.layout(h, popup, g.rect(0, 0, 400, 240)))
+    consumed(ui.event(h, g.Preedit("그", 3, 3, 3)))
+    consumed(ui.event(h, g.Stroke(27, 0)))
+    expect_equal(ui.focus_id(h), 3)
+    expect_equal(f.pending.len, 0)
+    consumed(ui.event(h, g.Commit("글", 3)))
+    expect_equal(ui.value(f), "한")
+    sent(ui.event(h, g.Key(27)), Close)
+    ui.release(h)
+    mem.release(a)
+}
+
+// Clearing a field cannot let an unfinished IME commit reach it or another field.
+pub fn test_clear_ime() {
+    let a = mem.arena()
+    let h = ui.host(Action, null, null, null, ui.dark())
+    let f = ui.field(a, 64)
+    let other = ui.field(a, 64)
+    expect(ui.set_value(f, "A"))
+    ui.begin(h, 0)
+    let left = ui.text_field(h, 1, f, "First", Filter)
+    let right = ui.text_field(h, 2, other, "Second", Filter)
+    expect(ui.layout(h, ui.row(h, [left, right]), g.rect(0, 0, 320, 48)))
+    consumed(ui.event(h, g.Preedit("하", 3, 3, 3)))
+    sent(ui.event(h, g.Stroke('u', g.CTRL)), Filter)
+    consumed(ui.event(h, g.Commit("한", 3)))
+    expect_equal(ui.value(f), "")
+    consumed(ui.event(h, g.Preedit("그", 3, 3, 3)))
+    expect(ui.set_value(f, "reset"))
+    expect(ui.focus(h, 2))
+    consumed(ui.event(h, g.Commit("글", 3)))
+    expect_equal(ui.value(f), "reset")
+    expect_equal(ui.value(other), "")
+    sent(ui.event(h, g.Commit("!", 1)), Filter)
+    expect_equal(ui.value(other), "!")
+    ui.release(h)
+    mem.release(a)
 }
 
 // Clamp the dragged divider to both panes' minima and retain it across frames.

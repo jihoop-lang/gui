@@ -63,6 +63,10 @@ pub fn test_explorer(ctx: *Context) {
     let base = way.pixels(w)
     toggle(w, "F1", base, true)
     toggle(w, "Escape", base, false)
+    // The cancelled syllable would hide the only matching file.
+    way.text(w, "", "자", 3, 3)
+    action(w, "Ctrl+u")
+    way.text(w, "잠", "", -1, -1)
     let frame = way.info(w).frame
     way.text(w, "", "하", 3, 3)
     way.after(w, frame)

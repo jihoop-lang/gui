@@ -42,7 +42,36 @@ pub fn test_composition() {
     expect_equal(ui.edit(f, null, g.Preedit("ㄱ", 3, -1, -1)), ui.Handled)
     ui.edit(f, null, g.Focus(false))
     expect_equal(f.pending.len, 0)
+    expect_equal(ui.edit(f, null, g.Commit("가", 3)), ui.Handled)
     expect_equal(ui.value(f), "각")
+    mem.release(a)
+}
+
+// Cancelling a composition discards one late commit. A new key or preedit starts fresh.
+pub fn test_cancel() {
+    let a = mem.arena()
+    let f = ui.field(a, 32)
+    expect(ui.set_value(f, "한a"))
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.SHIFT)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Preedit("그", 3, 3, 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Key(13)), ui.Handled)
+    expect_equal(f.pending.len, 3)
+    expect_equal(ui.edit(f, null, g.Key(27)), ui.Handled)
+    expect_equal(f.pending.len, 0)
+    expect_equal(ui.edit(f, null, g.Commit("글", 3)), ui.Handled)
+    expect_equal(ui.value(f), "한a")
+    expect_equal(ui.edit(f, null, g.Commit("!", 1)), ui.Changed)
+    expect_equal(ui.value(f), "한!")
+    expect_equal(ui.edit(f, null, g.Key(27)), ui.Unhandled)
+    expect_equal(ui.edit(f, null, g.Preedit("가", 3, 3, 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Stroke('u', g.CTRL)), ui.Changed)
+    expect_equal(ui.edit(f, null, g.Commit("각", 3)), ui.Handled)
+    expect_equal(ui.value(f), "")
+    expect_equal(ui.edit(f, null, g.Preedit("마", 3, 3, 3)), ui.Handled)
+    expect(ui.set_value(f, "reset"))
+    expect_equal(ui.edit(f, null, g.Preedit("나", 3, 3, 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit("나", 3)), ui.Changed)
+    expect_equal(ui.value(f), "reset나")
     mem.release(a)
 }
 
@@ -69,6 +98,65 @@ pub fn test_limits() {
     expect_equal(ui.value(f), "ok")
     expect_equal(ui.edit(f, null, g.Stroke('u', g.CTRL)), ui.Changed)
     expect_equal(ui.value(f), "")
+    mem.release(a)
+}
+
+fn cancelled_paste(f: *ui.Field, expected: str) {
+    let cursor = f.cursor
+    let anchor = f.anchor
+    expect_equal(ui.edit(f, null, g.Clipboard("old", 3)), ui.Handled)
+    expect_equal(ui.value(f), expected)
+    expect_equal(f.cursor, cursor)
+    expect_equal(f.anchor, anchor)
+    expect(!f.paste && !f.discard)
+    expect_equal(ui.edit(f, null, g.Clipboard("new", 3)), ui.Unhandled)
+}
+
+// A delayed paste cannot overwrite a newer selection, edit or IME composition.
+pub fn test_paste_target() {
+    let a = mem.arena()
+    let f = ui.field(a, 32)
+    expect(ui.set_value(f, "한!"))
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Stroke('a', g.CTRL)), ui.Handled)
+    cancelled_paste(f, "한!")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Key(g.END)), ui.Handled)
+    cancelled_paste(f, "한!")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Key(g.LEFT)), ui.Handled)
+    cancelled_paste(f, "한!")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Key(g.DELETE)), ui.Changed)
+    cancelled_paste(f, "한")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Key('a')), ui.Changed)
+    cancelled_paste(f, "한a")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.SHIFT)), ui.Handled)
+    cancelled_paste(f, "한a")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Preedit("그", 3, 3, 3)), ui.Handled)
+    expect(ui.late_input(f, g.Clipboard("old", 3)))
+    expect_equal(str(view(f.pending)), "그")
+    expect_equal(ui.edit(f, null, g.Commit("글", 3)), ui.Changed)
+    expect_equal(ui.value(f), "한글")
+    mem.release(a)
+}
+
+// Navigation at a boundary, invalid edits and empty preedit updates leave a paste intact.
+pub fn test_paste_unchanged() {
+    let a = mem.arena()
+    let f = ui.field(a, 4)
+    expect(ui.set_value(f, "한"))
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Key(g.RIGHT)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Key(g.DELETE)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit("글", 3)), ui.TooLong)
+    expect_equal(ui.edit(f, null, g.Preedit("그", 3, 1, 1)), ui.InvalidText)
+    expect_equal(ui.edit(f, null, g.Preedit(null, 0, 0, 0)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Clipboard("!", 1)), ui.Changed)
+    expect_equal(ui.value(f), "한!")
     mem.release(a)
 }
 
