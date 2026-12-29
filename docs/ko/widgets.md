@@ -29,6 +29,7 @@ gui --files --snapshot files.png .
 | --- | --- |
 | 현재 폴더에서 검색 | Ctrl+F |
 | 경로 편집 후 이동 | Ctrl+L을 누르고 입력한 뒤 Enter |
+| 뒤로 또는 앞으로 이동 | Alt+← 또는 Alt+→, Up 옆의 화살표 버튼 |
 | 상위 폴더로 이동 또는 새로 고침 | Alt+Up 또는 F5 |
 | 숨김 파일 표시 | Ctrl+H 또는 View 메뉴 |
 | 정렬 | Name, Size 또는 Recent |
@@ -37,6 +38,12 @@ gui --files --snapshot files.png .
 | 테마 변경 | View에서 Light theme 또는 Dark theme 선택 |
 | 팝업 닫기, 경로 편집 종료, 검색어 지우기 또는 앱 종료 | Escape |
 | 단축키 보기 | F1 |
+
+Back과 Forward로 이전에 열었던 폴더로 돌아가면 검색어와 선택 항목이
+복원됩니다. 창마다 현재 폴더를 포함해 최근 방문 32건을 기억합니다.
+[방문 기록](../../examples/history.jhp)은 메모리에만 남습니다. 새로 고침을 해도
+앞으로 이동할 수 있습니다. 뒤로 이동한 뒤 다른 폴더를 열면 앞으로 갈 수 있는
+기록이 새 경로로 바뀝니다. 폴더를 열 수 없을 때는 현재 폴더에서 다시 시도할 수 있습니다.
 
 [파일 탐색기](../../examples/explorer.jhp)는 디렉터리 읽기와 미리보기를
 [백그라운드 작업](../../examples/files.jhp)으로 처리합니다. 대기 중인 요청을

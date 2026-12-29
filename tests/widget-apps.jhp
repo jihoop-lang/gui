@@ -3,7 +3,7 @@ import "../../jway/automation.jhp" as way
 import "../widgets.jhp" as ui
 import "../testing/pixels.jhp" as px
 import "../testing/fixture.jhp" { compile, private_display, validate, portrait }
-import libjihoop.linux { os_create_private, os_close }
+import libjihoop.linux { os_create_private, os_close, os_rmdir, os_remove }
 import std.build { Context, command, mkdir, read, set_env, write }
 import std.string { to_c }
 import std.testing { expect, expect_equal }
@@ -110,6 +110,115 @@ pub fn test_explorer(ctx: *Context) {
     way.key(w, "Return")
     expect_equal(way.wait(app), 0)
     expect_equal(read(ctx, path), format(ctx.mem, f"{text}\n"))
+    way.close(d)
+}
+
+fn edit_location(w: *way.Window) {
+    way.key(w, "Ctrl+l")
+    color(w, 278, 96, ui.dark().edge)
+}
+
+fn copied(w: *way.Window, expected: str) {
+    way.sync(w)
+    way.key(w, "Ctrl+c")
+    way.sync(w)
+    expect_equal(way.clipboard_get(w.display), expected)
+}
+
+// Back and Forward restore each folder's search and selection, including after a reload.
+pub fn test_history(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "examples/explorer.jhp")
+    let dir = format(ctx.mem, f"{ctx.tmp}/Workspace")
+    let child = format(ctx.mem, f"{dir}/Second folder")
+    mkdir(ctx, child)
+    let chosen = format(ctx.mem, f"{dir}/한글B.txt")
+    let note = format(ctx.mem, f"{child}/note.md")
+    write(ctx, note, "Second")
+    write(ctx, format(ctx.mem, f"{dir}/한글A.txt"), "First")
+    write(ctx, chosen, "Selected")
+    let d = way.session(ctx, 1280, 900)
+    let app = way.launch(d, [bin, dir])
+    let w = way.window(d, "Jihoop Files", app)
+    ready(w)
+    way.text(w, "한글", "", -1, -1)
+    way.key(w, "Down")
+    copied(w, chosen)
+    edit_location(w)
+    way.text(w, "Second folder", "", -1, -1)
+    way.key(w, "Return")
+    ready(w)
+    way.type_text(w, "not")
+    copied(w, note)
+    edit_location(w)
+    way.key(w, "Alt+Left")
+    ready(w)
+    copied(w, chosen)
+    way.key(w, "Ctrl+a")
+    copied(w, "한글")
+    edit_location(w)
+    way.key(w, "F5")
+    ready(w)
+    edit_location(w)
+    way.key(w, "Alt+Right")
+    ready(w)
+    way.key(w, "Ctrl+a")
+    copied(w, "not")
+    edit_location(w)
+    click(w, 44, 36)
+    ready(w)
+    copied(w, chosen)
+    edit_location(w)
+    click(w, 148, 36)
+    ready(w)
+    copied(w, note)
+    way.key(w, "Ctrl+q")
+    expect_equal(way.wait(app), 0)
+    way.close(d)
+}
+
+// If a saved folder becomes a file, Back stays put. A retry can return to the recreated folder.
+pub fn test_history_retry(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "examples/explorer.jhp")
+    let first = format(ctx.mem, f"{ctx.tmp}/First")
+    let second = format(ctx.mem, f"{ctx.tmp}/Second")
+    let note = format(ctx.mem, f"{second}/note.png")
+    let restored = format(ctx.mem, f"{first}/restored.txt")
+    mkdir(ctx, first)
+    mkdir(ctx, second)
+    write(ctx, note, read(ctx, "tests/data/rgba.png"))
+    let d = way.session(ctx, 1280, 900)
+    let app = way.launch(d, [bin, first])
+    let w = way.window(d, "Jihoop Files", app)
+    ready(w)
+    edit_location(w)
+    way.text(w, second, "", -1, -1)
+    way.key(w, "Return")
+    ready(w)
+    expect_equal(os_rmdir(to_c(ctx.mem, first)), 0)
+    write(ctx, first, "Replaced")
+    edit_location(w)
+    way.key(w, "Alt+Left")
+    ready(w)
+    color(w, 860, 180, 0xff0000)
+    copied(w, note)
+    expect_equal(os_remove(to_c(ctx.mem, first)), 0)
+    mkdir(ctx, first)
+    write(ctx, restored, "Restored")
+    edit_location(w)
+    way.key(w, "Alt+Left")
+    ready(w)
+    copied(w, restored)
+    // Narrow windows keep the forward button as a chevron.
+    way.resize(w, 480, 360)
+    way.key(w, "Ctrl+l")
+    color(w, 22, 96, ui.dark().edge)
+    click(w, 78, 28)
+    color(w, 22, 96, ui.dark().accent)
+    copied(w, note)
+    way.key(w, "Ctrl+q")
+    expect_equal(way.wait(app), 0)
     way.close(d)
 }
 

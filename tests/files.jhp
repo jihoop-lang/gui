@@ -1,10 +1,11 @@
 import "../testing/fixture.jhp" { portrait }
 import "../examples/files.jhp" as files
+import "../examples/history.jhp" as history
 import "../widgets.jhp" as ui
 import libjihoop.linux { os_symlink, OS_SYMLINK }
 import std.arena { alloc_one }
 import std.build { Context, mkdir, read, write, replace_file }
-import std.string { to_c }
+import std.string { from_c, to_c }
 import std.testing { expect, expect_equal, fail }
 import std.text { repeat }
 import std.vec
@@ -53,6 +54,73 @@ fn first_row(c: *files.Catalog) -> ui.Item {
     let rows = vec.view(c.rows)
     if rows.len == 0 { fail("expected a visible entry"); return zeroed(ui.Item) }
     rows[0]
+}
+
+// Returning to a folder uses its saved name and query after releasing the old catalog.
+pub fn test_history(ctx: *Context) {
+    let f = fixture(ctx)
+    var h = zeroed(history.History)
+    defer history.release(&h)
+    expect(history.target(&h, history.Back) == null && history.target(&h, history.Forward) == null)
+    queue_browse(f, to_c(ctx.mem, f.dir), "한글.txt", 50)
+    let root = finish(f)
+    let selected = files.entry(&root.catalog, root.catalog.selected)
+    expect(selected != null)
+    let id = selected.row.id
+    let query = selected.row.title
+    history.leave(&h, history.Open, &root.catalog, query)
+    files.release(root)
+    let saved = history.target(&h, history.Back)
+    expect(saved != null)
+    expect_equal(str(from_c(saved.path)), f.dir)
+    expect_equal(str(from_c(saved.name)), "한글.txt")
+    expect_equal(saved.query, "한글.txt")
+    let child = format(ctx.mem, f"{f.dir}/Inside")
+    queue_browse(f, to_c(ctx.mem, child), null, 100)
+    let inside = finish(f)
+    queue_browse(f, saved.path, saved.name, 200)
+    let back = finish(f)
+    expect_equal(back.error, "")
+    history.leave(&h, history.Back, &inside.catalog, "")
+    files.release(inside)
+    files.filter(ctx.mem, &back.catalog, saved.query, false, files.Name)
+    expect(back.catalog.selected != id && back.catalog.rows.len == 1)
+    expect_equal(files.entry(&back.catalog, back.catalog.selected).row.title, "한글.txt")
+    let forward = history.target(&h, history.Forward)
+    expect(forward != null && forward.name == null)
+    expect_equal(str(from_c(forward.path)), child)
+    history.leave(&h, history.Open, &back.catalog, "new")
+    expect(history.target(&h, history.Forward) == null)
+    expect_equal(history.target(&h, history.Back).query, "new")
+    files.release(back)
+    files.stop(f.loader)
+}
+
+// Retain the current folder and 31 earlier visits, then walk the saved range in both directions.
+pub fn test_history_limit(ctx: *Context) {
+    var h = zeroed(history.History)
+    var c = zeroed(files.Catalog)
+    for i in 0..40 {
+        c.path = to_c(ctx.mem, format(ctx.mem, f"/visit-{i}"))
+        history.leave(&h, history.Open, &c, "")
+    }
+    for i in 0..31 {
+        let n = 39 - i
+        let previous = history.target(&h, history.Back)
+        expect(previous != null && str(from_c(previous.path)) == format(ctx.mem, f"/visit-{n}"))
+        c.path = to_c(ctx.mem, format(ctx.mem, f"/visit-{n+1}"))
+        history.leave(&h, history.Back, &c, "")
+    }
+    expect(history.target(&h, history.Back) == null)
+    for i in 9..40 {
+        let next = history.target(&h, history.Forward)
+        expect(next != null && str(from_c(next.path)) == format(ctx.mem, f"/visit-{i+1}"))
+        c.path = to_c(ctx.mem, format(ctx.mem, f"/visit-{i}"))
+        history.leave(&h, history.Forward, &c, "")
+    }
+    expect(history.target(&h, history.Forward) == null)
+    history.release(&h)
+    expect(history.target(&h, history.Back) == null && history.target(&h, history.Forward) == null)
 }
 
 // Unicode filtering, folder navigation, hidden files and sorting preserve stable entry IDs.

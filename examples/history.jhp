@@ -1,0 +1,59 @@
+// The open folder lives in the explorer. The other slots own only paths,
+// selected names and search text, independent of the worker's catalog.
+import "files.jhp" as files
+import std.arena as mem
+import std.bytes { length }
+import std.slice { clone }
+
+pub type Step = Open | Back | Forward
+pub struct Visit { path: *u8, name: *u8, query: str, private arena: *mem.Arena }
+pub struct History {
+    private visits: [32]Visit, private current: i64, private count: i64
+}
+
+// Borrow a destination without moving the cursor. A failed scan or a
+// request superseded by a newer one must leave both directions intact.
+pub fn target(h: *History, step: Step) -> *Visit {
+    if step == Open { return null }
+    let i = h.current + (if step == Back { -1 } else { 1 })
+    if i < 0 || i >= h.count || i >= h.visits.len { return null }
+    &h.visits[i]
+}
+
+fn forget(v: *Visit) {
+    if v.arena != null { mem.release(v.arena) }
+    *v = zeroed(Visit)
+}
+
+pub fn release(h: *History) {
+    for i in 0..h.visits.len { forget(&h.visits[i]) }
+    *h = zeroed(History)
+}
+
+// Called only after another directory has loaded, while the old listing
+// is still alive. Row IDs belong to one scan, so remember the raw name.
+pub fn leave(h: *History, step: Step, c: *files.Catalog, query: str) {
+    if step != Open && target(h, step) == null { return }
+    let at = h.current
+    if at < 0 || at >= h.visits.len { return }
+    let v = &h.visits[at]
+    forget(v)
+    v.arena = mem.arena()
+    v.path = mem.substring(v.arena, c.path, length(c.path))
+    v.query = str(clone(u8, v.arena, query))
+    let e = files.entry(c, c.selected)
+    if e != null { v.name = mem.substring(v.arena, e.name, length(e.name)) }
+
+    if step == Back { h.current -= 1; return }
+    if step == Forward { h.current += 1; return }
+    // A new branch replaces forward history. The current folder counts
+    // toward the limit, even though the explorer owns its live state.
+    for i in at + 1..h.visits.len { forget(&h.visits[i]) }
+    if at + 1 < h.visits.len { h.current += 1 }
+    else {
+        forget(&h.visits[0])
+        for i in 1..h.visits.len { h.visits[i-1] = h.visits[i] }
+        h.visits[at] = zeroed(Visit)
+    }
+    h.count = h.current + 1
+}
