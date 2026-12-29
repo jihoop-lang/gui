@@ -5,6 +5,7 @@ import "../mod.jhp" as g
 import "../widgets.jhp" as ui
 import "../icons.jhp" as icons
 import "files.jhp" as files
+import "history.jhp" as history
 import image as codec
 import libjihoop.linux { OS_DIRECTORY, OS_REGULAR, OS_SYMLINK }
 import std.arena as mem
@@ -29,10 +30,12 @@ const PANES = 9
 const SIDEBAR = 10
 const MENU = 11
 const DIALOG = 12
+const BACK = 13
+const FORWARD = 14
 const FIRST_ENTRY = 1000
 
 type Action = PathChanged | Go | Filter | Choose(i64) | Open(i64) |
-              Highlight(i64) | Visit(i64) | Order(i64) | Parent | Refresh |
+              Highlight(i64) | Visit(i64) | Order(i64) | Parent | Refresh | Travel(history.Step) |
               More | Hidden | Theme | Help | Close | Copy | Activate |
               EditPath | Find | Escape | Quit
 
@@ -42,6 +45,7 @@ struct App {
     window: g.Window, host: *ui.Host(Action), mono: *g.Face, home: *u8, memory: *mem.Arena
     location: *ui.Field, query: *ui.Field, focus: i64, popup: Popup
     loader: files.Loader, listing: *files.Job, preview: *files.Job
+    history: history.History, step: history.Step
     image: g.Image, image_id: i64, first: i64, folder: i64, order: files.Order
     hidden: bool, light: bool, loading: bool, picker: bool, done: bool
     notice: str, exit: i64
@@ -83,7 +87,16 @@ fn load_preview(s: *App) {
 fn navigate(s: *App, dir: *u8, preferred: *u8) {
     if dir == null || dir[0] == 0 { s.notice = "Enter a folder path"; return }
     s.notice = ""
+    s.step = history.Open
     s.loading = submit(s, files.browse(dir, preferred, s.first))
+}
+
+fn travel(s: *App, step: history.Step) {
+    if s.loading { return }
+    let dest = history.target(&s.history, step)
+    if dest == null { return }
+    navigate(s, dest.path, dest.name)
+    if s.loading { s.step = step }
 }
 
 fn location(s: *App) {
@@ -129,26 +142,38 @@ fn completed(s: *App) {
     s.host.redraw = true
     if j.task == files.Browse {
         s.loading = false
+        let dest = history.target(&s.history, s.step)
+        // A saved folder may now point at a file. Opening that file's
+        // parent would consume a history entry without visiting the folder.
+        if j.error.len == 0 && dest != null && !equal(dest.path, j.catalog.path) {
+            j.error = "This folder has moved"
+        }
         if j.error.len > 0 {
             s.notice = j.error
             files.release(j)
-            s.focus = PATH
+            // Starting the scan can cancel a preview. Restore it when
+            // the previous listing remains on screen.
+            if s.preview == null { s.image_id = 0 }
+            load_preview(s)
+            s.focus = if dest == null { PATH } else { SEARCH }
             return
         }
         let old = catalog(s)
+        let changed = old == null || !equal(old.path, j.catalog.path)
+        if changed && old != null { history.leave(&s.history, s.step, old, ui.value(s.query)) }
         // Entering a file path inside the current folder must reveal that
         // file even if the old search excluded it. A reload keeps the query.
-        if old == null || !equal(old.path, j.catalog.path) ||
-           (j.name != null && !equal(j.path, j.catalog.path)) { ui.set_value(s.query, "") }
+        if dest != null { ui.set_value(s.query, dest.query); }
+        else if changed || (j.name != null && !equal(j.path, j.catalog.path)) { ui.set_value(s.query, ""); }
         files.release(s.listing)
         s.listing = j
         let c = catalog(s)
         s.first = c.first + c.entries.len + c.ancestors.len
         s.folder = c.current
         if j.name != null && j.name[0] == '.' { s.hidden = true }
-        if j.name != null && c.selected != 0 {
+        if j.name != null {
             let e = files.entry(c, c.selected)
-            if !equal(e.name, j.name) { s.notice = "The selected file has moved" }
+            if e == null || !equal(e.name, j.name) { s.notice = "The selected file has moved" }
         }
         s.focus = SEARCH
         location(s)
@@ -200,6 +225,7 @@ fn update(s: *App, action: Action) {
     match action {
         PathChanged => {}
         Go => go(s)
+        Travel(step) => travel(s, step)
         Filter => filter(s)
         Choose(id) => { if c != null { c.selected = id; load_preview(s) } }
         Open(id) => activate(s, id)
@@ -264,12 +290,17 @@ fn tool(h: *ui.Host(Action), id: i64, title: str, symbol: icons.Icon, action: Ac
 
 fn header(s: *App, h: *ui.Host(Action)) -> *ui.View {
     let c = catalog(s)
+    let wide = h.window.width >= 820
+    let back = ui.disabled(tool(h, BACK, if wide { "Back" } else { "" }, icons.Left, Travel(history.Back)),
+                           s.loading || history.target(&s.history, history.Back) == null)
+    let forward = ui.disabled(tool(h, FORWARD, if wide { "Forward" } else { "" }, icons.Right, Travel(history.Forward)),
+                              s.loading || history.target(&s.history, history.Forward) == null)
     let bar = ui.grow(ui.text_field(h, PATH, s.location, "Folder or file path", PathChanged), 1)
     ui.submit(h, bar, Go)
     let up = ui.disabled(tool(h, UP, "Up", icons.Up, Parent), c == null || equal(c.path, "/"))
     let menu = tool(h, VIEW, "View", icons.Settings, More)
-    if h.window.width < 600 { return ui.row(h, [up, bar, menu]) }
-    ui.row(h, [up, bar, tool(h, RELOAD, "Reload", icons.Refresh, Refresh), menu])
+    if h.window.width < 600 { return ui.row(h, [back, forward, up, bar, menu]) }
+    ui.row(h, [back, forward, up, bar, tool(h, RELOAD, "Reload", icons.Refresh, Refresh), menu])
 }
 
 fn folders(s: *App, h: *ui.Host(Action)) -> *ui.View {
@@ -399,6 +430,7 @@ fn shortcuts(h: *ui.Host(Action)) -> *ui.View {
         ui.label(h, "Ctrl + F     Filter this folder"),
         ui.label(h, "Ctrl + H     Toggle hidden files"),
         ui.label(h, "Alt + Up    Go to the parent folder"),
+        ui.label(h, "Alt + Left / Right    Go back or forward"),
         ui.label(h, "Enter        Open the selected item"),
         ui.label(h, "Ctrl + C     Copy the selected path"),
         ui.label(h, "F5             Reload the current folder"),
@@ -430,6 +462,8 @@ fn build(s: *App, h: *ui.Host(Action)) -> *ui.View {
     ui.shortcut(h, 'c', g.CTRL, Copy)
     ui.shortcut(h, 'q', g.CTRL, Quit)
     ui.shortcut(h, g.UP, g.ALT, Parent)
+    ui.shortcut(h, g.LEFT, g.ALT, Travel(history.Back))
+    ui.shortcut(h, g.RIGHT, g.ALT, Travel(history.Forward))
     ui.shortcut(h, g.F1 + 4, 0, Refresh)
     ui.shortcut(h, g.F1, 0, Help)
     ui.shortcut(h, 27, 0, Escape)
@@ -542,6 +576,7 @@ fn start(s: *App, envp: **u8, dir: *u8, snapshot: *u8) -> i64 {
     ui.release(s.host)
     reset_preview(s)
     files.release(s.listing)
+    history.release(&s.history)
     mem.release(s.memory)
     g.close(w)
     status

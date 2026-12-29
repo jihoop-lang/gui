@@ -26,6 +26,7 @@ The snapshot command writes a BMP through the offscreen Vulkan backend.
 | --- | --- |
 | Search this folder | Ctrl+F |
 | Edit the path | Ctrl+L, then Enter |
+| Go back or forward | Alt+Left or Alt+Right, or the arrow buttons next to Up |
 | Move up or reload | Alt+Up or F5 |
 | Show hidden files | Ctrl+H or the View menu |
 | Sort | Name, Size or Recent |
@@ -34,6 +35,13 @@ The snapshot command writes a BMP through the offscreen Vulkan backend.
 | Change theme | View, then Light theme or Dark theme |
 | Close a popup, leave path editing, clear a query or exit | Escape |
 | Show keyboard shortcuts | F1 |
+
+Back and Forward reopen a folder with its search text and selected item.
+Each window remembers up to 32 visits, including the current folder. The
+[history](../examples/history.jhp) stays in memory. Refreshing the current
+folder leaves the forward list intact. Opening a different folder after
+going back replaces that list. If a folder is unavailable, the current
+folder stays open and you can retry.
 
 The [file browser](../examples/explorer.jhp) uses a [background worker](../examples/files.jhp)
 for directory scans and previews. A newer request replaces a pending one.

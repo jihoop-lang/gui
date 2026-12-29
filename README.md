@@ -9,8 +9,9 @@ embed a `Host` in a frame you already draw.
 
 ![Jihoop Files with its folder list and preview pane](examples/explorer.png)
 
-**Try the file browser.** Press **Ctrl+L** to edit a path, **Ctrl+F** to
-filter the folder and **F12** to inspect a frame. Use `gui --pick PATH`
+**Try the file browser.** Press **Ctrl+L** to edit a path and **Ctrl+F** to
+filter the folder. **Alt+Left** and **Alt+Right** return to visited folders
+with the search and selection restored. Press **F12** to inspect a frame. Use `gui --pick PATH`
 to print a selected file path. **F1** opens the shortcut guide.
 
 **Bundled fonts.** Widgets use Jihoop Gori and text previews use Jihoop
