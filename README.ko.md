@@ -98,6 +98,14 @@ Vulkan과 Wayland만 필요하면
 창을 열 때는 `ui.open(&w, title, width, height, argv + argc + 1)`을,
 화면 없이 그릴 때는 `ui.offscreen(&w, width, height)`를 호출합니다.
 
+배경을 투명하게 만들려면 `ui.clear_alpha(&w, 0, 0.0)`로 프레임을 시작하세요.
+배경에 색을 입히려면 일반 RGB 색과 0부터 1 사이의 불투명도를 넘깁니다.
+글자와 도형은 각각의 불투명도를 유지합니다. `ui.read_pixels`는 알파를 미리 곱한
+BGRA8을 반환합니다. `jihoop run --offline examples/transparency.jhp`로
+[예제 창](examples/transparency.jhp)을 열어 다른 앱 위에 놓아 보세요.
+클릭이나 Space로 다섯 단계를 순환하고 좌우 방향키로 한 단계씩 조정합니다.
+Esc를 누르면 닫힙니다.
+
 일부만 갱신하려면 `ui.clear` 뒤에 이전 위치와 새 위치 각각에 대해
 `ui.damage(&w, box)`를 호출합니다. 장면 전체를 그리는 명령을 보낸 다음
 프레임을 제출하세요. 변경 영역을 지정하지 않으면 전체를 갱신합니다.
@@ -327,6 +335,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 | `jihoop test dmabuf/image dmabuf/alpha` | 한 선형 할당에 렌더링하고 두 번째 Vulkan 장치에서 XR24와 AR24로 읽어 봅니다. 호환 GPU가 필요합니다. |
 | `jihoop test dmabuf/device` | `JIHOOP_GUI_DRM_NODE`(기본값 `/dev/dri/renderD128`)에 연결된 Vulkan GPU를 선택하고 fd를 닫은 뒤 렌더링합니다. |
 | `jihoop test headless/shm` | 전용 jway 화면에서 실제 창을 두 스냅샷과 비교하고 포인터, 키보드, 이동과 크기 변경을 검사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
+| `jihoop test headless/alpha` | 전용 jway 화면에서 카운터 위에 불투명도 예제를 띄워 키보드와 포인터 입력, 크기 변경에 따라 합성한 픽셀을 비교합니다. |
 | `jihoop test headless/dma` | jway의 선택적 EGL 빌드로 같은 동작을 확인하고 크기를 바꾼 뒤에도 DMA-BUF를 쓰는지 검사합니다. |
 | `jihoop test dmabuf/stride` | 창 크기를 바꿔 가며 이웃한 jway 저장소의 EGL 코드로 가져온 모든 픽셀 비교. EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |
 | `jihoop test selection/utf8` | 전용 jway 화면의 두 Wayland 창에서 한글과 256 KiB 선택 영역을 서로 복사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
