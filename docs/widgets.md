@@ -168,6 +168,16 @@ composition. In a dialog, press Escape again to close it. Ctrl+U clears the
 whole field. Both Ctrl+U and `ui.set_value` cancel any unfinished composition
 so a late IME commit cannot restore it.
 
+Double-click a word to select it, then drag to extend the selection by
+whole words. Triple-click to select the entire field. In a path such as
+`chapter-초안.txt`, double-clicking `초안` leaves the hyphen and extension
+outside the selection. Underscores stay inside names.
+
+Ctrl+Left moves to the start of a word and Ctrl+Right moves to the end.
+Hold Shift to extend a selection. Ctrl+Backspace and Ctrl+Delete remove
+text to the same boundaries, or just the selection if one exists. The
+caret stays outside combining sequences and joined emoji.
+
 Select text with Shift and the arrow keys. Ctrl+C or Ctrl+Insert copies
 the selection. Ctrl+X or Shift+Delete cuts it. If the clipboard refuses
 the copy, the selection and text stay in place.

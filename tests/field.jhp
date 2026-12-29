@@ -3,6 +3,7 @@ import "../mod.jhp" as g
 import std.arena as mem
 import std.string { append, view }
 import std.testing { expect, expect_equal }
+import std.text { repeat }
 
 struct Clipboard {
     text: *mem.Buffer, accept: bool, copies: i64, reads: i64
@@ -92,6 +93,70 @@ pub fn test_clipboard_keys() {
     expect(f.cursor == 1 && f.anchor == 4 && !f.paste)
     expect_equal(ui.edit(f, null, g.Key(g.DELETE)), ui.Changed)
     expect_equal(ui.value(f), "a")
+    mem.release(a)
+}
+
+// Move over path components, extend a backwards selection and delete just the selection.
+pub fn test_words() {
+    let a = mem.arena()
+    let f = ui.field(a, 64)
+    expect(ui.set_value(f, "alpha_beta/한글.txt"))
+    expect_equal(ui.edit(f, null, g.Key(g.HOME)), ui.Handled)
+    for at in [10, 17, 21] {
+        expect_equal(ui.edit(f, null, g.Stroke(g.RIGHT, g.CTRL)), ui.Handled)
+        expect(f.cursor == at && f.anchor == at)
+    }
+    for at in [18, 11] {
+        expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.CTRL | g.SHIFT)), ui.Handled)
+        expect(f.cursor == at && f.anchor == 21)
+    }
+    expect_equal(ui.edit(f, null, g.Stroke(g.DELETE, g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "alpha_beta/")
+    expect_equal(ui.edit(f, null, g.Stroke(8, g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "")
+    expect_equal(ui.edit(f, null, g.Stroke(8, g.CTRL)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Stroke(g.DELETE, g.CTRL)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Stroke(g.RIGHT, g.CTRL | g.ALT)), ui.Unhandled)
+    mem.release(a)
+}
+
+// A word edit preserves decomposed syllables, accents and joined emoji on either side.
+pub fn test_word_clusters() {
+    let a = mem.arena()
+    let f = ui.field(a, g.CLIPBOARD_LIMIT)
+    expect(ui.set_value(f, "é　👩‍⚕️、한"))
+    expect_equal(ui.edit(f, null, g.Stroke(8, g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "é　👩‍⚕️、")
+    expect_equal(ui.edit(f, null, g.Stroke(8, g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "é　")
+    expect_equal(ui.edit(f, null, g.Key(g.HOME)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Stroke(g.DELETE, g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "　")
+    expect_equal(ui.edit(f, null, g.Stroke(g.DELETE, g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "")
+    expect(ui.set_value(f, repeat(a, "é", 16384)))
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.CTRL)), ui.Handled)
+    expect(f.cursor == 0 && f.anchor == 0)
+    mem.release(a)
+}
+
+// A word shortcut cancels a paste only after a real change and leaves composition to the IME.
+pub fn test_word_input() {
+    let a = mem.arena()
+    let f = ui.field(a, 64)
+    expect(ui.set_value(f, "draft-final"))
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Stroke(g.RIGHT, g.CTRL)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Stroke(g.DELETE, g.CTRL)), ui.Handled)
+    expect(!ui.can_submit(f))
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.CTRL)), ui.Handled)
+    expect(ui.can_submit(f))
+    expect_equal(ui.edit(f, null, g.Clipboard("old", 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Preedit("가", 3, 3, 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Stroke(8, g.CTRL)), ui.Unhandled)
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.CTRL)), ui.Unhandled)
+    expect_equal(ui.edit(f, null, g.Commit("각", 3)), ui.Changed)
+    expect_equal(ui.value(f), "draft-각final")
     mem.release(a)
 }
 

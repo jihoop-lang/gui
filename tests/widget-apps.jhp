@@ -41,6 +41,15 @@ fn ready(w: *way.Window) {
     color(w, 278, 96, ui.dark().accent)
 }
 
+fn expect_copy(w: *way.Window, chord: str, expected: str) {
+    // The display can acknowledge a key before the app's event loop has
+    // handled it. Make the read wait for a fresh clipboard owner.
+    way.clipboard_clear(w.display)
+    way.sync(w)
+    way.key(w, chord)
+    expect_equal(way.clipboard_get(w.display), expected)
+}
+
 // A window-backed field copies the selected UTF-8 bytes before removing them on cut.
 pub fn test_field_clipboard(ctx: *Context) {
     private_display(ctx, false)
@@ -54,17 +63,47 @@ pub fn test_field_clipboard(ctx: *Context) {
     ready(w)
     way.text(w, "가나다", "", -1, -1)
     way.key(w, "Shift+Left")
-    way.key(w, "Ctrl+Insert")
-    way.sync(w)
-    expect_equal(way.clipboard_get(d), "다")
+    expect_copy(w, "Ctrl+Insert", "다")
     way.key(w, "Shift+Left")
-    way.key(w, "Shift+Delete")
-    way.sync(w)
-    expect_equal(way.clipboard_get(d), "나다")
+    expect_copy(w, "Shift+Delete", "나다")
     way.key(w, "Ctrl+a")
-    way.key(w, "Ctrl+c")
-    way.sync(w)
-    expect_equal(way.clipboard_get(d), "가")
+    expect_copy(w, "Ctrl+c", "가")
+    way.key(w, "Ctrl+q")
+    expect_equal(way.wait(app), 0)
+    way.close(d)
+}
+
+// Select one component of an entered path and replace it without retyping the extension.
+pub fn test_path_words(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "examples/explorer.jhp")
+    let dir = format(ctx.mem, f"{ctx.tmp}/Workspace")
+    mkdir(ctx, dir)
+    let target = format(ctx.mem, f"{dir}/chapter-한글.txt")
+    write(ctx, target, "Text")
+    let d = way.session(ctx, 1280, 900)
+    let app = way.launch(d, [bin, dir])
+    let w = way.window(d, "Jihoop Files", app)
+    ready(w)
+    way.key(w, "Ctrl+l")
+    color(w, 278, 96, ui.dark().edge)
+    way.text(w, "chapter-초안.txt", "", -1, -1)
+    way.key(w, "Ctrl+Left")
+    way.key(w, "Ctrl+Left")
+    way.key(w, "Ctrl+Shift+Right")
+    expect_copy(w, "Ctrl+c", "초안")
+    way.text(w, "한글", "", -1, -1)
+    way.key(w, "Return")
+    ready(w)
+    expect_copy(w, "Ctrl+c", target)
+    // A pointer selection in the search field takes precedence over Copy path.
+    let frame = way.info(w).frame
+    way.text(w, "한글.txt", "", -1, -1)
+    way.after(w, frame)
+    way.motion(w, 304, 96)
+    way.click(w)
+    way.click(w)
+    expect_copy(w, "Ctrl+c", "한글")
     way.key(w, "Ctrl+q")
     expect_equal(way.wait(app), 0)
     way.close(d)

@@ -6,6 +6,7 @@ import "style.jhp" { Theme }
 import std.arena as mem
 import std.bytes { ascii_lower, copy_bytes }
 import std.string { append, view }
+import std.time { millis }
 import std.utf8
 import tui
 
@@ -18,7 +19,7 @@ pub struct Field {
     limit: i64, paste: bool, discard: bool
     private retired: bool
     private offset: i64, private left: i64, private box: g.Rect
-    private stops: *Stop, private count: i64, private capacity: i64, private dragging: bool
+    private stops: *Stop, private count: i64, private capacity: i64, private press: Press
     private face: *g.Face, private scale: i64, private size: i64, private generation: i64
 }
 
@@ -66,7 +67,7 @@ pub fn retire(f: *Field) {
     f.begin = 0
     f.end = 0
     cancel_paste(f)
-    f.dragging = false
+    f.press = zeroed(Press)
 }
 
 // Route each event here before giving it to a new input target. A pending
@@ -120,16 +121,23 @@ fn forward(f: *Field, at: i64) -> i64 {
     at + tui.glyph(f.input.data + at, f.input.len - at).bytes
 }
 
-fn back(f: *Field) -> i64 {
-    if f.count == 0 { return tui.previous(f.input.data, f.cursor) }
+fn cursor_stop(f: *Field) -> i64 {
     var lo = 0
     var hi = f.count
     while lo < hi {
         let i = lo + (hi - lo) / 2
         if f.stops[i].byte < f.cursor { lo = i + 1 } else { hi = i }
     }
-    if lo == 0 { 0 } else { f.stops[lo - 1].byte }
+    if lo < f.count { lo } else { f.count - 1 }
 }
+
+fn back(f: *Field) -> i64 {
+    if f.count == 0 { return tui.previous(f.input.data, f.cursor) }
+    let i = cursor_stop(f)
+    if i == 0 { 0 } else { f.stops[i - 1].byte }
+}
+
+include "field-selection.jhp"
 
 // Inserting a joiner or removing text between two regional indicators can
 // turn a formerly valid boundary into the middle of a visible character.
@@ -158,6 +166,7 @@ fn replace(f: *Field, s: str) -> Edit {
     if s.len > f.limit - (b.len - hi + lo) { return TooLong }
     if !valid(s) { return InvalidText }
     if lo == hi && s.len == 0 { return Handled }
+    f.press = zeroed(Press)
     cancel_paste(f)
     let delta = s.len - (hi - lo)
     if delta > 0 {
@@ -176,6 +185,7 @@ fn replace(f: *Field, s: str) -> Edit {
 }
 
 fn key(f: *Field, code: i64, mods: i64, comptime send: fn(ClipboardRequest) -> bool) -> Edit {
+    f.press = zeroed(Press)
     let ctrl = mods == g.CTRL
     let shift = mods == g.SHIFT
     let c = if code >= 0 && code < 128 { ascii_lower(code as u8) } else { 0 as u8 }
@@ -207,6 +217,16 @@ fn key(f: *Field, code: i64, mods: i64, comptime send: fn(ClipboardRequest) -> b
         if lo < 0 || hi <= lo || hi > text.len { return PasteUnavailable }
         if !send(CopyText(text[lo..hi])) { return PasteUnavailable }
         return if cut { replace(f, "") } else { Handled }
+    }
+    if (ctrl || mods == (g.CTRL | g.SHIFT)) && (code == g.LEFT || code == g.RIGHT) {
+        let at = if code == g.LEFT { word_start(f) } else { word_end(f) }
+        return move(f, at, (mods & g.SHIFT) != 0)
+    }
+    if ctrl && (code == 8 || code == g.DELETE) {
+        if f.cursor == f.anchor {
+            f.anchor = if code == 8 { word_start(f) } else { word_end(f) }
+        }
+        return replace(f, "")
     }
     if mods != 0 && !shift { return Unhandled }
     if code == g.HOME { return move(f, 0, shift) }
@@ -241,25 +261,12 @@ fn preedit(f: *Field, s: str, start: i64, end: i64) -> Edit {
     if !valid(s) || !((start == -1 && end == -1) || (boundary(s, start) && boundary(s, end))) {
         return InvalidText
     }
-    if s.len > 0 { cancel_paste(f) }
+    if s.len > 0 { f.press = zeroed(Press); cancel_paste(f) }
     f.pending.len = 0
     append(f.pending, s)
     f.begin = start
     f.end = end
     Handled
-}
-
-fn locate(f: *Field, x: i64) -> i64 {
-    if f.count == 0 { return f.input.len }
-    let local = x - f.left
-    var lo = 0
-    var hi = f.count - 1
-    while lo < hi {
-        let i = lo + (hi - lo) / 2
-        if local * 2 < f.stops[i].x + f.stops[i+1].x { hi = i }
-        else { lo = i + 1 }
-    }
-    f.stops[lo].byte
 }
 
 // A missing window is fine for pure editing. Delivery of a paste after
@@ -299,16 +306,9 @@ pub fn edit_with_clipboard(f: *Field, event: g.Event, comptime send: fn(Clipboar
             if n <= 0 || p == null { return PasteUnavailable }
             return replace(f, str(slice_from(p, n)))
         }
-        g.Click(x, y) => {
-            if f.pending.len == 0 && g.contains(f.box, x, y) {
-                f.dragging = true
-                return move(f, locate(f, x), false)
-            }
-        }
-        g.Motion(x, _) => { if f.dragging { return move(f, locate(f, x), true) } }
-        g.Release(x, _) => {
-            if f.dragging { f.dragging = false; return move(f, locate(f, x), true) }
-        }
+        g.Click(x, y) => { return press(f, x, y, millis()) }
+        g.Motion(x, y) => { return drag(f, x, y, false) }
+        g.Release(x, y) => { return drag(f, x, y, true) }
         _ => {}
     }
     Unhandled
