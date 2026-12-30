@@ -278,6 +278,59 @@ pub fn test_pixels() {
     g.close(&w)
 }
 
+fn tap(f: *ui.Field, x: i64) {
+    expect_equal(ui.edit(f, null, g.Click(x, 30)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Release(x, 30)), ui.Handled)
+}
+
+// Select the word under the pointer, reverse a drag and triple-click the entire field.
+pub fn test_word_selection() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 300, 80))
+    expect(g.resize_offscreen(&w, 300, 80, 150))
+    let font = face(&w, false)
+    let a = mem.arena()
+    let f = ui.field(a, 256)
+    let box = g.rect(16, 16, 268, 48)
+    let theme = ui.dark()
+    var label = zeroed(g.Label)
+    expect(g.clear(&w, 0))
+    expect(g.prepare(&w, &label, font, 19, "one 한글 three"))
+    expect(ui.set_value(f, "one 한글 three"))
+    expect(ui.draw_field(&w, f, box, font, 19, "Find", true, theme))
+    expect(g.present(&w))
+    let left = box.x + theme.pad
+    let x = left + g.caret_x(&label, 10) - 1
+    tap(f, x)
+    expect(f.cursor == 10 && f.anchor == 10)
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Click(x, 30)), ui.Handled)
+    expect(f.anchor == 4 && f.cursor == 10)
+    expect_equal(ui.edit(f, null, g.Motion(left + 1, 30)), ui.Handled)
+    expect(f.anchor == 10 && f.cursor == 0)
+    expect_equal(ui.edit(f, null, g.Motion(left + label.width - 2, 30)), ui.Handled)
+    expect(f.anchor == 4 && f.cursor == 16)
+    expect_equal(ui.edit(f, null, g.Release(x, 30)), ui.Handled)
+    expect(f.anchor == 4 && f.cursor == 10)
+    expect_equal(ui.edit(f, null, g.Clipboard("old", 3)), ui.Handled)
+    expect_equal(ui.value(f), "one 한글 three")
+    tap(f, x)
+    expect(f.anchor == f.cursor)
+    tap(f, x)
+    expect(f.anchor == 4 && f.cursor == 10)
+    tap(f, x)
+    expect(f.anchor == 0 && f.cursor == 16)
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.CTRL)), ui.Handled)
+    expect(f.cursor == 11 && f.anchor == 11)
+    tap(f, x)
+    expect_equal(ui.edit(f, null, g.Key(g.HOME)), ui.Handled)
+    tap(f, x)
+    expect(f.cursor == 10 && f.anchor == 10)
+    g.release(&label)
+    mem.release(a)
+    g.close(&w)
+}
+
 // Cursor and pointer stops match the kerning and Hangul placements at a fractional scale.
 pub fn test_caret() {
     var w = zeroed(g.Window)

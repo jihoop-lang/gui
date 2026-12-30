@@ -185,6 +185,16 @@ composition. In a dialog, press Escape again to close it. Ctrl+U clears the
 whole field. Both Ctrl+U and `ui.set_value` cancel any unfinished composition
 so a late IME commit cannot restore it.
 
+Double-click a word to select it, then drag to extend the selection by
+whole words. Triple-click to select the entire field. In a path such as
+`chapter-초안.txt`, double-clicking `초안` leaves the hyphen and extension
+outside the selection. Underscores stay inside names.
+
+Ctrl+Left moves to the start of a word and Ctrl+Right moves to the end.
+Hold Shift to extend a selection. Ctrl+Backspace and Ctrl+Delete remove
+text to the same boundaries, or just the selection if one exists. The
+caret stays outside combining sequences and joined emoji.
+
 Select text with Shift and the arrow keys. Ctrl+C or Ctrl+Insert copies
 the selection. Ctrl+X or Shift+Delete cuts it. If the clipboard refuses
 the copy, the selection and text stay in place.
@@ -194,6 +204,20 @@ clipboard. Press Enter again once the pasted text appears. Moving the caret,
 changing the selection, editing the text or starting an IME composition
 cancels the paste. Keep forwarding events so the field can discard the late
 reply.
+
+Ctrl+Z restores the previous text and selection. Ctrl+Shift+Z or Ctrl+Y
+redoes the edit. Typing at the same caret in quick succession (up to one
+second between keys) counts as one step. Each IME commit, cut, paste or
+Ctrl+U is a separate step. Undoing and redoing never contact the clipboard.
+If a paste is still pending, the first Ctrl+Z cancels that request. Both
+shortcuts leave an active IME composition alone.
+
+To add menu commands, check `ui.can_undo(field)` or `ui.can_redo(field)` and
+call `ui.undo(field)` or `ui.redo(field)`. Update the model on `Changed`.
+Cancelling a paste returns `Handled`, and an unavailable command returns
+`Unhandled`. Each field keeps up to 32 edits. The saved text fits in twice
+the field's byte limit or 4096 bytes, whichever is larger. A successful
+`ui.set_value` starts a fresh history.
 
 Create each row with `ui.item(id, title)`. Use a positive ID unique in that
 model, and use zero for no selection. `list`, `table`, `tree` and `tabs`

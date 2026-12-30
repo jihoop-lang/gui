@@ -1,0 +1,109 @@
+// Keyboard and pointer selection share cluster boundaries, including
+// composed Hangul and joined emoji. Only the first scalar classifies a run.
+type Part = Word | Space | Punctuation
+struct Span { lo: i64, hi: i64 }
+struct Press {
+    at: i64, x: i64, y: i64, count: i64, held: bool, moved: bool, original: Span
+}
+
+fn part(f: *Field, at: i64) -> Part {
+    var cp = tui.scalar(f.input.data + at, f.input.len - at)
+    if cp == 32 || cp == 0xa0 || cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200a) ||
+       cp == 0x2028 || cp == 0x2029 || cp == 0x202f || cp == 0x205f || cp == 0x3000 { return Space }
+    // Fullwidth ASCII has the same stops. Keep underscores in identifiers
+    // while making slashes, hyphens and file extensions easy to reach.
+    if cp >= 0xff01 && cp <= 0xff5e { cp -= 0xfee0 }
+    if cp < 128 {
+        let c = ascii_lower(cp as u8)
+        if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' { return Word }
+        return Punctuation
+    }
+    if cp == 0xb7 || (cp >= 0x200b && cp <= 0x206f) || cp == 0x3001 || cp == 0x3002 ||
+       (cp >= 0x3008 && cp <= 0x301f) || cp == 0x30fb { return Punctuation }
+    Word
+}
+
+fn word_start(f: *Field) -> i64 {
+    if f.count > 0 {
+        var i = cursor_stop(f)
+        while i > 0 && part(f, f.stops[i-1].byte) != Word { i -= 1 }
+        while i > 0 && part(f, f.stops[i-1].byte) == Word { i -= 1 }
+        return f.stops[i].byte
+    }
+    // Fields can receive input before drawing. Scan the prefix once,
+    // avoiding repeated backwards scans over ambiguous combining marks.
+    var at = 0
+    var start = 0
+    var inside = false
+    while at < f.cursor && at < f.input.len {
+        let word = part(f, at) == Word
+        if word && !inside { start = at }
+        inside = word
+        at = forward(f, at)
+    }
+    start
+}
+
+fn word_end(f: *Field) -> i64 {
+    var at = f.cursor
+    while at < f.input.len && part(f, at) != Word { at = forward(f, at) }
+    while at < f.input.len && part(f, at) == Word { at = forward(f, at) }
+    at
+}
+
+// A caret snaps to the nearer edge. A double-click always belongs to
+// the glyph under the pointer, even just before its trailing edge.
+fn hit(f: *Field, x: i64, whole: bool) -> Span {
+    if f.count == 0 { return Span { lo: f.input.len, hi: f.input.len } }
+    let local = x - f.left
+    var lo = 0
+    var hi = f.count - 1
+    while lo < hi {
+        let i = lo + (hi - lo) / 2
+        let edge = f.stops[i+1].x
+        let before = if whole { local < edge } else { local * 2 < f.stops[i].x + edge }
+        if before { hi = i } else { lo = i + 1 }
+    }
+    let at = f.stops[lo].byte
+    if !whole || local < 0 || at == f.input.len { return Span { lo: at, hi: at } }
+    let kind = part(f, at)
+    while lo > 0 && part(f, f.stops[lo-1].byte) == kind { lo -= 1 }
+    while hi < f.count - 1 && part(f, f.stops[hi].byte) == kind { hi += 1 }
+    Span { lo: f.stops[lo].byte, hi: f.stops[hi].byte }
+}
+
+fn near(p: *Press, x: i64, y: i64) -> bool {
+    x >= p.x - 4 && x <= p.x + 4 && y >= p.y - 4 && y <= p.y + 4
+}
+
+fn press(f: *Field, x: i64, y: i64, now: i64) -> Edit {
+    if f.pending.len > 0 || !g.contains(f.box, x, y) {
+        f.press = zeroed(Press)
+        return Unhandled
+    }
+    let p = &f.press
+    let again = !p.held && !p.moved && p.count < 3 && near(p, x, y) &&
+        now >= p.at && now - p.at <= 400
+    p.count = if again { p.count + 1 } else { 1 }
+    p.at = now
+    p.x = x
+    p.y = y
+    p.held = true
+    p.moved = false
+    p.original = if p.count == 3 { Span { lo: 0, hi: f.input.len } } else { hit(f, x, p.count == 2) }
+    selection(f, p.original.lo, p.original.hi)
+}
+
+fn drag(f: *Field, x: i64, y: i64, release: bool) -> Edit {
+    let p = &f.press
+    if !p.held { return Unhandled }
+    if release { p.held = false }
+    if !near(p, x, y) { p.moved = true }
+    if p.count == 1 { return move(f, hit(f, x, false).lo, true) }
+    if !p.moved || p.count == 3 { return Handled }
+    // When a word drag reverses direction, restore the entire anchor word.
+    let span = hit(f, x, true)
+    if span.hi <= p.original.lo { return selection(f, p.original.hi, span.lo) }
+    if span.lo >= p.original.hi { return selection(f, p.original.lo, span.hi) }
+    selection(f, p.original.lo, p.original.hi)
+}

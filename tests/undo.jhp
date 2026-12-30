@@ -1,0 +1,147 @@
+import "../widgets.jhp" as ui
+import "../mod.jhp" as g
+import std.arena as mem
+import std.string { to_c }
+import std.testing { expect, expect_equal }
+import std.text { repeat }
+
+// Group consecutive typing, restore a reversed selection and start a fresh branch after undo.
+pub fn test_typing() {
+    let a = mem.arena()
+    let f = ui.field(a, 32)
+    expect(ui.set_value(f, "Doc 한글"))
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.CTRL | g.SHIFT)), ui.Handled)
+    expect(f.cursor == 4 && f.anchor == 10)
+    for c in "name" { expect_equal(ui.edit(f, null, g.Key(c)), ui.Changed) }
+    expect_equal(ui.value(f), "Doc name")
+    expect_equal(ui.edit(f, null, g.Stroke('z', g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "Doc 한글")
+    expect(f.cursor == 4 && f.anchor == 10)
+    expect_equal(ui.edit(f, null, g.Stroke('Z', g.CTRL | g.SHIFT)), ui.Changed)
+    expect_equal(ui.value(f), "Doc name")
+    expect(f.cursor == 8 && f.anchor == 8)
+    expect_equal(ui.edit(f, null, g.Key(g.LEFT)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Key('!')), ui.Changed)
+    expect_equal(ui.edit(f, null, g.Stroke('z', g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "Doc name")
+    expect(f.cursor == 7 && f.anchor == 7)
+    expect_equal(ui.edit(f, null, g.Commit("?", 1)), ui.Changed)
+    expect_equal(ui.edit(f, null, g.Stroke('y', g.CTRL)), ui.Unhandled)
+    expect_equal(ui.value(f), "Doc nam?e")
+    mem.release(a)
+}
+
+// Deleting across a word or a new grapheme boundary restores the exact caret, not a selection.
+pub fn test_erase() {
+    let a = mem.arena()
+    let f = ui.field(a, 64)
+    expect(ui.set_value(f, "note-한글"))
+    expect_equal(ui.edit(f, null, g.Stroke(8, g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "note-")
+    expect_equal(ui.undo(f), ui.Changed)
+    expect(f.cursor == 11 && f.anchor == 11)
+    expect_equal(ui.edit(f, null, g.Stroke('u', g.CTRL)), ui.Changed)
+    expect_equal(ui.value(f), "")
+    expect_equal(ui.undo(f), ui.Changed)
+    expect_equal(ui.value(f), "note-한글")
+    expect(ui.set_value(f, "🇰x🇷"))
+    expect_equal(ui.edit(f, null, g.Key(g.LEFT)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Key(8)), ui.Changed)
+    expect_equal(ui.value(f), "🇰🇷")
+    expect(f.cursor == 8 && f.anchor == 8)
+    expect_equal(ui.undo(f), ui.Changed)
+    expect_equal(ui.value(f), "🇰x🇷")
+    expect(f.cursor == 5 && f.anchor == 5)
+    expect_equal(ui.redo(f), ui.Changed)
+    expect_equal(ui.value(f), "🇰🇷")
+    expect(f.cursor == 8 && f.anchor == 8)
+    mem.release(a)
+}
+
+// Undo treats a committed syllable as one edit and never changes an active preedit.
+pub fn test_composition() {
+    let a = mem.arena()
+    let f = ui.field(a, 64)
+    expect_equal(ui.edit(f, null, g.Key('A')), ui.Changed)
+    expect_equal(ui.edit(f, null, g.Preedit("하", 3, 3, 3)), ui.Handled)
+    expect(!ui.can_undo(f) && !ui.can_redo(f))
+    expect_equal(ui.edit(f, null, g.Stroke('z', g.CTRL)), ui.Unhandled)
+    expect_equal(ui.undo(f), ui.Unhandled)
+    expect(f.pending.len == 3)
+    expect_equal(ui.edit(f, null, g.Commit("한", 3)), ui.Changed)
+    expect_equal(ui.value(f), "A한")
+    expect_equal(ui.undo(f), ui.Changed)
+    expect_equal(ui.value(f), "A")
+    expect_equal(ui.edit(f, null, g.Preedit("ㄱ", 3, -1, -1)), ui.Handled)
+    expect_equal(ui.redo(f), ui.Unhandled)
+    expect_equal(ui.edit(f, null, g.Key(27)), ui.Handled)
+    expect_equal(ui.redo(f), ui.Changed)
+    expect_equal(ui.value(f), "A한")
+    mem.release(a)
+}
+
+// Evict the oldest revisions by count and bytes. Only a successful edit discards redo.
+pub fn test_limits() {
+    expect(!ui.can_undo(null) && !ui.can_redo(null))
+    expect_equal(ui.undo(null), ui.Unhandled)
+    expect_equal(ui.redo(null), ui.Unhandled)
+    let a = mem.arena()
+    let f = ui.field(a, 4096)
+    for _ in 0..40 { expect_equal(ui.edit(f, null, g.Commit("한", 3)), ui.Changed) }
+    for _ in 0..32 { expect_equal(ui.undo(f), ui.Changed) }
+    expect_equal(ui.value(f), repeat(a, "한", 8))
+    expect(!ui.can_undo(f) && ui.can_redo(f))
+    for _ in 0..32 { expect_equal(ui.redo(f), ui.Changed) }
+    expect_equal(ui.value(f), repeat(a, "한", 40))
+    let full = repeat(a, "b", 4096)
+    expect(ui.set_value(f, repeat(a, "a", 4095)))
+    expect(!ui.can_undo(f) && !ui.can_redo(f))
+    expect_equal(ui.edit(f, null, g.Key('a')), ui.Changed)
+    expect_equal(ui.edit(f, null, g.Stroke('a', g.CTRL)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit(to_c(a, full), full.len)), ui.Changed)
+    expect_equal(ui.undo(f), ui.Changed)
+    expect_equal(ui.value(f), repeat(a, "a", 4096))
+    expect(!ui.can_undo(f))
+    expect_equal(ui.edit(f, null, g.Commit("\n", 1)), ui.InvalidText)
+    expect_equal(ui.edit(f, null, g.Key(g.END)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Key('c')), ui.TooLong)
+    expect(!ui.set_value(f, "bad\n"))
+    expect_equal(ui.redo(f), ui.Changed)
+    expect_equal(ui.value(f), full)
+    expect_equal(ui.undo(f), ui.Changed)
+    expect(ui.set_value(f, "new"))
+    expect(!ui.can_undo(f) && !ui.can_redo(f))
+    mem.release(a)
+}
+
+// Both sides of a replacement survive moving the source and compacting older history bytes.
+pub fn test_replacement() {
+    let a = mem.arena()
+    let f = ui.field(a, 4096)
+    expect(ui.set_value(f, "abcd"))
+    expect_equal(ui.edit(f, null, g.Key(g.HOME)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Key(g.RIGHT)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit(f.input.data + 2, 2)), ui.Changed)
+    expect_equal(ui.value(f), "acdbcd")
+    expect_equal(ui.undo(f), ui.Changed)
+    expect_equal(ui.value(f), "abcd")
+    expect_equal(ui.redo(f), ui.Changed)
+    expect_equal(ui.value(f), "acdbcd")
+    let old = repeat(a, "가", 1000)
+    let draft = repeat(a, "나", 800)
+    let final = repeat(a, "다", 1200)
+    expect(ui.set_value(f, old))
+    expect_equal(ui.edit(f, null, g.Stroke('a', g.CTRL)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit(to_c(a, draft), draft.len)), ui.Changed)
+    expect_equal(ui.edit(f, null, g.Key('!')), ui.Changed)
+    expect_equal(ui.edit(f, null, g.Stroke('a', g.CTRL)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit(to_c(a, final), final.len)), ui.Changed)
+    expect_equal(ui.undo(f), ui.Changed)
+    expect_equal(ui.undo(f), ui.Changed)
+    expect_equal(ui.value(f), draft)
+    expect(!ui.can_undo(f))
+    expect_equal(ui.redo(f), ui.Changed)
+    expect_equal(ui.redo(f), ui.Changed)
+    expect_equal(ui.value(f), final)
+    mem.release(a)
+}

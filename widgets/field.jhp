@@ -6,6 +6,7 @@ import "style.jhp" { Theme }
 import std.arena as mem
 import std.bytes { ascii_lower, copy_bytes }
 import std.string { append, view }
+import std.time { millis }
 import std.utf8
 import tui
 
@@ -16,9 +17,9 @@ pub struct Field {
     input: *mem.Buffer, pending: *mem.Buffer
     cursor: i64, anchor: i64, begin: i64, end: i64
     limit: i64, paste: bool, discard: bool
-    private retired: bool
+    private retired: bool, private edits: *Edits
     private offset: i64, private left: i64, private box: g.Rect
-    private stops: *Stop, private count: i64, private capacity: i64, private dragging: bool
+    private stops: *Stop, private count: i64, private capacity: i64, private press: Press
     private face: *g.Face, private scale: i64, private size: i64, private generation: i64
 }
 
@@ -61,12 +62,13 @@ fn cancel_paste(f: *Field) {
 // in flight. Keep the field alive to recognize the cancelled input.
 pub fn retire(f: *Field) {
     if f == null { return }
+    end_typing(f)
     if f.pending.len != 0 { f.retired = true }
     f.pending.len = 0
     f.begin = 0
     f.end = 0
     cancel_paste(f)
-    f.dragging = false
+    f.press = zeroed(Press)
 }
 
 // Route each event here before giving it to a new input target. A pending
@@ -103,6 +105,7 @@ pub fn late_input(f: *Field, event: g.Event) -> bool {
 pub fn set_value(f: *Field, s: str) -> bool {
     if f == null || s.len > f.limit || !valid(s) { return false }
     retire(f)
+    forget_edits(f)
     f.input.len = 0
     append(f.input, s)
     f.cursor = s.len
@@ -120,16 +123,24 @@ fn forward(f: *Field, at: i64) -> i64 {
     at + tui.glyph(f.input.data + at, f.input.len - at).bytes
 }
 
-fn back(f: *Field) -> i64 {
-    if f.count == 0 { return tui.previous(f.input.data, f.cursor) }
+fn cursor_stop(f: *Field) -> i64 {
     var lo = 0
     var hi = f.count
     while lo < hi {
         let i = lo + (hi - lo) / 2
         if f.stops[i].byte < f.cursor { lo = i + 1 } else { hi = i }
     }
-    if lo == 0 { 0 } else { f.stops[lo - 1].byte }
+    if lo < f.count { lo } else { f.count - 1 }
 }
+
+fn back(f: *Field) -> i64 {
+    if f.count == 0 { return tui.previous(f.input.data, f.cursor) }
+    let i = cursor_stop(f)
+    if i == 0 { 0 } else { f.stops[i - 1].byte }
+}
+
+include "field-selection.jhp"
+include "field-history.jhp"
 
 // Inserting a joiner or removing text between two regional indicators can
 // turn a formerly valid boundary into the middle of a visible character.
@@ -141,6 +152,7 @@ fn boundary_after(f: *Field, at: i64) -> i64 {
 }
 
 fn selection(f: *Field, anchor: i64, cursor: i64) -> Edit {
+    end_typing(f)
     if f.anchor != anchor || f.cursor != cursor { cancel_paste(f) }
     f.cursor = cursor
     f.anchor = anchor
@@ -151,13 +163,9 @@ fn move(f: *Field, at: i64, selecting: bool) -> Edit {
     selection(f, if selecting { f.anchor } else { at }, at)
 }
 
-fn replace(f: *Field, s: str) -> Edit {
-    let lo = first(f)
-    let hi = last(f)
+fn splice(f: *Field, lo: i64, hi: i64, s: str) {
     let b = f.input
-    if s.len > f.limit - (b.len - hi + lo) { return TooLong }
-    if !valid(s) { return InvalidText }
-    if lo == hi && s.len == 0 { return Handled }
+    f.press = zeroed(Press)
     cancel_paste(f)
     let delta = s.len - (hi - lo)
     if delta > 0 {
@@ -172,17 +180,79 @@ fn replace(f: *Field, s: str) -> Edit {
     f.cursor = boundary_after(f, lo + s.len)
     f.anchor = f.cursor
     f.count = 0
+}
+
+fn change(f: *Field, lo: i64, hi: i64, s: str, typed: bool) -> Edit {
+    if lo < 0 || hi < lo || hi > f.input.len { return InvalidText }
+    if s.len > f.limit - (f.input.len - hi + lo) { return TooLong }
+    if !valid(s) { return InvalidText }
+    if lo == hi && s.len == 0 { return Handled }
+    let saved = record(f, lo, hi, s, typed)
+    splice(f, lo, hi, saved)
+    Changed
+}
+
+fn replace(f: *Field, s: str) -> Edit { change(f, first(f), last(f), s, false) }
+
+fn erase(f: *Field, left: bool, word: bool) -> Edit {
+    if f.anchor != f.cursor { return replace(f, "") }
+    if left {
+        let start = if word { word_start(f) } else { back(f) }
+        return change(f, start, f.cursor, "", false)
+    }
+    let end = if word { word_end(f) } else { forward(f, f.cursor) }
+    change(f, f.cursor, end, "", false)
+}
+
+pub fn can_undo(f: *Field) -> bool {
+    f != null && f.pending.len == 0 &&
+        ((f.paste && !f.discard) || (f.edits != null && f.edits.position > 0))
+}
+
+pub fn can_redo(f: *Field) -> bool {
+    can_submit(f) && f.edits != null && f.edits.position < f.edits.count
+}
+
+pub fn undo(f: *Field) -> Edit {
+    if !can_undo(f) { return Unhandled }
+    end_typing(f)
+    if f.paste && !f.discard {
+        cancel_paste(f)
+        return Handled
+    }
+    let h = f.edits
+    let i = h.position - 1
+    if i < 0 || i >= h.records.len { return Unhandled }
+    h.position = i
+    let r = &h.records[i]
+    splice(f, r.start, r.start + r.added, saved_text(h, r.offset, r.removed))
+    f.cursor = r.cursor
+    f.anchor = r.anchor
+    Changed
+}
+
+pub fn redo(f: *Field) -> Edit {
+    if !can_redo(f) { return Unhandled }
+    let h = f.edits
+    let i = h.position
+    if i < 0 || i >= h.records.len { return Unhandled }
+    let r = &h.records[i]
+    splice(f, r.start, r.start + r.removed, saved_text(h, r.offset + r.removed, r.added))
+    h.position += 1
     Changed
 }
 
 fn key(f: *Field, code: i64, mods: i64, comptime send: fn(ClipboardRequest) -> bool) -> Edit {
+    f.press = zeroed(Press)
     let ctrl = mods == g.CTRL
     let shift = mods == g.SHIFT
+    let printable = code <= 0x10ffff && tui.printable(code)
+    if (mods != 0 && !shift) || !printable { end_typing(f) }
     let c = if code >= 0 && code < 128 { ascii_lower(code as u8) } else { 0 as u8 }
     if ctrl && c == 'u' {
-        let changed = f.input.len > 0
-        set_value(f, "")
-        return if changed { Changed } else { Handled }
+        retire(f)
+        f.offset = 0
+        return change(f, 0, f.input.len, "", false)
     }
     // Do not submit the old value before the new text arrives.
     if code == 13 && mods == 0 && !can_submit(f) { return Handled }
@@ -190,6 +260,8 @@ fn key(f: *Field, code: i64, mods: i64, comptime send: fn(ClipboardRequest) -> b
         if code == 27 && mods == 0 { retire(f); return Handled }
         return Unhandled
     }
+    if ctrl && c == 'z' { return undo(f) }
+    if (ctrl && c == 'y') || (mods == (g.CTRL | g.SHIFT) && c == 'z') { return redo(f) }
     if (ctrl && c == 'v') || (shift && code == g.INSERT) {
         if f.paste { return Handled }
         if !send(RequestPaste) { return PasteUnavailable }
@@ -208,6 +280,11 @@ fn key(f: *Field, code: i64, mods: i64, comptime send: fn(ClipboardRequest) -> b
         if !send(CopyText(text[lo..hi])) { return PasteUnavailable }
         return if cut { replace(f, "") } else { Handled }
     }
+    if (ctrl || mods == (g.CTRL | g.SHIFT)) && (code == g.LEFT || code == g.RIGHT) {
+        let at = if code == g.LEFT { word_start(f) } else { word_end(f) }
+        return move(f, at, (mods & g.SHIFT) != 0)
+    }
+    if ctrl && (code == 8 || code == g.DELETE) { return erase(f, code == 8, true) }
     if mods != 0 && !shift { return Unhandled }
     if code == g.HOME { return move(f, 0, shift) }
     if code == g.END { return move(f, f.input.len, shift) }
@@ -219,17 +296,12 @@ fn key(f: *Field, code: i64, mods: i64, comptime send: fn(ClipboardRequest) -> b
         let at = if !shift && f.cursor != f.anchor { last(f) } else { forward(f, f.cursor) }
         return move(f, at, shift)
     }
-    if code == 8 || code == g.DELETE {
-        if f.cursor == f.anchor {
-            f.anchor = if code == 8 { back(f) } else { forward(f, f.cursor) }
-        }
-        return replace(f, "")
-    }
-    if code > 0x10ffff || !tui.printable(code) { return Unhandled }
+    if code == 8 || code == g.DELETE { return erase(f, code == 8, false) }
+    if !printable { return Unhandled }
     var bytes = zeroed([4]u8)
     let n = utf8.encode(code, &bytes)
     if n == 0 { return InvalidText }
-    replace(f, str(bytes[..n]))
+    change(f, first(f), last(f), str(bytes[..n]), true)
 }
 
 fn boundary(s: str, at: i64) -> bool {
@@ -241,25 +313,12 @@ fn preedit(f: *Field, s: str, start: i64, end: i64) -> Edit {
     if !valid(s) || !((start == -1 && end == -1) || (boundary(s, start) && boundary(s, end))) {
         return InvalidText
     }
-    if s.len > 0 { cancel_paste(f) }
+    if s.len > 0 { f.press = zeroed(Press); end_typing(f); cancel_paste(f) }
     f.pending.len = 0
     append(f.pending, s)
     f.begin = start
     f.end = end
     Handled
-}
-
-fn locate(f: *Field, x: i64) -> i64 {
-    if f.count == 0 { return f.input.len }
-    let local = x - f.left
-    var lo = 0
-    var hi = f.count - 1
-    while lo < hi {
-        let i = lo + (hi - lo) / 2
-        if local * 2 < f.stops[i].x + f.stops[i+1].x { hi = i }
-        else { lo = i + 1 }
-    }
-    f.stops[lo].byte
 }
 
 // A missing window is fine for pure editing. Delivery of a paste after
@@ -299,16 +358,9 @@ pub fn edit_with_clipboard(f: *Field, event: g.Event, comptime send: fn(Clipboar
             if n <= 0 || p == null { return PasteUnavailable }
             return replace(f, str(slice_from(p, n)))
         }
-        g.Click(x, y) => {
-            if f.pending.len == 0 && g.contains(f.box, x, y) {
-                f.dragging = true
-                return move(f, locate(f, x), false)
-            }
-        }
-        g.Motion(x, _) => { if f.dragging { return move(f, locate(f, x), true) } }
-        g.Release(x, _) => {
-            if f.dragging { f.dragging = false; return move(f, locate(f, x), true) }
-        }
+        g.Click(x, y) => { return press(f, x, y, millis()) }
+        g.Motion(x, y) => { return drag(f, x, y, false) }
+        g.Release(x, y) => { return drag(f, x, y, true) }
         _ => {}
     }
     Unhandled
