@@ -50,14 +50,27 @@ pub fn run(comptime S: type, comptime A: type, title: *u8, width: i64, height: i
            state: *S, comptime build: fn(*Host(A), *S) -> *View, comptime update: fn(*S, A)) -> i64 {
     var w = zeroed(g.Window)
     if !g.open(&w, title, width, height, entries) { return 1 }
-    let regular = g.interface_font(&w, entries, false)
-    let bold = g.interface_font(&w, entries, true)
-    if regular == null || bold == null { g.close(&w); return 2 }
-    g.enable_keyboard(&w)
-    g.enable_text_input(&w, g.PlainText)
-    let h = host(A, &w, regular, bold, dark())
+    session(&w, entries, state, build, update)
+}
+
+// Give launchers and compositor rules a stable ID independent of the title.
+pub fn run_app(comptime S: type, comptime A: type, id: str, title: *u8, width: i64, height: i64, entries: **u8,
+               state: *S, comptime build: fn(*Host(A), *S) -> *View, comptime update: fn(*S, A)) -> i64 {
+    var w = zeroed(g.Window)
+    if !g.open_app(&w, id, title, width, height, entries) { return 1 }
+    session(&w, entries, state, build, update)
+}
+
+fn session(comptime S: type, comptime A: type, w: *g.Window, entries: **u8,
+           state: *S, comptime build: fn(*Host(A), *S) -> *View, comptime update: fn(*S, A)) -> i64 {
+    defer g.close(w)
+    let regular = g.interface_font(w, entries, false)
+    let bold = g.interface_font(w, entries, true)
+    if regular == null || bold == null { return 2 }
+    g.enable_keyboard(w)
+    g.enable_text_input(w, g.PlainText)
+    let h = host(A, w, regular, bold, dark())
     let status = loop(h, state, build, update)
     release(h)
-    g.close(&w)
     status
 }

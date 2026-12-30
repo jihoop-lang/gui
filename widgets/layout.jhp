@@ -33,7 +33,7 @@ fn focusable(f: *Frame, v: *View) -> bool {
 
 fn retire_target(s: *State, f: *Field) {
     if f == null { return }
-    if f.pending.len > 0 { s.retired = f }
+    if f.pending.len > 0 { s.composition = f }
     retire(f)
 }
 

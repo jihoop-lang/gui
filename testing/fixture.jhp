@@ -59,3 +59,13 @@ pub fn consumer(ctx: *Context) {
     write(ctx, format(ctx.mem, f"{tmp}/main.jhp"), read(ctx, "tests/consumer.jhp"))
     jihoop(ctx, ["-C", tmp, "run", "--offline", "-O3", "main.jhp"])
 }
+
+// Add a clockwise EXIF quarter turn to the stored 3 by 2 JPEG.
+pub fn portrait(ctx: *Context, dir: str) -> str {
+    let src = read(ctx, "tests/data/orange.jpg")
+    if src.len < 2 { fail("missing JPEG signature"); return "" }
+    let path = format(ctx.mem, f"{dir}/세로.jpg")
+    let app1: str = "\xff\xe1\0\x22Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0"
+    write(ctx, path, join(ctx.mem, [src[..2], app1, src[2..]], ""))
+    path
+}

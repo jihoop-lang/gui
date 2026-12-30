@@ -302,7 +302,10 @@ pub fn test_caret() {
     let left = box.x + theme.pad
     expect_equal(ui.edit(f, &w, g.Click(left + x, 30)), ui.Handled)
     expect_equal(f.cursor, 11)
+    f.paste = true
     expect_equal(ui.edit(f, &w, g.Release(left, 30)), ui.Handled)
+    expect_equal(ui.edit(f, &w, g.Clipboard("old", 3)), ui.Handled)
+    expect_equal(ui.value(f), "AV한끝")
     expect_equal(f.cursor, 0)
     expect_equal(f.anchor, 11)
     expect_equal(ui.edit(f, &w, g.Preedit("한", 3, 0, 3)), ui.Handled)

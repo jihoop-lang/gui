@@ -1,7 +1,7 @@
 // Only gui owns font and emoji caches. The Vulkan canvas handles the
 // window lifetime and requests fresh mask pixels immediately before drawing.
 import canvas.atlas as view
-import canvas.api { close }
+import canvas.api { close, set_app_id }
 import canvas.atlas { Frame }
 import "../font/mod.jhp" as font
 import "emoji.jhp" as emoji
@@ -65,6 +65,15 @@ fn initialize(w: *Window, title: *u8, width: i64, height: i64, entries: **u8) ->
 
 pub fn open(w: *Window, title: *u8, width: i64, height: i64, entries: **u8) -> bool {
     title != null && initialize(w, title, width, height, entries)
+}
+
+// Set a stable application ID before the first frame can map the window.
+// Release the renderer and text caches if the compositor request fails.
+pub fn open_app(w: *Window, id: str, title: *u8, width: i64, height: i64, entries: **u8) -> bool {
+    if id.len == 0 || !open(w, title, width, height, entries) { return false }
+    if set_app_id(w, id) { return true }
+    close(w)
+    false
 }
 
 pub fn offscreen(w: *Window, width: i64, height: i64) -> bool {

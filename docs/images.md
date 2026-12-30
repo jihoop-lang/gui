@@ -12,7 +12,11 @@ codecs are needed. The viewer plays animated GIFs with a minimum delay of
 Press **Enter** to pause or resume. **Right Arrow** advances one frame
 and pauses. You can crop or resize the window while inspecting that frame.
 
-`ui.load_image` returns just the first frame.
+Jihoop Files and the image viewer apply EXIF orientation to JPEG, PNG
+and lossless WebP before fitting or cropping the photo. For example, a
+landscape raster marked for a quarter turn appears as a portrait.
+
+`ui.load_image` returns the first frame in stored orientation.
 Load once after opening the window and reuse the handle across redraws.
 
 ## Draw a still image
@@ -92,9 +96,12 @@ when the device cannot render directly into a suitable linear image.
 
 `ui.fit_image(width, height, box)` centers an image
 inside a rectangle and preserves its proportions. For playback, see the
-[viewer](../examples/image.jhp). Assign the result of `image.open(path)` or
-`image.open_bytes(data, bytes, max_pixels)` to `sequence` on a zeroed
-`ui.Playback`. The player owns this sequence. Call
+[viewer](../examples/image.jhp). Assign the result of
+`image.open_oriented(path, max_pixels)` or
+`image.open_bytes_oriented(data, bytes, max_pixels)` to `sequence` on a zeroed
+`ui.Playback`. Use `image.MAX_PIXELS` for the default limit. To keep the
+stored orientation, use `image.open(path)` or `image.open_bytes(data, bytes, max_pixels)`.
+The player owns this sequence. Call
 `ui.play_frame(&w, &player, now)` before drawing `player.current`.
 Use monotonic milliseconds. `ui.frame_wait(&player, now)` returns the
 delay until the next frame, zero when due, or −1 for a still image.

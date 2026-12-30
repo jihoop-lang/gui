@@ -9,8 +9,9 @@ embed a `Host` in a frame you already draw.
 
 ![Jihoop Files with its folder list and preview pane](examples/explorer.png)
 
-**Try the file browser.** Press **Ctrl+L** to edit a path, **Ctrl+F** to
-filter the folder and **F12** to inspect a frame. Use `gui --pick PATH`
+**Try the file browser.** Press **Ctrl+L** to edit a path and **Ctrl+F** to
+filter the folder. **Alt+Left** and **Alt+Right** return to visited folders
+with the search and selection restored. Press **F12** to inspect a frame. Use `gui --pick PATH`
 to print a selected file path. **F1** opens the shortcut guide.
 
 **Bundled fonts.** Widgets use Jihoop Gori and text previews use Jihoop
@@ -49,8 +50,10 @@ jihoop build --offline
 out/gui
 ```
 
-Run `out/gui --files --snapshot out/files.bmp examples` for an offscreen
-preview. Open the landscape with `out/gui --landscape`. Click either
+Run `out/gui --files --snapshot out/files.png examples` for an offscreen
+PNG of the file browser. Use `out/files.bmp` for a bitmap. Both commands
+replace an existing snapshot only after writing the complete frame.
+Open the landscape with `out/gui --landscape`. Click either
 button or use Tab, Shift+Tab or the arrows to move focus.
 Space and Enter activate the focused control. Esc closes the window.
 **Next scene** cycles through a coastal train, a lighthouse and power lines.
@@ -86,6 +89,10 @@ and use `import canvas as ui`. When mixing libraries, keep all canvas pins
 on one commit. Replace imports of the old private `gui.vulkan` and
 `gui.wayland` modules with their `canvas` counterparts.
 
+Both GUI and the pinned Canvas revision expose `ui.capture(&w, "frame.bmp")`.
+It saves the same top-down BGRA bytes in either library. Use GUI's
+`ui.capture_png(&w, "frame.png")` for straight-alpha output.
+
 ## Use in another project
 
 Run `jihoop add gui` in your project to lock a commit from `main`.
@@ -100,6 +107,14 @@ from the locked gui commit. For a local build, run
 Keep a zeroed `ui.Window` at a stable address on one
 thread. Call `ui.open(&w, title, width, height, argv + argc + 1)` for a
 window or `ui.offscreen(&w, width, height)` for a display-free target.
+
+For a transparent background start the frame with `ui.clear_alpha(&w, 0, 0.0)`.
+Use ordinary RGB and an opacity from 0 to 1 for a tint. Labels and shapes
+retain their own opacity. `ui.read_pixels` returns premultiplied BGRA8.
+Try `jihoop run --offline examples/transparency.jhp` and place the
+[example window](examples/transparency.jhp) over another app. Click or
+press Space to cycle through five levels, use the left and right arrows
+to step through them and press Esc to close.
 
 To redraw only a changed area, call `ui.damage(&w, box)` after
 `ui.clear` for each old and new bound, then describe the complete picture
@@ -156,7 +171,11 @@ codecs are needed. The viewer plays animated GIFs with a minimum delay of
 Press **Enter** to pause or resume. **Right Arrow** advances one frame
 and pauses. You can crop or resize the window while inspecting that frame.
 
-`ui.load_image` returns just the first frame.
+Jihoop Files and the image viewer apply EXIF orientation to JPEG, PNG
+and lossless WebP before fitting or cropping the photo. For example, a
+landscape raster marked for a quarter turn appears as a portrait.
+
+`ui.load_image` returns the first frame in stored orientation.
 Load once after opening the window and reuse the handle across redraws.
 
 ```jihoop
@@ -187,9 +206,12 @@ if !ok { return 2 }
 
 `ui.fit_image(width, height, box)` centers an image
 inside a rectangle and preserves its proportions. For playback, see the
-[viewer](examples/image.jhp). Assign the result of `image.open(path)` or
-`image.open_bytes(data, bytes, max_pixels)` to `sequence` on a zeroed
-`ui.Playback`. The player owns this sequence. Call
+[viewer](examples/image.jhp). Assign the result of
+`image.open_oriented(path, max_pixels)` or
+`image.open_bytes_oriented(data, bytes, max_pixels)` to `sequence` on a zeroed
+`ui.Playback`. Use `image.MAX_PIXELS` for the default limit. To keep the
+stored orientation, use `image.open(path)` or `image.open_bytes(data, bytes, max_pixels)`.
+The player owns this sequence. Call
 `ui.play_frame(&w, &player, now)` before drawing `player.current`.
 Use monotonic milliseconds. `ui.frame_wait(&player, now)` returns the
 delay until the next frame, zero when due, or −1 for a still image.
@@ -327,6 +349,7 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 | `jihoop test dmabuf/image dmabuf/alpha` | Render to one linear allocation, sample it on a second Vulkan device, check XR24 and AR24. Requires a compatible GPU. |
 | `jihoop test dmabuf/device` | Match a Vulkan GPU to `JIHOOP_GUI_DRM_NODE` (default `/dev/dri/renderD128`) and render after closing the fd. |
 | `jihoop test headless/shm` | Run the window on a private jway output. Compare actual frames with both snapshots and replay pointer, keyboard, move and resize operations. Requires Vulkan and the sibling jway repository. |
+| `jihoop test headless/alpha` | Place the opacity example over the counter on a private jway display. Compare blended pixels across keyboard, pointer and resize events. |
 | `jihoop test headless/dma` | Repeat the interaction through the optional EGL build of jway and require DMA-BUF presentation after every resize. |
 | `jihoop test dmabuf/stride` | Compare every exported pixel across resizes using the EGL importer in the sibling jway checkout. Requires EGL, GLES 2 and a GPU with linear DMA-BUF support. |
 | `jihoop test selection/utf8` | Exchange Korean text and a 256 KiB selection between two Wayland windows on jway. Requires Vulkan and a sibling jway checkout. |
@@ -337,7 +360,7 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 | `jihoop test viewer/inspect viewer/late_error` | Hold and step through GIF frames on jway and keep the last good image after a decoding error. |
 | `jihoop test viewer/resize` | Open a PNG and toggle cropping across a resize on jway. Requires Vulkan and a sibling jway checkout. |
 | `jihoop test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
-| `jihoop test snapshots` | Reproduce both themes at both optimization levels. |
+| `jihoop test snapshots` | Reproduce both themes, compare PNG and BMP captures, and check transparency and file replacement. |
 | `jihoop test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory. |
 | `jihoop -C ../canvas test shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |
 | `jihoop -C ../canvas test abi` | Vulkan sizes, alignments and field offsets against the installed C headers. Requires `cc` and Vulkan headers for this test only. |

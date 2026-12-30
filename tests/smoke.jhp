@@ -17,6 +17,33 @@ pub fn test_pixels(ctx: *Context) { verify(ctx, "tests/render.jhp") }
 // Clip fixed-width glyphs and rebuild a full atlas with live labels.
 pub fn test_cells(ctx: *Context) { verify(ctx, "tests/cells.jhp") }
 
+// Keep antialiased Latin and Hangul glyphs premultiplied on transparent backgrounds.
+pub fn test_transparent_text() {
+    var w = zeroed(ui.Window)
+    expect(ui.offscreen(&w, 112, 48))
+    defer ui.close(&w)
+    var label = zeroed(ui.Label)
+    defer ui.release(&label)
+    let face = ui.load_font(&w, "assets/JihoopGori-Regular.ttf")
+    expect(ui.prepare(&w, &label, face, 24, "A고리"))
+    for scale in [120, 150, 240] {
+        expect(ui.resize_offscreen(&w, 112, 48, scale))
+        expect(ui.clear_alpha(&w, 0xffffff, 0.0) && ui.text(&w, &label, 6, 6, 0xffffff) && ui.present(&w))
+        let pixels = ui.read_pixels(&w) as *u32
+        expect(pixels != null && pixels[0] == 0)
+        var edges = 0
+        var ink = 0
+        for i in 0..w.pixels_w * w.pixels_h {
+            let pixel = pixels[i]
+            let alpha = pixel >> 24
+            expect_equal(pixel, alpha * 0x01010101u32)
+            if alpha > 0 && alpha < 255 { edges += 1 }
+            if alpha == 255 { ink += 1 }
+        }
+        expect(edges > 0 && ink > 0)
+    }
+}
+
 // Match composed and decomposed accents in both label carets and cell pixels.
 pub fn test_accents() {
     var w = zeroed(ui.Window)

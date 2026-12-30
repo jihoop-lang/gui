@@ -1,0 +1,70 @@
+// Change the window background while keeping the card and its text opaque.
+import "../mod.jhp" as ui
+import "../design.jhp" as d
+
+struct App {
+    w: ui.Window
+    levels: [5]ui.Label, hint: ui.Label
+}
+
+fn close(a: *App) {
+    for i in 0..a.levels.len { ui.release(&a.levels[i]) }
+    ui.release(&a.hint)
+    ui.close(&a.w)
+}
+
+fn draw(a: *App, step: i64) -> bool {
+    if step < 0 || step >= a.levels.len { return false }
+    let w = &a.w
+    let x = w.width / 2
+    let y = w.height / 2
+    let title = &a.levels[step]
+    let card = ui.rect(x - 144, y - 64, 288, 128)
+    if !ui.clear_alpha(w, 0xd86440, step as f32 / 4.0f32) ||
+       !ui.rounded(w, card, 18, d.PANEL) || !ui.stroke(w, card, 18, 1.5, d.RULE) ||
+       !ui.measure(w, title) || !ui.measure(w, &a.hint) ||
+       !ui.text(w, title, x - title.width / 2, y - 44, d.TEXT) ||
+       !ui.text(w, &a.hint, x - a.hint.width / 2, y + 23, d.SECONDARY) { return false }
+    for i in 0..4 {
+        let segment = ui.rect(x - 108 + i * 56, y + 1, 48, 6)
+        if !ui.rounded(w, segment, 3, if i < step { d.ACCENT } else { d.SELECTION }) { return false }
+    }
+    ui.present(w)
+}
+
+fn main(argc: i64, argv: **u8) -> i64 {
+    var a = zeroed(App)
+    let entries = argv + argc + 1
+    if !ui.open(&a.w, "Background opacity", 420, 220, entries) { return 1 }
+    defer close(&a)
+    let bold = ui.interface_font(&a.w, entries, true)
+    let regular = ui.interface_font(&a.w, entries, false)
+    if !ui.minimum(&a.w, 312, 164) ||
+       !ui.prepare(&a.w, &a.hint, regular, 14, "Click or press Space to cycle") { return 2 }
+    let titles: [5]*u8 = ["Opacity 0%", "Opacity 25%", "Opacity 50%", "Opacity 75%", "Opacity 100%"]
+    for i, text in titles {
+        if !ui.prepare(&a.w, &a.levels[i], bold, 25, text) { return 2 }
+    }
+    var step = 0
+    var redraw = true
+    while true {
+        if redraw && !draw(&a, step) { return 3 }
+        let before = step
+        redraw = false
+        match ui.wait(&a.w) {
+            ui.Quit => { return 0 }
+            ui.Failed => { return 4 }
+            ui.Redraw => { redraw = true }
+            ui.Click(_, _) => { step = (step + 1) % 5 }
+            ui.Key(k) => {
+                if k == 27 { return 0 }
+                if k == 32 { step = (step + 1) % 5 }
+                if k == ui.LEFT && step > 0 { step -= 1 }
+                if k == ui.RIGHT && step < 4 { step += 1 }
+            }
+            _ => {}
+        }
+        redraw = redraw || step != before
+    }
+    0
+}

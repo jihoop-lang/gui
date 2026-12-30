@@ -10,7 +10,8 @@ Jihoop으로 Wayland 앱을 만듭니다. 행과 열, 목록과 대화상자로 
 ![폴더 목록과 미리보기를 함께 표시한 Jihoop Files](examples/explorer.png)
 
 **파일 탐색기 사용하기.** **Ctrl+L**로 경로를 편집하고 **Ctrl+F**로 폴더를
-검색하세요. **F12**로 프레임을 검사하고 **F1**로 단축키를 확인합니다.
+검색하세요. **Alt+←**나 **Alt+→**로 이전에 열었던 폴더로 돌아가면 검색어와
+선택 항목도 복원됩니다. **F12**로 프레임을 검사하고 **F1**로 단축키를 확인합니다.
 `gui --pick PATH`로 실행하면 선택한 파일의 경로를 표준 출력에 씁니다.
 
 **기본 글꼴.** 위젯은 Jihoop Gori, 텍스트 미리보기는 Jihoop Gori Mono를
@@ -49,8 +50,10 @@ jihoop build --offline
 out/gui
 ```
 
-`out/gui --files --snapshot out/files.bmp examples`로 파일 탐색기를 화면 없이
-그립니다. `out/gui --landscape`로 풍경을 연 뒤 버튼을 클릭하거나 Tab, Shift+Tab, 방향키로 포커스를 옮긴 다음
+`out/gui --files --snapshot out/files.png examples`로 파일 탐색기를 화면 없이
+그려 PNG로 저장합니다. 비트맵으로 저장하려면 `out/files.bmp`를 쓰세요. 두 형식
+모두 프레임을 다 쓴 뒤에 기존 스냅샷을 교체합니다.
+`out/gui --landscape`로 풍경을 연 뒤 버튼을 클릭하거나 Tab, Shift+Tab, 방향키로 포커스를 옮긴 다음
 Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 **Next scene**으로 해안 열차, 등대, 송전탑을 차례로 봅니다. **Daylight**와
 **Night**로 같은 장면의 [낮](examples/light.png)과 [밤](examples/hello.png)을
@@ -83,6 +86,10 @@ Vulkan과 Wayland만 필요하면
 고정합니다. 이전에 `gui.vulkan`과 `gui.wayland`의 내부 모듈을 직접
 가져왔다면 해당 경로의 첫 부분을 `canvas`로 바꾸세요.
 
+GUI와 이 프로젝트에서 고정한 Canvas는 모두 `ui.capture(&w, "frame.bmp")`를
+제공합니다. 어느 쪽에서나 위에서 아래로 같은 BGRA 픽셀을 저장합니다. 알파를
+곱하기 전의 색이 필요하면 GUI의 `ui.capture_png(&w, "frame.png")`를 쓰세요.
+
 ## 다른 패키지에서 사용하기
 
 프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
@@ -97,6 +104,14 @@ Vulkan과 Wayland만 필요하면
 `zeroed(ui.Window)`로 만든 창을 한 스레드에서 같은 주소에 보관하세요.
 창을 열 때는 `ui.open(&w, title, width, height, argv + argc + 1)`을,
 화면 없이 그릴 때는 `ui.offscreen(&w, width, height)`를 호출합니다.
+
+배경을 투명하게 만들려면 `ui.clear_alpha(&w, 0, 0.0)`로 프레임을 시작하세요.
+배경에 색을 입히려면 일반 RGB 색과 0부터 1 사이의 불투명도를 넘깁니다.
+글자와 도형은 각각의 불투명도를 유지합니다. `ui.read_pixels`는 알파를 미리 곱한
+BGRA8을 반환합니다. `jihoop run --offline examples/transparency.jhp`로
+[예제 창](examples/transparency.jhp)을 열어 다른 앱 위에 놓아 보세요.
+클릭이나 Space로 다섯 단계를 순환하고 좌우 방향키로 한 단계씩 조정합니다.
+Esc를 누르면 닫힙니다.
 
 일부만 갱신하려면 `ui.clear` 뒤에 이전 위치와 새 위치 각각에 대해
 `ui.damage(&w, box)`를 호출합니다. 장면 전체를 그리는 명령을 보낸 다음
@@ -156,7 +171,11 @@ QOI, GIF와 무손실 WebP를 Jihoop으로 읽습니다. 시스템 이미지 코
 한 프레임 앞으로 이동한 뒤 멈춥니다. 같은 프레임을 보면서 화면 채우기 모드를
 전환하거나 창 크기를 바꿀 수 있습니다.
 
-`ui.load_image`는 첫 프레임만 반환합니다.
+Jihoop Files와 이미지 뷰어는 JPEG, PNG, 무손실 WebP의 EXIF 방향을 먼저
+적용한 뒤 사진을 창에 맞추거나 자릅니다. 예를 들어 가로로 저장한 사진에
+90도 회전 정보가 있으면 세로로 표시합니다.
+
+`ui.load_image`는 저장된 방향 그대로 첫 프레임만 반환합니다.
 창을 연 뒤 이미지를 한 번 읽고 다시 그릴 때마다 같은 핸들을 사용하세요.
 
 ```jihoop
@@ -188,9 +207,12 @@ if !ok { return 2 }
 
 `ui.fit_image(width, height, box)`는 비율을 유지하면서
 이미지를 영역 가운데에 맞춥니다. 재생 방법은 [뷰어](examples/image.jhp)를
-참고하세요. 0으로 초기화한 `ui.Playback`의 `sequence`에 `image.open(path)`
-또는 `image.open_bytes(data, bytes, max_pixels)`의 결과를 넣으면 재생기가
-시퀀스를 소유합니다. `player.current`를 그리기 전에 단조 시계의 밀리초 값으로
+참고하세요. 0으로 초기화한 `ui.Playback`의 `sequence`에
+`image.open_oriented(path, max_pixels)`나
+`image.open_bytes_oriented(data, bytes, max_pixels)`의 결과를 넣으면 재생기가
+시퀀스를 소유합니다. 기본 픽셀 한도는 `image.MAX_PIXELS`입니다.
+저장된 방향을 유지하려면 `image.open(path)`나
+`image.open_bytes(data, bytes, max_pixels)`를 사용하세요. `player.current`를 그리기 전에 단조 시계의 밀리초 값으로
 `ui.play_frame(&w, &player, now)`를 호출합니다. `ui.frame_wait(&player, now)`는
 다음 프레임까지 남은 밀리초를 반환합니다. 바로 그릴 때는 0, 정지 이미지는
 −1입니다. 숨겨진 동안에는 호출을 건너뛰어도 됩니다. 다음 프레임을 표시하지
@@ -327,6 +349,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 | `jihoop test dmabuf/image dmabuf/alpha` | 한 선형 할당에 렌더링하고 두 번째 Vulkan 장치에서 XR24와 AR24로 읽어 봅니다. 호환 GPU가 필요합니다. |
 | `jihoop test dmabuf/device` | `JIHOOP_GUI_DRM_NODE`(기본값 `/dev/dri/renderD128`)에 연결된 Vulkan GPU를 선택하고 fd를 닫은 뒤 렌더링합니다. |
 | `jihoop test headless/shm` | 전용 jway 화면에서 실제 창을 두 스냅샷과 비교하고 포인터, 키보드, 이동과 크기 변경을 검사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
+| `jihoop test headless/alpha` | 전용 jway 화면에서 카운터 위에 불투명도 예제를 띄워 키보드와 포인터 입력, 크기 변경에 따라 합성한 픽셀을 비교합니다. |
 | `jihoop test headless/dma` | jway의 선택적 EGL 빌드로 같은 동작을 확인하고 크기를 바꾼 뒤에도 DMA-BUF를 쓰는지 검사합니다. |
 | `jihoop test dmabuf/stride` | 창 크기를 바꿔 가며 이웃한 jway 저장소의 EGL 코드로 가져온 모든 픽셀 비교. EGL, GLES 2와 선형 DMA-BUF를 지원하는 GPU가 필요합니다. |
 | `jihoop test selection/utf8` | 전용 jway 화면의 두 Wayland 창에서 한글과 256 KiB 선택 영역을 서로 복사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
@@ -336,7 +359,7 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 | `jihoop test viewer/inspect viewer/late_error` | jway에서 GIF 일시 정지와 한 프레임 이동을 검사하고 디코딩 오류 뒤에도 마지막 이미지가 유지되는지 확인합니다. |
 | `jihoop test viewer/resize` | jway에서 PNG를 열고 창 크기와 자르기 모드를 바꿔 검사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
 | `jihoop test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
-| `jihoop test snapshots` | 두 최적화 수준에서 두 테마의 이미지 재현성 비교. |
+| `jihoop test snapshots` | 두 테마의 재현성, PNG와 BMP 픽셀 일치, 투명도와 파일 교체를 확인합니다. |
 | `jihoop test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`으로 검사합니다. |
 | `jihoop -C ../canvas test shaders` | SPIRV-Tools의 `spirv-val`로 두 모듈 검사. |
 | `jihoop -C ../canvas test abi` | 설치된 C 헤더와 Vulkan 크기, 정렬, 필드 오프셋 비교. 이 검사에만 `cc`와 Vulkan 헤더가 필요합니다. |

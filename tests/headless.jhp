@@ -1,5 +1,7 @@
+import "../../jway/automation.jhp" as way
 import "../testing/fixture.jhp" { compile, private_display, validate }
 import std.build { Context, cd, mkdir }
+import std.testing { expect_equal }
 
 fn drive(ctx: *Context, dma: bool) {
     private_display(ctx, dma)
@@ -15,5 +17,28 @@ fn drive(ctx: *Context, dma: bool) {
 // Compare shared-memory frames after pointer, keyboard, move and resize events.
 pub fn test_shm(ctx: *Context) { drive(ctx, false) }
 
+// Retry a rejected app ID, present once, and change the title without redrawing.
+pub fn test_identity(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "testing/identity.jhp")
+    let d = way.session(ctx, 320, 240)
+    let app = way.launch(d, [bin])
+    let w = way.window(d, "문서 — 📙", app)
+    expect_equal(way.title(w), "문서 — 📙")
+    expect_equal(way.info(w).frame, 1)
+    way.request_close(w)
+    expect_equal(way.wait(app), 0)
+    way.close(d)
+}
+
 // Compare DMA-BUF frames through the same controls and resize operations.
 pub fn test_dma(ctx: *Context) { drive(ctx, true) }
+
+// Composite a translucent window over a running counter through opacity and size changes.
+pub fn test_alpha(ctx: *Context) {
+    private_display(ctx, false)
+    let client = compile(ctx, "examples/transparency.jhp")
+    let counter = format(ctx.mem, f"{ctx.tmp}/counter")
+    validate(ctx, [ctx.compiler, "build", "--offline", ctx.opt, "examples/counter.jhp", "-o", counter])
+    validate(ctx, [ctx.compiler, "run", "--offline", ctx.opt, "testing/transparency.jhp", "--", counter, client])
+}

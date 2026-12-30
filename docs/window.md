@@ -83,6 +83,19 @@ Keep a zeroed `ui.Window` at a stable address on one
 thread. Call `ui.open(&w, title, width, height, argv + argc + 1)` for a
 window or `ui.offscreen(&w, width, height)` for a display-free target.
 
+Use `ui.open_app(&w, "org.example.notes", "Notes", width, height, argv + argc + 1)`
+when a launcher or a compositor rule needs to recognize your app. Give it
+the name of your desktop file without the `.desktop` suffix. The ID is in
+place before the first frame. Files uses `io.github.jihoop-lang.files`,
+the landscape uses `io.github.jihoop-lang.gui.landscape` and the image viewer
+uses `io.github.jihoop-lang.image`.
+
+After opening, `ui.set_title(&w, "Notes — 여행")` updates the visible title
+without drawing a frame. Keep the ID stable as documents change.
+`ui.set_app_id(&w, id)` is also available when using `ui.open`. Both setters
+return `false` on an offscreen target or a closed window. Use UTF-8 without
+NUL bytes, up to 4,000 bytes per string. IDs must be nonempty.
+
 To redraw only a changed area, call `ui.damage(&w, box)` after
 `ui.clear` for each old and new bound, then describe the complete picture
 and present. Omit damage to redraw everything. After a successful present,
@@ -110,7 +123,13 @@ nanoseconds. A new slot can need a full render even for a small update.
 3. Use `clip` or `round_clip` and balance each call with `unclip` before
    `present`. The stack supports 31 nested regions including one rounded
    ancestor. Adjacent primitives with the same clip, texture and source limits
-   share one instanced draw. `ui.capture` writes a top-down BGRA bitmap.
+   share one instanced draw. `ui.capture(&w, "frame.bmp")` writes a
+   top-down BGRA bitmap through the same Canvas function as the standalone
+   renderer. `ui.capture_png(&w, "frame.png")` writes PNG at
+   the same device resolution, converting premultiplied colors to straight
+   alpha. Each API keeps its format regardless of the file extension. Both
+   return `false` if capture or writing fails. A PNG larger than 64 MiB
+   also fails. An existing file is replaced only after a complete write.
    `ui.read_pixels` returns borrowed device-pixel data valid until the next
    draw, resize or close.
 4. Call `ui.wait` between frames or `ui.poll(&w, milliseconds)` for a timeout.

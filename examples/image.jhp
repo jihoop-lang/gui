@@ -64,12 +64,12 @@ fn show(w: *ui.Window, player: *ui.Playback) -> i64 {
 fn main(argc: i64, argv: **u8) -> i64 {
     let path = if argc > 1 { argv[1] } else { "examples/hello.png" }
     var w = zeroed(ui.Window)
-    if !ui.open(&w, "Jihoop Image", 800, 600, argv + argc + 1) {
+    if !ui.open_app(&w, "io.github.jihoop-lang.image", "Jihoop Image", 800, 600, argv + argc + 1) {
         put(2, "could not initialize Wayland or Vulkan\n")
         return 1
     }
     var player = zeroed(ui.Playback)
-    player.sequence = codec.open(path)
+    player.sequence = codec.open_oriented(path, codec.MAX_PIXELS)
     if player.sequence == null {
         put(2, "could not load image (expected PNG, JPEG, BMP, QOI, GIF or lossless WebP)\n")
         ui.close(&w)

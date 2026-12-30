@@ -15,17 +15,22 @@ opens its parent directory with that item selected.
 gui .
 gui --pick .
 gui --files --snapshot files.bmp .
+gui --files --snapshot files.png .
 ```
 
 The browser reads files without changing them. In chooser mode,
 `--pick` writes the selected regular file's absolute path and a newline
 to standard output, then exits. Closing without a choice writes nothing.
-The snapshot command writes a BMP through the offscreen Vulkan backend.
+The snapshot command uses the offscreen Vulkan backend. A filename ending
+in `.png` in any letter case selects PNG. Other filenames keep the BMP
+format. Choose an output path you can replace. The command waits for the
+preview to load before it saves the frame.
 
 | Action | Control |
 | --- | --- |
 | Search this folder | Ctrl+F |
 | Edit the path | Ctrl+L, then Enter |
+| Go back or forward | Alt+Left or Alt+Right, or the arrow buttons next to Up |
 | Move up or reload | Alt+Up or F5 |
 | Show hidden files | Ctrl+H or the View menu |
 | Sort | Name, Size or Recent |
@@ -35,6 +40,13 @@ The snapshot command writes a BMP through the offscreen Vulkan backend.
 | Close a popup, leave path editing, clear a query or exit | Escape |
 | Show keyboard shortcuts | F1 |
 
+Back and Forward reopen a folder with its search text and selected item.
+Each window remembers up to 32 visits, including the current folder. The
+[history](../examples/history.jhp) stays in memory. Refreshing the current
+folder leaves the forward list intact. Opening a different folder after
+going back replaces that list. If a folder is unavailable, the current
+folder stays open and you can retry.
+
 The [file browser](../examples/explorer.jhp) uses a [background worker](../examples/files.jhp)
 for directory scans and previews. A newer request replaces a pending one.
 The event loop polls the completion pipe alongside Wayland, and only the
@@ -42,8 +54,9 @@ window thread uploads images. The browser lists up to 100,000 entries per
 directory. A text preview reads up to 8 KiB and shows up to 120 lines
 in Jihoop Gori Mono so columns of code stay aligned.
 Images are limited to 16 MiB of input and 12 million decoded pixels.
-The preview shows the first frame of an animated image. Links and special
-files in the directory list stay unopened.
+The preview follows EXIF orientation for JPEG, PNG and lossless WebP.
+Animated images show their first frame. Links and special files in the
+directory list stay unopened.
 
 ## Start with a counter
 
@@ -84,6 +97,10 @@ fn main(argc: i64, argv: **u8) -> i64 {
 waits for input between frames. Tab and Shift+Tab move focus. Enter and
 Space activate buttons. Both the Reset button and the 0 key send `Reset`.
 An unhandled Escape closes the window.
+
+For a distinct application ID, replace the last call with
+`ui.run_app("org.example.counter", "Counter", 420, 280, argv + argc + 1, &n, counter, update)`.
+The first argument stays the same across locales and window title changes.
 
 ## Build a view
 
@@ -163,6 +180,21 @@ Enter or a double-click emits `Open(id)`. `ui.single_click` activates a
 sidebar on the first click. Use `ui.submit` for a field with its own
 Enter action, such as the path bar.
 
+While composing text, the field consumes Enter and Escape cancels just the
+composition. In a dialog, press Escape again to close it. Ctrl+U clears the
+whole field. Both Ctrl+U and `ui.set_value` cancel any unfinished composition
+so a late IME commit cannot restore it.
+
+Select text with Shift and the arrow keys. Ctrl+C or Ctrl+Insert copies
+the selection. Ctrl+X or Shift+Delete cuts it. If the clipboard refuses
+the copy, the selection and text stay in place.
+
+After Ctrl+V or Shift+Insert, a field consumes Enter while it waits for the
+clipboard. Press Enter again once the pasted text appears. Moving the caret,
+changing the selection, editing the text or starting an IME composition
+cancels the paste. Keep forwarding events so the field can discard the late
+reply.
+
 Create each row with `ui.item(id, title)`. Use a positive ID unique in that
 model, and use zero for no selection. `list`, `table`, `tree` and `tabs`
 share the item type. Fill `detail`, `trailing` and `icon` where useful.
@@ -218,6 +250,25 @@ target. A true result consumes a cancelled paste or an unfinished composition's
 late reply. A new preedit, keystroke, click or focus gain starts fresh. A host
 already does this when switching controls. Use `h.last_edit` or the standalone
 edit result to report invalid text or a size limit.
+
+If the field draws offscreen and a parent process owns the clipboard, call
+`ui.edit_with_clipboard(field, event, send)`. Pass a named function or
+an inline lambda for the `comptime` callback. It takes a
+`ui.ClipboardRequest` and returns a boolean. It runs only for explicit
+clipboard shortcuts. Keep edits and replies out of the callback.
+
+- For `ui.CopyText(text)`, save the selected UTF-8 bytes before returning
+  true. The field owns the bytes and may remove them immediately on cut.
+- For `ui.RequestPaste`, return true only if you will deliver one later
+  `g.Clipboard(data, bytes)` event. Use `g.Clipboard(null, 0)` if the request
+  fails after acceptance. Send the event even if focus or selection changed.
+- Return false to reject a request. The field reports `ui.PasteUnavailable`
+  without changing the text.
+
+Before activating a result by click or shortcut, check
+`ui.can_submit(field)`. It returns false while a composition or a pending
+paste can still change the query. See the [field tests](../tests/field.jhp)
+for a callback and delayed replies.
 
 For custom text rendering, measure a single-line label and pass a UTF-8 byte
 offset to `g.caret_x(&label, byte)` to get its logical x position. A byte in

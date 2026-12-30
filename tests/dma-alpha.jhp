@@ -8,9 +8,7 @@ fn main() -> i64 {
     var b = zeroed(ui.Window)
     if !ui.offscreen(&a, 3, 2) || !ui.offscreen(&b, 6, 2) { return 1 }
     var p = ui.export_dmabuf(&a, 0)
-    if p.fd < 0 || !ui.clear(&a, 0) { return 2 }
-    // Supply a premultiplied, half-transparent clear to the render pass.
-    a.frame.clear = f32x4(0.25, 0.0, 0.0, 0.5)
+    if p.fd < 0 || !ui.clear_alpha(&a, 0x800000, 0.5) { return 2 }
     if !ui.present_dmabuf(&a, 0) { return 3 }
     let xrgb = ui.import_dmabuf(&b, p)
     p.alpha = true

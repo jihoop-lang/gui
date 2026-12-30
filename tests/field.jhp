@@ -1,8 +1,99 @@
 import "../widgets.jhp" as ui
 import "../mod.jhp" as g
 import std.arena as mem
-import std.string { view }
+import std.string { append, view }
 import std.testing { expect, expect_equal }
+
+struct Clipboard {
+    text: *mem.Buffer, accept: bool, copies: i64, reads: i64
+}
+
+fn remote(f: *ui.Field, c: *Clipboard, e: g.Event) -> ui.Edit {
+    ui.edit_with_clipboard(f, e, fn request => {
+        match request {
+            ui.CopyText(text) => {
+                c.copies += 1
+                if c.accept { c.text.len = 0; append(c.text, text) }
+            }
+            ui.RequestPaste => { c.reads += 1 }
+        }
+        c.accept
+    })
+}
+
+// A rejected cut leaves a backwards selection intact. Accepted copies own the original UTF-8.
+pub fn test_copy() {
+    let a = mem.arena()
+    let f = ui.field(a, 32)
+    var c = zeroed(Clipboard)
+    c.text = mem.buffer(a)
+    expect(ui.set_value(f, "a한👩‍⚕️"))
+    expect_equal(remote(f, &c, g.Stroke('c', g.CTRL)), ui.Unhandled)
+    expect_equal(remote(f, &c, g.Stroke(g.DELETE, g.SHIFT)), ui.Unhandled)
+    expect_equal(remote(f, &c, g.Stroke(g.LEFT, g.SHIFT)), ui.Handled)
+    expect_equal(remote(f, &c, g.Stroke('x', g.CTRL)), ui.PasteUnavailable)
+    expect(c.copies == 1 && f.cursor == 4 && f.anchor == ui.value(f).len)
+    expect_equal(ui.value(f), "a한👩‍⚕️")
+    c.accept = true
+    expect_equal(remote(f, &c, g.Stroke(g.INSERT, g.CTRL)), ui.Handled)
+    expect_equal(str(view(c.text)), "👩‍⚕️")
+    expect_equal(remote(f, &c, g.Stroke(g.LEFT, g.SHIFT)), ui.Handled)
+    expect_equal(remote(f, &c, g.Stroke(g.DELETE, g.SHIFT)), ui.Changed)
+    expect_equal(ui.value(f), "a")
+    expect_equal(remote(f, &c, g.Commit("after", 5)), ui.Changed)
+    expect_equal(str(view(c.text)), "한👩‍⚕️")
+    expect(c.copies == 3 && c.reads == 0)
+    mem.release(a)
+}
+
+// A remote paste has one reply. A later edit restores submission and drains a stale reply.
+pub fn test_remote_paste() {
+    let a = mem.arena()
+    let f = ui.field(a, 8)
+    var c = zeroed(Clipboard)
+    c.text = mem.buffer(a)
+    expect(ui.set_value(f, "abc"))
+    expect_equal(remote(f, &c, g.Stroke('v', g.CTRL)), ui.PasteUnavailable)
+    expect(ui.can_submit(f) && c.reads == 1)
+    c.accept = true
+    expect_equal(remote(f, &c, g.Stroke(g.INSERT, g.SHIFT)), ui.Handled)
+    expect_equal(remote(f, &c, g.Stroke('V', g.CTRL)), ui.Handled)
+    expect_equal(remote(f, &c, g.Key(13)), ui.Handled)
+    expect(!ui.can_submit(f) && c.reads == 2)
+    expect_equal(remote(f, &c, g.Key(8)), ui.Changed)
+    expect(ui.can_submit(f))
+    expect_equal(remote(f, &c, g.Clipboard("old", 3)), ui.Handled)
+    expect_equal(ui.value(f), "ab")
+    expect_equal(remote(f, &c, g.Stroke('v', g.CTRL)), ui.Handled)
+    expect_equal(remote(f, &c, g.Clipboard(null, 0)), ui.PasteUnavailable)
+    expect(ui.can_submit(f))
+    expect_equal(remote(f, &c, g.Stroke('v', g.CTRL)), ui.Handled)
+    expect_equal(remote(f, &c, g.Clipboard("한글", 6)), ui.Changed)
+    expect_equal(remote(f, &c, g.Clipboard("x", 1)), ui.Unhandled)
+    expect_equal(ui.value(f), "ab한글")
+    expect_equal(remote(f, &c, g.Preedit("가", 3, 3, 3)), ui.Handled)
+    expect_equal(remote(f, &c, g.Stroke('v', g.CTRL)), ui.Unhandled)
+    expect(!ui.can_submit(f) && c.reads == 4 && c.copies == 0)
+    expect_equal(remote(f, &c, g.Key(27)), ui.Handled)
+    expect(ui.can_submit(f))
+    mem.release(a)
+}
+
+// Alternate cut and copy keys keep both the text and selection if there is no clipboard.
+pub fn test_clipboard_keys() {
+    let a = mem.arena()
+    let f = ui.field(a, 16)
+    expect(ui.set_value(f, "a한"))
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.SHIFT)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Stroke(g.DELETE, g.SHIFT)), ui.PasteUnavailable)
+    expect_equal(ui.edit(f, null, g.Stroke(g.INSERT, g.CTRL)), ui.PasteUnavailable)
+    expect_equal(ui.edit(f, null, g.Stroke(g.INSERT, g.SHIFT)), ui.PasteUnavailable)
+    expect_equal(ui.value(f), "a한")
+    expect(f.cursor == 1 && f.anchor == 4 && !f.paste)
+    expect_equal(ui.edit(f, null, g.Key(g.DELETE)), ui.Changed)
+    expect_equal(ui.value(f), "a")
+    mem.release(a)
+}
 
 // Delete a whole visible cluster and select text across a composed Hangul syllable.
 pub fn test_clusters() {
@@ -42,7 +133,36 @@ pub fn test_composition() {
     expect_equal(ui.edit(f, null, g.Preedit("ㄱ", 3, -1, -1)), ui.Handled)
     ui.edit(f, null, g.Focus(false))
     expect_equal(f.pending.len, 0)
+    expect_equal(ui.edit(f, null, g.Commit("가", 3)), ui.Handled)
     expect_equal(ui.value(f), "각")
+    mem.release(a)
+}
+
+// Cancelling a composition discards one late commit. A new key or preedit starts fresh.
+pub fn test_cancel() {
+    let a = mem.arena()
+    let f = ui.field(a, 32)
+    expect(ui.set_value(f, "한a"))
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.SHIFT)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Preedit("그", 3, 3, 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Key(13)), ui.Handled)
+    expect_equal(f.pending.len, 3)
+    expect_equal(ui.edit(f, null, g.Key(27)), ui.Handled)
+    expect_equal(f.pending.len, 0)
+    expect_equal(ui.edit(f, null, g.Commit("글", 3)), ui.Handled)
+    expect_equal(ui.value(f), "한a")
+    expect_equal(ui.edit(f, null, g.Commit("!", 1)), ui.Changed)
+    expect_equal(ui.value(f), "한!")
+    expect_equal(ui.edit(f, null, g.Key(27)), ui.Unhandled)
+    expect_equal(ui.edit(f, null, g.Preedit("가", 3, 3, 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Stroke('u', g.CTRL)), ui.Changed)
+    expect_equal(ui.edit(f, null, g.Commit("각", 3)), ui.Handled)
+    expect_equal(ui.value(f), "")
+    expect_equal(ui.edit(f, null, g.Preedit("마", 3, 3, 3)), ui.Handled)
+    expect(ui.set_value(f, "reset"))
+    expect_equal(ui.edit(f, null, g.Preedit("나", 3, 3, 3)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit("나", 3)), ui.Changed)
+    expect_equal(ui.value(f), "reset나")
     mem.release(a)
 }
 
@@ -69,6 +189,65 @@ pub fn test_limits() {
     expect_equal(ui.value(f), "ok")
     expect_equal(ui.edit(f, null, g.Stroke('u', g.CTRL)), ui.Changed)
     expect_equal(ui.value(f), "")
+    mem.release(a)
+}
+
+fn cancelled_paste(f: *ui.Field, expected: str) {
+    let cursor = f.cursor
+    let anchor = f.anchor
+    expect_equal(ui.edit(f, null, g.Clipboard("old", 3)), ui.Handled)
+    expect_equal(ui.value(f), expected)
+    expect_equal(f.cursor, cursor)
+    expect_equal(f.anchor, anchor)
+    expect(!f.paste && !f.discard)
+    expect_equal(ui.edit(f, null, g.Clipboard("new", 3)), ui.Unhandled)
+}
+
+// A delayed paste cannot overwrite a newer selection, edit or IME composition.
+pub fn test_paste_target() {
+    let a = mem.arena()
+    let f = ui.field(a, 32)
+    expect(ui.set_value(f, "한!"))
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Stroke('a', g.CTRL)), ui.Handled)
+    cancelled_paste(f, "한!")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Key(g.END)), ui.Handled)
+    cancelled_paste(f, "한!")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Key(g.LEFT)), ui.Handled)
+    cancelled_paste(f, "한!")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Key(g.DELETE)), ui.Changed)
+    cancelled_paste(f, "한")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Key('a')), ui.Changed)
+    cancelled_paste(f, "한a")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Stroke(g.LEFT, g.SHIFT)), ui.Handled)
+    cancelled_paste(f, "한a")
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Preedit("그", 3, 3, 3)), ui.Handled)
+    expect(ui.late_input(f, g.Clipboard("old", 3)))
+    expect_equal(str(view(f.pending)), "그")
+    expect_equal(ui.edit(f, null, g.Commit("글", 3)), ui.Changed)
+    expect_equal(ui.value(f), "한글")
+    mem.release(a)
+}
+
+// Navigation at a boundary, invalid edits and empty preedit updates leave a paste intact.
+pub fn test_paste_unchanged() {
+    let a = mem.arena()
+    let f = ui.field(a, 4)
+    expect(ui.set_value(f, "한"))
+    f.paste = true
+    expect_equal(ui.edit(f, null, g.Key(g.RIGHT)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Key(g.DELETE)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Commit("글", 3)), ui.TooLong)
+    expect_equal(ui.edit(f, null, g.Preedit("그", 3, 1, 1)), ui.InvalidText)
+    expect_equal(ui.edit(f, null, g.Preedit(null, 0, 0, 0)), ui.Handled)
+    expect_equal(ui.edit(f, null, g.Clipboard("!", 1)), ui.Changed)
+    expect_equal(ui.value(f), "한!")
     mem.release(a)
 }
 
