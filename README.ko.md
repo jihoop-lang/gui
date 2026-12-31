@@ -36,6 +36,9 @@ jihoop -C ../jihoox build sdk --offline
 JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build info --offline -O3
 ```
 
+게스트에 `/bin/info`와 글꼴을 설치한 뒤 `jihoox>` 프롬프트에서
+`jihoox.launch("/bin/info", ["--ko"])`를 입력하면 시스템 정보가 열립니다.
+
 ## Linux에서 실행
 
 Git과 [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.

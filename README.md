@@ -35,6 +35,9 @@ jihoop -C ../jihoox build sdk --offline
 JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build info --offline -O3
 ```
 
+With `/bin/info` and the fonts installed in the guest, enter
+`jihoox.run("/bin/info")` at `jihoox>` to open the viewer.
+
 ## Run on Linux
 
 Use Git and [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) or later.

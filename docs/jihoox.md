@@ -24,8 +24,8 @@ license together. The required files are `JihoopGori-Regular.ttf`,
 `JihoopGori-Bold.ttf` and `JihoopGoriMono-Regular.ttf`. Include
 `JihoopGoriMono-Bold.ttf` for a separate bold monospace face.
 
-Run `:run /bin/info` at the Jihoox prompt. Use
-`:run /bin/info -- --ko` for Korean. The app takes a live system snapshot
+At `jihoox>`, enter `jihoox.run("/bin/info")` for English or
+`jihoox.launch("/bin/info", ["--ko"])` for Korean. The app takes a snapshot
 once per second. Managed memory counts pages available to the kernel's
 allocator, so its total may be less than installed RAM.
 

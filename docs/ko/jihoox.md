@@ -23,10 +23,10 @@ JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build info --offline -O3
 `JihoopGori-Bold.ttf`, `JihoopGoriMono-Regular.ttf`입니다.
 고정 폭 굵은 글꼴도 쓰려면 `JihoopGoriMono-Bold.ttf`를 함께 넣으세요.
 
-Jihoox 프롬프트에 `:run /bin/info -- --ko`를 입력하면 한국어로,
-`:run /bin/info`를 입력하면 영어로 시작합니다. 앱은 1초마다 현재 상태를
-읽습니다. 관리 메모리는 커널 할당기가 관리하는 페이지를 합산하므로
-전체 용량이 설치 메모리보다 작을 수 있습니다.
+`jihoox>` 프롬프트에서 `jihoox.launch("/bin/info", ["--ko"])`를 입력하면
+한국어로, `jihoox.run("/bin/info")`를 입력하면 영어로 시작합니다.
+앱은 1초마다 현재 상태를 읽습니다. 관리 메모리는 커널 할당기가 관리하는
+페이지를 합산하므로 전체 용량이 설치 메모리보다 작을 수 있습니다.
 
 | 동작 | 키보드 | 마우스 |
 | --- | --- | --- |
