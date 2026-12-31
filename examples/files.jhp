@@ -123,6 +123,7 @@ fn kind(info: os.FileInfo, photo: bool, key: str) -> str {
     if info.kind != os.OS_REGULAR { return "Special" }
     if photo { return "Image" }
     if ends_with(key, ".jhp") { return "Jihoop" }
+    if ends_with(key, ".jihoop") { return "Jihoop (checked)" }
     if ends_with(key, ".md") { return "Markdown" }
     if ends_with(key, ".txt") { return "Text" }
     "File"

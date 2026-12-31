@@ -1,0 +1,59 @@
+import std.arena { alloc_slice }
+import std.build { Context, program, write, replace_file }
+import std.testing { expect_command, expect_image, exact }
+
+fn command(ctx: *Context) -> str {
+    program(ctx, "examples/bgra.jihoop", format(ctx.mem, f"{ctx.tmp}/converter"))
+}
+
+fn channel(color: i64, alpha: i64) -> u8 { ((color * alpha + 127) / 255) as u8 }
+
+// Exercise all 65,536 channel and alpha combinations, including both endpoints.
+pub fn test_channels(ctx: *Context) {
+    let bin = command(ctx)
+    let path = format(ctx.mem, f"{ctx.tmp}/색 표.rgba")
+    let input = alloc_slice(u8, ctx.mem, 65536 * 4)
+    let expected = alloc_slice(u8, ctx.mem, 65536 * 4)
+    for i in 0..65536 {
+        let alpha = i / 256
+        let red = i % 256
+        let green = (red + 37) % 256
+        let blue = 255 - red
+        let p = i * 4
+        input[p] = red as u8
+        input[p + 1] = green as u8
+        input[p + 2] = blue as u8
+        input[p + 3] = alpha as u8
+        expected[p] = channel(blue, alpha)
+        expected[p + 1] = channel(green, alpha)
+        expected[p + 2] = channel(red, alpha)
+        expected[p + 3] = alpha as u8
+    }
+    write(ctx, path, str(input))
+    expect_command(ctx, [bin, path], 0, exact(str(expected)), exact(""))
+}
+
+// Reject partial words without publishing even the first pixel.
+pub fn test_partial(ctx: *Context) {
+    let bin = command(ctx)
+    let path = format(ctx.mem, f"{ctx.tmp}/partial.rgba")
+    let invalid = exact("Expected complete RGBA8 pixels.\n")
+    expect_command(ctx, [bin], 1, exact(""), exact("usage: bgra FILE.rgba\n"))
+    expect_command(ctx, [bin, path], 2, exact(""), invalid)
+    let input: str = "\x80\xff\x20\x00\xff\x80\x40\xff"
+    for n in 0..input.len {
+        if n == 4 { continue }
+        replace_file(ctx, path, input[..n])
+        expect_command(ctx, [bin, path], 2, exact(""), invalid)
+    }
+}
+
+// The converter and its three proofs are independent of the desktop libraries.
+pub fn test_targets(ctx: *Context) {
+    var cross = *ctx
+    for target in ["x86_64-linux", "aarch64-linux", "aarch64-macos", "x86_64-windows", "wasm32-wasi", "jihoox"] {
+        cross.target = str(target)
+        let path = format(ctx.mem, f"{ctx.tmp}/frame-{target}")
+        expect_image(program(&cross, "examples/bgra.jihoop", path), cross.target)
+    }
+}

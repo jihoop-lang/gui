@@ -61,6 +61,36 @@ drawing. `ui.blit(&w, img, dst)` samples from the top left at integer
 reductions. Halving the width samples columns 0, 2, 4 and so on.
 Release the texture with `ui.free_image(&w, img)`.
 
+## Convert straight RGBA8
+
+With Jihoop 0.30.0 or later, convert an uncompressed, tightly packed frame
+before calling `upload_bgra`. The converter accepts straight RGBA8 without
+a header. Keep the original width and height. The output has the same
+number of bytes and row order.
+
+```sh
+jihoop build --offline checked_bgra
+out/checked-bgra frame.rgba > frame.bgra
+jihoop test --offline -O3 checked
+```
+
+The [checked module](../pixels.jihoop) exposes
+`convert(frame : &mut Bytes) : Bool ! State`. It checks for an empty or
+partial pixel buffer before making any writes. A valid frame converts
+in place. The command prints only complete frames to standard output.
+The tests compare all 65,536 color and alpha pairs against integer
+division. With a Vulkan device, `jihoop test --offline snapshots/checked`
+also checks the blended pixels.
+
+Replay the proofs for rounded division, color bounds and pixel offsets
+with the independent verifier.
+
+```sh
+jihoop check --offline --cubical-proof out/pixels.jcube pixels.jihoop
+jihoop check --offline --cubical-goals out/pixels.jgoals pixels.jihoop
+jproof out/pixels.jcube out/pixels.jgoals
+```
+
 ## Share a linear DMA-BUF
 
 To favor the GPU connected to an output, call `ui.prefer_drm(&w, fd)` on

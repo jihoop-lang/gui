@@ -62,6 +62,34 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 정수 배율로 축소할 때 왼쪽 위 픽셀부터 샘플링합니다. 예를 들어 너비를
 절반으로 줄이면 0, 2, 4번째 열을 읽습니다. `ui.free_image(&w, img)`로 해제하세요.
 
+## RGBA8 변환하기
+
+Jihoop 0.30.0 이상에서 `upload_bgra`를 호출하기 전에 압축하지 않은 프레임을
+변환할 수 있습니다. 입력은 헤더나 행 사이의 빈칸 없이 저장한 RGBA8이며
+색상에 알파를 곱하지 않은 상태여야 합니다. 변환 후에도 너비와 높이는
+그대로 쓰세요. 바이트 수와 행 순서는 유지됩니다.
+
+```sh
+jihoop build --offline checked_bgra
+out/checked-bgra frame.rgba > frame.bgra
+jihoop test --offline -O3 checked
+```
+
+[변환 모듈](../../pixels.jihoop)의 `convert(frame : &mut Bytes) : Bool ! State`는
+버퍼가 비었거나 마지막 픽셀이 온전하지 않으면 버퍼를 수정하지 않고
+거짓을 반환합니다. 올바른 입력은 그 자리에서 변환합니다. 명령은 온전한
+프레임만 표준 출력으로 보냅니다. 테스트는 65,536가지 색상과 알파 조합을
+정수 나눗셈 결과와 대조합니다. Vulkan 장치가 있으면
+`jihoop test --offline snapshots/checked`로 합성된 픽셀까지 검사할 수 있습니다.
+
+반올림 나눗셈, 채널 상한, 픽셀 위치에 대한 증명을 독립 검증기로 확인하세요.
+
+```sh
+jihoop check --offline --cubical-proof out/pixels.jcube pixels.jihoop
+jihoop check --offline --cubical-goals out/pixels.jgoals pixels.jihoop
+jproof out/pixels.jcube out/pixels.jgoals
+```
+
 ## 선형 DMA-BUF 공유하기
 
 출력에 연결된 GPU를 우선하려면 0으로 초기화한 창에 `ui.open` 또는

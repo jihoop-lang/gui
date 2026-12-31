@@ -1,0 +1,45 @@
+// The largest product is 255 * 255. A bias and one shifted correction
+// divide it by 255 with round-to-nearest, using only 16-bit arithmetic.
+def round255(product : u16) : u16 =
+    let biased = product + 128 in
+    (biased + (biased >> 8)) >> 8
+
+pub def exactRounding(product : u16) :
+    (product > 65025 || (round255(product) <= 255 && round255(product) * 255 <= product + 127 &&
+    product + 127 - round255(product) * 255 < 255)) ≡ true by bv_decide
+
+pub def premultiply(channel alpha : u8) : u8 =
+    round255((channel as u16) * (alpha as u16)) as u8
+
+// Both packed words are little endian. Alpha stays in the top byte.
+pub def bgra(rgba : u32) : u32 =
+    let alpha = (rgba >> 24) as u8 in
+    let red = premultiply(rgba as u8, alpha) as u32 in
+    let green = premultiply((rgba >> 8) as u8, alpha) as u32 in
+    let blue = premultiply((rgba >> 16) as u8, alpha) as u32 in
+    (rgba & 0xff000000) | (red << 16) | (green << 8) | blue
+
+// The last byte of every complete word stays inside the supplied frame.
+pub def wholePixel(n i : u64) :
+    (i >= (n >> 2) || (i << 2) + 3 < n) ≡ true by bv_decide
+
+// Convert a whole straight RGBA8 frame in place, or leave it untouched
+// if its byte count is not a positive multiple of the pixel width.
+pub def convert(frame : &mut Bytes) : Bool ! State {
+    let n = byteCount(frame)
+    if n == 0 || (n & 3) != 0 {
+        false
+    } else {
+        let count = n >> 2
+        for i in 0..count {
+            let offset = i << 2
+            let rgba = getU32LE(frame, offset)
+            let wrote = putU32LE(frame, offset, bgra(valueOr(rgba, 0u32)))
+        }
+        true
+    }
+}
+
+// Every premultiplied channel stays within its alpha, including alpha zero.
+pub def channelBound(channel alpha : u8) :
+    (premultiply(channel, alpha) <= alpha) ≡ true by bv_decide

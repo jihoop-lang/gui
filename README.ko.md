@@ -50,6 +50,11 @@ jihoop build --offline
 out/gui
 ```
 
+알파를 곱하지 않은 RGBA8 입력은 Jihoop 0.30.0 이상으로
+[프레임 변환기](docs/ko/images.md#rgba8-변환하기)를 빌드해 처리할 수 있습니다.
+`jihoop build --offline checked_bgra`로 빌드한 뒤 프레임을 올리기 전에
+`out/checked-bgra frame.rgba > frame.bgra`를 실행하세요.
+
 `out/gui --files --snapshot out/files.png examples`로 파일 탐색기를 화면 없이
 그려 PNG로 저장합니다. 비트맵으로 저장하려면 `out/files.bmp`를 쓰세요. 두 형식
 모두 프레임을 다 쓴 뒤에 기존 스냅샷을 교체합니다.

@@ -5,7 +5,8 @@ import libjihoop.linux { os_id }
 import std.build { Context, cd, jihoop, mkdir, read, set_env, write }
 import std.bytes { equal_bytes }
 import std.string { to_c }
-import std.task { entries }
+import std.task { entries, output }
+import std.slice { clone }
 import std.testing { expect, expect_equal }
 import std.text { repeat }
 
@@ -126,4 +127,30 @@ pub fn test_themes(ctx: *Context) {
     validate(ctx, [optimized, "--snapshot"])
     expect_equal(dark, read(ctx, "out/dark.bmp"))
     expect_equal(light, read(ctx, "out/light.bmp"))
+}
+
+// Feed checked bytes directly into the native renderer and inspect the blended frame.
+pub fn test_checked(ctx: *Context) {
+    let bin = compile(ctx, "examples/bgra.jihoop")
+    let input = format(ctx.mem, f"{ctx.tmp}/three pixels.rgba")
+    write(ctx, input, "\xff\0\0\x80\x21\x43\x65\xff\xff\xff\xff\0")
+    let result = output(ctx, [bin, input])
+    expect_equal(result.code, 0)
+    expect_equal(result.stderr, "")
+    expect_equal(result.stdout.len, 12)
+    let data = clone(u8, ctx.mem, result.stdout)
+    var w = zeroed(ui.Window)
+    var image = zeroed(ui.Image)
+    expect(ui.offscreen(&w, 3, 1))
+    defer ui.close(&w)
+    expect(ui.clear(&w, 0x0000ff))
+    expect(ui.upload_bgra(&w, &image, 3, 1, data.data, data.len))
+    expect(ui.blit(&w, image, ui.rect(0, 0, 3, 1)))
+    let pixels = ui.read_pixels(&w) as *u32
+    expect(pixels != null)
+    expect_equal(pixels[0], 0xff80007fu32)
+    expect_equal(pixels[1], 0xff214365u32)
+    expect_equal(pixels[2], 0xff0000ffu32)
+    expect(ui.present(&w))
+    expect(ui.free_image(&w, image))
 }

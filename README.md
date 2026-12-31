@@ -50,6 +50,11 @@ jihoop build --offline
 out/gui
 ```
 
+For straight RGBA8 input, Jihoop 0.30.0 or later can build the
+[checked frame converter](docs/images.md#convert-straight-rgba8).
+Run `jihoop build --offline checked_bgra` and
+`out/checked-bgra frame.rgba > frame.bgra` before uploading a frame.
+
 Run `out/gui --files --snapshot out/files.png examples` for an offscreen
 PNG of the file browser. Use `out/files.bmp` for a bitmap. Both commands
 replace an existing snapshot only after writing the complete frame.

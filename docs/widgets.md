@@ -53,6 +53,8 @@ The event loop polls the completion pipe alongside Wayland, and only the
 window thread uploads images. The browser lists up to 100,000 entries per
 directory. A text preview reads up to 8 KiB and shows up to 120 lines
 in Jihoop Gori Mono so columns of code stay aligned.
+Files labels `.jihoop` sources as **Jihoop (checked)** by extension.
+Previewing a source file neither compiles nor executes it.
 Images are limited to 16 MiB of input and 12 million decoded pixels.
 The preview follows EXIF orientation for JPEG, PNG and lossless WebP.
 Animated images show their first frame. Links and special files in the
