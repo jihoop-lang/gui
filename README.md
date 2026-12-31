@@ -21,7 +21,21 @@ Use [shared icons](docs/widgets.md#add-icons) in buttons, labels and lists.
 When upgrading from 1.0, add a case for `widgets.Symbol(icon)` if you match
 every `widgets.Icon` variant.
 
-## Run
+## System information on Jihoox
+
+`gui.jihoox` uses the same CPU renderer for a fullscreen app and a JWC
+window. [System information](examples/jihoox_info.jhp) shows live memory
+usage, CPU count, uptime and display adapters. It works without Wayland
+or Vulkan. [Build a Jihoox app](docs/jihoox.md) covers fonts and input.
+
+```sh
+jihoop fetch --locked
+jihoop test --offline cpu info
+jihoop -C ../jihoox build sdk --offline
+JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build info --offline -O3
+```
+
+## Run on Linux
 
 Use Git and [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) or later.
 The runtime requires x86-64 or AArch64 Linux with

@@ -21,7 +21,22 @@ Jihoop으로 Wayland 앱을 만듭니다. 행과 열, 목록과 대화상자로 
 쓸 수 있습니다. 1.0에서 업데이트할 때 `widgets.Icon`의 각 경우를 직접 처리한다면
 `widgets.Symbol(icon)`도 추가하세요.
 
-## 실행
+## Jihoox에서 시스템 정보 보기
+
+`gui.jihoox`는 Jihoox 전체 화면과 JWC 창에서 같은 CPU 렌더러를 씁니다.
+[시스템 정보](examples/jihoox_info.jhp)는 실제 메모리 사용량과 CPU 수,
+가동 시간, 디스플레이 어댑터를 보여 줍니다. Linux용 Wayland와 Vulkan은
+필요 없습니다. [Jihoox 앱 만들기](docs/ko/jihoox.md)에서 글꼴 설치와
+입력 처리 방법을 확인하세요.
+
+```sh
+jihoop fetch --locked
+jihoop test --offline cpu info
+jihoop -C ../jihoox build sdk --offline
+JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build info --offline -O3
+```
+
+## Linux에서 실행
 
 Git과 [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,

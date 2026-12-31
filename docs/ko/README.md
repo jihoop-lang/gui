@@ -11,6 +11,7 @@ Jihoop 위젯을 조합해 앱을 만들거나 Wayland와 Vulkan으로 화면을
 - [첫 프레임](window.md) ![](@/jihoop/board.svg) 창을 열고 순서대로 도형을 그립니다. 화면 없이 비트맵으로 저장할 수도 있습니다.
 - [컨트롤과 입력](input.md) ![](@/jihoop/typewriter.svg) Tab으로 포커스를 옮기고 한글 조합과 클립보드 이벤트를 처리합니다.
 - [이미지 뷰어](images.md) ![](@/jihoop/picture.svg) 이미지 비율을 유지하며 창에 맞추고 다음 GIF 프레임을 표시할 때를 정합니다.
+- [Jihoox 앱](jihoox.md) ![](@/jihoop/board.svg) CPU로 한글을 그리고 시스템 상태를 확인합니다.
 
 ## 예제
 

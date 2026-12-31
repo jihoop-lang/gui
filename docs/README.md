@@ -11,6 +11,7 @@ Build a Jihoop app from widgets or draw directly with Wayland and Vulkan.
 - [Your first frame](window.md) ![](@/jihoop/board.svg) Open a window, draw in paint order and capture a bitmap offscreen.
 - [Controls and input](input.md) ![](@/jihoop/typewriter.svg) Move focus with Tab, accept composed text and handle the clipboard.
 - [Image viewer](images.md) ![](@/jihoop/picture.svg) Fit a texture to its bounds and schedule the next GIF frame.
+- [Jihoox applications](jihoox.md) ![](@/jihoop/board.svg) Draw Korean text on the CPU and inspect a running system.
 
 ## Examples
 
