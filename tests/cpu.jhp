@@ -1,0 +1,61 @@
+import "../cpu.jhp" as g
+import std.testing { expect, expect_equal }
+
+// Text metrics, tabs and hit testing agree at cluster boundaries.
+pub fn test_metrics() {
+    var f = zeroed(g.Fonts)
+    expect(!g.load(&f, "missing"))
+    expect(g.load(&f, "assets"))
+    defer g.unload(&f)
+    expect(!g.load(&f, "assets"))
+    expect_equal(g.measure(&f, g.MONO, 20, "한"), g.measure(&f, g.MONO, 20, "AA"))
+    expect_equal(g.measure(&f, g.MONO, 20, "한글"), g.measure(&f, g.MONO, 20, "A\t"))
+    expect_equal(g.measure(&f, g.REGULAR, 20, "한é"), g.measure(&f, g.REGULAR, 20, "한é"))
+    expect(g.line_height(&f, g.BOLD, 20) >= g.baseline(&f, g.BOLD, 20))
+    expect_equal(g.measure(&f, g.BOLD, 0, "no"), -1)
+    expect_equal(g.measure(&f, g.BOLD, 20, ""), 0)
+    let code: str = "A한é\tB"
+    for byte in [0, 1, 10, 13, 14, 15] {
+        let x = g.caret(&f, g.MONO, 20, code, byte)
+        expect_equal(g.hit(&f, g.MONO, 20, code, x), byte)
+    }
+    expect_equal(g.caret(&f, g.MONO, 20, code, 7), g.caret(&f, g.MONO, 20, code, 1))
+    expect_equal(g.caret(&f, g.MONO, 20, code, 12), g.caret(&f, g.MONO, 20, code, 10))
+    expect_equal(g.hit(&f, g.MONO, 20, code, -1), 0)
+    expect_equal(g.hit(&f, g.MONO, 20, code, 9999), code.len)
+}
+
+// Decomposed input paints exactly the same clipped, antialiased pixels.
+pub fn test_gori() {
+    var f = zeroed(g.Fonts)
+    expect(g.load(&f, "assets"))
+    defer g.unload(&f)
+    var a = zeroed(g.Surface)
+    var b = zeroed(g.Surface)
+    expect(g.offscreen(&a, 120, 42))
+    defer g.release(&a)
+    expect(g.offscreen(&b, 120, 42))
+    defer g.release(&b)
+    let box = g.rect(9, 7, 96, 30)
+    for style in [g.REGULAR, g.BOLD, g.MONO, g.MONO_BOLD] {
+        for s in [&a, &b] {
+            expect(g.clear_alpha(s, 0, 0))
+            expect(g.clip(s, box))
+            let label = if s == &a { "한글 é" } else { "한글 é" }
+            expect(g.text(s, &f, style, 30, 0, 1, 0xff0000, label))
+            expect(g.unclip(s))
+        }
+        expect(a.pixels == b.pixels)
+        var covered = 0
+        var partial = 0
+        for i, pixel in a.pixels {
+            if pixel == 0 { continue }
+            expect(g.contains(box, i % 120, i / 120))
+            expect_equal(pixel >> 24, (pixel >> 16) & 255u32)
+            expect_equal(pixel & 65535u32, 0u32)
+            if pixel >> 24 < 255 { partial += 1 }
+            covered += 1
+        }
+        expect(covered > 100 && partial > 40)
+    }
+}

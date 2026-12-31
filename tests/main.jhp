@@ -11,3 +11,4 @@ pub import "layout.jhp" as layout
 pub import "routing.jhp" as routing
 pub import "changes.jhp" as changes
 pub import "files.jhp" as files
+pub import "cpu.jhp" as cpu
