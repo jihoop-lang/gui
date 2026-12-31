@@ -1,0 +1,71 @@
+// Exercise the CPAL compositing math independently of font and device I/O.
+import "../font/layers.jihoop" as layer
+import "@canvas/pixels.jihoop" as channels
+import std.arena { arena, alloc_array, release }
+import std.bytes { equal_bytes }
+import std.sort { by }
+import std.testing { expect }
+import std.time { monotonic_ns }
+
+fn original(dst: *u32, src: i64, mask: *u8, opacity: u8, count: i64) {
+    for j in 0..count {
+        let a = (mask[j] as i64 * opacity as i64 + 127) / 255
+        if a == 0 { continue }
+        if a == 255 { dst[j] = src as u32; continue }
+        var out = 0
+        for shift in [0, 8, 16, 24] {
+            let front = (src >> shift) & 255
+            let back = (dst[j] as i64 >> shift) & 255
+            out |= ((front * a + back * (255 - a) + 127) / 255) << shift
+        }
+        dst[j] = out as u32
+    }
+}
+
+fn shared(dst: *u32, src: i64, mask: *u8, opacity: u8, count: i64) {
+    for j in 0..count {
+        let a = channels.premultiply(mask[j], opacity)
+        if a == 0 { continue }
+        if a == 255 { dst[j] = src as u32; continue }
+        let back = dst[j]
+        let rb = layer.mixPair(src as u32, back, a)
+        let ga = layer.mixPair((src >> 8) as u32, back >> 8, a)
+        dst[j] = rb | (ga << 8)
+    }
+}
+
+fn main() {
+    let a = arena()
+    let size = 2048 * 1024
+    let mask = alloc_array(u8, a, size)
+    let reference = alloc_array(u32, a, size)
+    let output = alloc_array(u32, a, size)
+    for i in 0..size {
+        mask[i] = ((i * 37) ^ (i >> 9)) as u8
+        reference[i] = (i * 124973) as u32
+        output[i] = reference[i]
+    }
+    var divided = zeroed([11]i64)
+    var paired = zeroed([11]i64)
+    for trial in 0..divided.len {
+        // Alternate which loop runs first to reduce timing bias.
+        for step in 0..2 {
+            if (trial + step) % 2 == 0 {
+                let start = monotonic_ns()
+                for i in 0..4 { original(reference, 0xffc59fff, mask, 243u8, size) }
+                divided[trial] = monotonic_ns() - start
+            } else {
+                let start = monotonic_ns()
+                for i in 0..4 { shared(output, 0xffc59fff, mask, 243u8, size) }
+                paired[trial] = monotonic_ns() - start
+            }
+        }
+        expect(equal_bytes(output as *u8, reference as *u8, size * 4))
+    }
+    by(divided[..], fn(a, b) => a < b)
+    by(paired[..], fn(a, b) => a < b)
+    println(f"Four blends over {size} pixels, median of 11 runs")
+    println(f"Division by channel  {divided[5]} ns")
+    println(f"Checked pairs        {paired[5]} ns")
+    release(a)
+}

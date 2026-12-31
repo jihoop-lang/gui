@@ -100,6 +100,16 @@ jihoop check --offline --cubical-goals out/layers.jgoals tests/layers.jihoop
 jproof out/layers.jcube out/layers.jgoals
 ```
 
+### Time the CPU glyph blend
+
+Run `jihoop run --offline -O3 testing/layers.jhp` with Jihoop 0.30.0.
+Each trial blends four layers of 2,097,152 pixels at palette opacity 243.
+The benchmark alternates the order of the two loops and compares every
+result byte after each trial. On one shared x86-64 Linux host, 11 trials
+gave a median of 141.9 ms with per-channel division and 81.1 ms with the
+checked channel pairs. The timings exclude font loading, rasterization
+and drawing the completed atlas.
+
 ## Share a linear DMA-BUF
 
 To favor the GPU connected to an output, call `ui.prefer_drm(&w, fd)` on
