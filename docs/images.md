@@ -82,13 +82,22 @@ The tests compare all 65,536 color and alpha pairs against integer
 division. With a Vulkan device, `jihoop test --offline snapshots/checked`
 also checks the blended pixels.
 
-Replay the proofs for rounded division, color bounds and pixel offsets
-with the independent verifier.
+The converter and Canvas use the same checked channel function.
+When rendering a color font, GUI uses it to combine the coverage mask and
+palette opacity. The [glyph compositor](../font/layers.jihoop) then blends
+two pairs of channels. The tests compare both lanes with scalar division.
+
+Replay the frame offset and glyph rounding proofs with the independent
+verifier.
 
 ```sh
 jihoop check --offline --cubical-proof out/pixels.jcube pixels.jihoop
 jihoop check --offline --cubical-goals out/pixels.jgoals pixels.jihoop
 jproof out/pixels.jcube out/pixels.jgoals
+jihoop test --offline fonts/layers
+jihoop check --offline --cubical-proof out/layers.jcube tests/layers.jihoop
+jihoop check --offline --cubical-goals out/layers.jgoals tests/layers.jihoop
+jproof out/layers.jcube out/layers.jgoals
 ```
 
 ## Share a linear DMA-BUF

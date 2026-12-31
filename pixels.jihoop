@@ -1,23 +1,4 @@
-// The largest product is 255 * 255. A bias and one shifted correction
-// divide it by 255 with round-to-nearest, using only 16-bit arithmetic.
-def round255(product : u16) : u16 =
-    let biased = product + 128 in
-    (biased + (biased >> 8)) >> 8
-
-pub def exactRounding(product : u16) :
-    (product > 65025 || (round255(product) <= 255 && round255(product) * 255 <= product + 127 &&
-    product + 127 - round255(product) * 255 < 255)) ≡ true by bv_decide
-
-pub def premultiply(channel alpha : u8) : u8 =
-    round255((channel as u16) * (alpha as u16)) as u8
-
-// Both packed words are little endian. Alpha stays in the top byte.
-pub def bgra(rgba : u32) : u32 =
-    let alpha = (rgba >> 24) as u8 in
-    let red = premultiply(rgba as u8, alpha) as u32 in
-    let green = premultiply((rgba >> 8) as u8, alpha) as u32 in
-    let blue = premultiply((rgba >> 16) as u8, alpha) as u32 in
-    (rgba & 0xff000000) | (red << 16) | (green << 8) | blue
+pub import "@canvas/pixels.jihoop" { premultiply, bgra }
 
 // The last byte of every complete word stays inside the supplied frame.
 pub def wholePixel(n i : u64) :
@@ -39,7 +20,3 @@ pub def convert(frame : &mut Bytes) : Bool ! State {
         true
     }
 }
-
-// Every premultiplied channel stays within its alpha, including alpha zero.
-pub def channelBound(channel alpha : u8) :
-    (premultiply(channel, alpha) <= alpha) ≡ true by bv_decide

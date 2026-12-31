@@ -82,12 +82,21 @@ jihoop test --offline -O3 checked
 정수 나눗셈 결과와 대조합니다. Vulkan 장치가 있으면
 `jihoop test --offline snapshots/checked`로 합성된 픽셀까지 검사할 수 있습니다.
 
-반올림 나눗셈, 채널 상한, 픽셀 위치에 대한 증명을 독립 검증기로 확인하세요.
+프레임 변환기와 Canvas는 같은 채널 계산 함수를 사용합니다. GUI는 색상
+글꼴을 그릴 때 이 함수로 글리프의 픽셀 마스크와 팔레트 불투명도를 결합합니다.
+[글리프 합성기](../../font/layers.jihoop)는 색상 채널을 두 개씩 묶어서 연산하고
+테스트는 두 결과를 개별 정수 나눗셈과 비교합니다.
+
+독립 검증기로 프레임의 픽셀 위치와 글리프 합성의 반올림 증명을 확인하세요.
 
 ```sh
 jihoop check --offline --cubical-proof out/pixels.jcube pixels.jihoop
 jihoop check --offline --cubical-goals out/pixels.jgoals pixels.jihoop
 jproof out/pixels.jcube out/pixels.jgoals
+jihoop test --offline fonts/layers
+jihoop check --offline --cubical-proof out/layers.jcube tests/layers.jihoop
+jihoop check --offline --cubical-goals out/layers.jgoals tests/layers.jihoop
+jproof out/layers.jcube out/layers.jgoals
 ```
 
 ## 선형 DMA-BUF 공유하기

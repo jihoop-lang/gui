@@ -48,7 +48,7 @@ pub fn test_partial(ctx: *Context) {
     }
 }
 
-// The converter and its three proofs are independent of the desktop libraries.
+// The converter and its offset proof are independent of the desktop libraries.
 pub fn test_targets(ctx: *Context) {
     var cross = *ctx
     for target in ["x86_64-linux", "aarch64-linux", "aarch64-macos", "x86_64-windows", "wasm32-wasi", "jihoox"] {

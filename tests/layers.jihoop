@@ -1,0 +1,13 @@
+import "../font/layers.jihoop" { roundedPair, mixPair }
+import "@canvas/pixels.jihoop" { round255 }
+
+// Rounding a pair of weighted sums agrees with two scalar divisions.
+def independent(low high : u16) : Bool =
+    let pair = (low as u32) | ((high as u32) << 16) in
+    let rounded = (round255(low) as u32) | ((round255(high) as u32) << 16) in
+    low > 65025 || high > 65025 || roundedPair(pair) == rounded
+
+pub def noCarry(low high : u16) : independent(low, high) ≡ true by bv_decide
+
+pub def opaque(color : u32) :
+    mixPair(color, 0u32, 255u8) ≡ (color & 0x00ff00ff) by bv_decide
