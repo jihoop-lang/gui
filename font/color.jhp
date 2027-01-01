@@ -3,8 +3,6 @@
 import "tables.jhp" { Face, Slice, section, word, long, lookup, text_form, required_ligature }
 import "outline.jhp" { Outline, read }
 import "raster.jhp" { Mask, rasterize_outline }
-import "layers.jihoop" { mixPair }
-import "@canvas/pixels.jihoop" as channels
 import std.arena as mem
 import std.utf8
 
@@ -70,21 +68,24 @@ fn palette(t: Slice) -> Slice {
 
 // CPAL stores straight BGRA. Blend coverage into the atlas's premultiplied BGRA.
 fn blend(pixels: *u32, side: i64, mask: *Mask, color: *u8) {
-    let src = 0xff000000u32 | (color[2] as u32 << 16) | (color[1] as u32 << 8) | color[0] as u32
+    let src = 0xff000000 | (color[2] as i64 << 16) | (color[1] as i64 << 8) | color[0] as i64
     for y in 0..mask.height {
         let row = mask.top + y
         if row < 0 || row >= side { continue }
         for x in 0..mask.width {
             let col = mask.left + x
             if col < 0 || col >= side { continue }
-            let a = channels.premultiply(mask.pixels[y * mask.width + x], color[3])
+            let a = (mask.pixels[y * mask.width + x] as i64 * color[3] as i64 + 127) / 255
             if a == 0 { continue }
             let dst = pixels + row * side + col
-            if a == 255 { *dst = src; continue }
-            let back = *dst
-            let rb = mixPair(src, back, a)
-            let ga = mixPair(src >> 8, back >> 8, a)
-            *dst = rb | (ga << 8)
+            if a == 255 { *dst = src as u32; continue }
+            var out = 0
+            for shift in [0, 8, 16, 24] {
+                let front = (src >> shift) & 255
+                let back = (*dst as i64 >> shift) & 255
+                out |= ((front * a + back * (255 - a) + 127) / 255) << shift
+            }
+            *dst = out as u32
         }
     }
 }

@@ -1,4 +1,4 @@
-import std.build { Context, executable, jihoop, program, mkdir }
+import std.build { Context, executable, jihoop }
 
 // Build the application dispatcher and the standalone landscape example.
 pub fn build(ctx: *Context) {
@@ -23,14 +23,3 @@ pub fn actions(ctx: *Context) { executable(ctx, "examples/actions.jhp", "out/act
 
 // Build the read-only file explorer and chooser.
 pub fn explorer(ctx: *Context) { executable(ctx, "examples/explorer.jhp", "out/explorer") }
-
-// Convert straight RGBA8 to premultiplied BGRA8 without a display.
-pub fn checked_bgra(ctx: *Context) {
-    program(ctx, "examples/bgra.jihoop", "out/checked-bgra");
-}
-
-// Build a native Jihoox system viewer against the SDK selected by JIHOOP_LIB.
-pub fn info(ctx: *Context) {
-    mkdir(ctx, "out")
-    jihoop(ctx, ["build", "--offline", "--target", "jihoox", "--static-safety", ctx.opt, "examples/jihoox_info.jhp", "-o", "out/info"])
-}

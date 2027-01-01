@@ -7,10 +7,10 @@ pub fn project() = Package {
 }
 
 pub fn dependencies() = [
-    git("canvas", "https://github.com/jihoop-lang/canvas.git", rev("98ce036bf16a2f7455c65d6f98581aa9371d22e4")),
-    git("compress", "https://github.com/jihoop-lang/compress.git", rev("b122a3692e4314ace9be81faef8527aef8101c72")),
-    git("image", "https://github.com/jihoop-lang/image.git", rev("1bad35dd9fcd7970b434fd39c02f7eb795080276")),
-    git("tui", "https://github.com/jihoop-lang/tui.git", rev("3d8487406fbf44afe04eb16ef81895d182dca350")),
+    git("canvas", "https://github.com/jihoop-lang/canvas.git", rev("73a88fd06b97b0017452bdbc18bc7a2989d91b19")),
+    git("compress", "https://github.com/jihoop-lang/compress.git", rev("ec50e31976e82a3496e6beae97fe9f7f038c6802")),
+    git("image", "https://github.com/jihoop-lang/image.git", rev("be5d78a422f36efd44f16228c0df3f472a2fdd87")),
+    git("tui", "https://github.com/jihoop-lang/tui.git", rev("c703a86cdd14aee9e907b9ade3395851d4513d1e")),
 ]
 
 pub fn resources() = [tree("assets", "assets")]

@@ -21,26 +21,9 @@ Use [shared icons](docs/widgets.md#add-icons) in buttons, labels and lists.
 When upgrading from 1.0, add a case for `widgets.Symbol(icon)` if you match
 every `widgets.Icon` variant.
 
-## System information on Jihoox
+## Run
 
-`gui.jihoox` uses the same CPU renderer for a fullscreen app and a JWC
-window. [System information](examples/jihoox_info.jhp) shows live memory
-usage, CPU count, uptime and display adapters. It works without Wayland
-or Vulkan. [Build a Jihoox app](docs/jihoox.md) covers fonts and input.
-
-```sh
-jihoop fetch --locked
-jihoop test --offline cpu info
-jihoop -C ../jihoox build sdk --offline
-JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build info --offline -O3
-```
-
-With `/bin/info` and the fonts installed in the guest, enter
-`jihoox.run("/bin/info")` at `jihoox>` to open the viewer.
-
-## Run on Linux
-
-Use Git and [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) or later.
 The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
@@ -66,11 +49,6 @@ jihoop fetch --locked
 jihoop build --offline
 out/gui
 ```
-
-For straight RGBA8 input, Jihoop 0.30.0 or later can build the
-[checked frame converter](docs/images.md#convert-straight-rgba8).
-Run `jihoop build --offline checked_bgra` and
-`out/checked-bgra frame.rgba > frame.bgra` before uploading a frame.
 
 Run `out/gui --files --snapshot out/files.png examples` for an offscreen
 PNG of the file browser. Use `out/files.bmp` for a bitmap. Both commands

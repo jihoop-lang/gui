@@ -17,7 +17,7 @@ Vulkan과 Wayland만 필요하면
 
 ## 풍경 예제 실행
 
-Git과 [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.

@@ -1,7 +1,6 @@
 import "../font/mod.jhp" as font
 import "../font/atlas.jhp" { layout_with_fallback }
 import "../font/color.jhp" as color
-import "../font/layers.jihoop" { mixPair }
 import "../font/tables.jhp" { ligature }
 import std.arena as mem
 import std.string { to_c }
@@ -201,21 +200,5 @@ pub fn test_mono(ctx: *Context) {
     for face in mono_fonts() {
         expect_command(ctx, [ctx.compiler, "run", "--offline", ctx.opt, "tests/outlines.jhp", "--", face],
             0, includes("composites"), AnyOutput)
-    }
-}
-
-// Compare paired glyph coverage with scalar division, including unused high bytes.
-pub fn test_layers(ctx: *Context) {
-    jihoop(ctx, ["check", "--offline", "tests/layers.jihoop"])
-    for i in 0..65536 {
-        let a = i & 255
-        let c = i >> 8
-        let b = (i * 37 + 43) & 255
-        let d = (i * 53 + 199) & 255
-        let front = 0xff008000 | (c << 16) | b
-        let back = 0x1f00ff00 | (d << 16) | (255 - c)
-        let high = (c * a + d * (255 - a) + 127) / 255
-        let low = (b * a + (255 - c) * (255 - a) + 127) / 255
-        expect_equal(mixPair(front as u32, back as u32, a as u8), ((high << 16) | low) as u32)
     }
 }

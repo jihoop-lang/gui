@@ -1,3 +1,0 @@
-// CPU surfaces and Gori text for offscreen composition. No display API.
-pub import canvas.cpu *
-pub import "src/cpu-text.jhp" *

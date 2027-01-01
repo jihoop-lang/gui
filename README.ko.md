@@ -21,27 +21,9 @@ Jihoop으로 Wayland 앱을 만듭니다. 행과 열, 목록과 대화상자로 
 쓸 수 있습니다. 1.0에서 업데이트할 때 `widgets.Icon`의 각 경우를 직접 처리한다면
 `widgets.Symbol(icon)`도 추가하세요.
 
-## Jihoox에서 시스템 정보 보기
+## 실행
 
-`gui.jihoox`는 Jihoox 전체 화면과 JWC 창에서 같은 CPU 렌더러를 씁니다.
-[시스템 정보](examples/jihoox_info.jhp)는 실제 메모리 사용량과 CPU 수,
-가동 시간, 디스플레이 어댑터를 보여 줍니다. Linux용 Wayland와 Vulkan은
-필요 없습니다. [Jihoox 앱 만들기](docs/ko/jihoox.md)에서 글꼴 설치와
-입력 처리 방법을 확인하세요.
-
-```sh
-jihoop fetch --locked
-jihoop test --offline cpu info
-jihoop -C ../jihoox build sdk --offline
-JIHOOP_LIB="$PWD/../jihoox/out/sdk/lib" jihoop build info --offline -O3
-```
-
-게스트에 `/bin/info`와 글꼴을 설치한 뒤 `jihoox>` 프롬프트에서
-`jihoox.launch("/bin/info", ["--ko"])`를 입력하면 시스템 정보가 열립니다.
-
-## Linux에서 실행
-
-Git과 [Jihoop 0.30.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
@@ -67,11 +49,6 @@ jihoop fetch --locked
 jihoop build --offline
 out/gui
 ```
-
-알파를 곱하지 않은 RGBA8 입력은 Jihoop 0.30.0 이상으로
-[프레임 변환기](docs/ko/images.md#rgba8-변환하기)를 빌드해 처리할 수 있습니다.
-`jihoop build --offline checked_bgra`로 빌드한 뒤 프레임을 올리기 전에
-`out/checked-bgra frame.rgba > frame.bgra`를 실행하세요.
 
 `out/gui --files --snapshot out/files.png examples`로 파일 탐색기를 화면 없이
 그려 PNG로 저장합니다. 비트맵으로 저장하려면 `out/files.bmp`를 쓰세요. 두 형식

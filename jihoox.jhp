@@ -1,3 +1,0 @@
-// Native Jihoox window, input, damage, clipped drawing and Gori text.
-pub import canvas.jihoox *
-pub import "src/cpu-text.jhp" *
