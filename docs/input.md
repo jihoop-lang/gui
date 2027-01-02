@@ -44,6 +44,13 @@ if choice == 1 { n += 1 }
 - The left button emits `Click` and `Release`. Middle and right emit
   `MouseButton(button, down, x, y)` with numbers 2 and 3. Use
   `ui.modifiers(&w)` for the current modifier bits.
+- For Ctrl+wheel zoom, keep a zeroed `ui.ZoomScroll` per pane. After
+  enabling the keyboard, call `ui.zoom_scroll(&w, &zoom, event)` before
+  normal scrolling. When it returns true, apply `zoom.steps` to your
+  scale and consume the event. Up is positive and down is negative.
+  Small deltas can yield zero steps while they accumulate. Each step
+  takes 10 logical pixels, with at most eight steps per event. Forward
+  `Leave` and `Focus(false)` to discard any remaining fraction.
 - `ui.copy_text(&w, data, bytes)` copies UTF-8 into window-owned storage.
   Wayland needs a serial from an input event. `ui.request_paste(&w)`
   starts one request. Consume `Clipboard(data, bytes)` before requesting

@@ -1,4 +1,4 @@
-# gui 1.2.0
+# gui 1.3.0
 
 [Manual](https://jihoop-lang.github.io/gui/) · [Korean](README.ko.md) · [Widgets](docs/widgets.md) · [Counter](examples/actions.jhp) · [File browser](examples/explorer.jhp)
 

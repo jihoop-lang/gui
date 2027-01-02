@@ -1,4 +1,4 @@
-# gui 1.2.0
+# gui 1.3.0
 
 [사용 설명서](https://jihoop-lang.github.io/gui/ko/) · [English](README.md) · [위젯](docs/ko/widgets.md) · [카운터](examples/actions.jhp) · [파일 탐색기](examples/explorer.jhp)
 

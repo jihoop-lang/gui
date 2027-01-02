@@ -43,6 +43,13 @@ if choice == 1 { n += 1 }
 - 왼쪽 버튼은 `Click`과 `Release`, 가운데와 오른쪽 버튼은 번호 2와 3으로
   `MouseButton(button, down, x, y)`를 보냅니다. `ui.modifiers(&w)`로
   현재 보조 키 상태를 읽습니다.
+- Ctrl+휠로 확대·축소하려면 창 영역마다 0으로 초기화한 `ui.ZoomScroll`을
+  두세요. 키보드를 활성화한 뒤 일반 스크롤을 처리하기 전에
+  `ui.zoom_scroll(&w, &zoom, event)`를 호출합니다. 참을 반환하면
+  `zoom.steps`만큼 배율을 바꾸고 해당 이벤트 처리를 마칩니다. 위로
+  굴리면 양수, 아래로 굴리면 음수입니다. 작은 움직임을 모으는 동안은
+  0일 수 있습니다. 논리 픽셀 10개가 한 단계이며 한 번에 최대 여덟 단계까지
+  바뀝니다. `Leave`와 `Focus(false)`도 전달하면 남은 움직임을 지웁니다.
 - `ui.copy_text(&w, data, bytes)`는 UTF-8을 창이 소유한 메모리에 복사합니다.
   Wayland에서는 입력 이벤트의 일련번호가 필요합니다. `ui.request_paste(&w)`로
   한 번에 한 건씩 붙여넣기를 요청합니다. 다음 요청 전에 `Clipboard(data, bytes)`를
