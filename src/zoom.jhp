@@ -1,0 +1,28 @@
+import canvas.api { Window, Event, Scroll, Focus, Leave, CTRL, modifiers }
+
+// One zeroed accumulator per zoom target. Positive steps zoom in.
+pub struct ZoomScroll { steps: i64, private remainder: i64 }
+
+// Consume even partial Ctrl+wheel steps so they never scroll the content.
+// Ten logical pixels make one detent. Bound large bursts before adding the
+// remainder, leaving the choice of size, limits and anchor to the caller.
+pub fn zoom_scroll(w: *Window, zoom: *ZoomScroll, event: Event) -> bool {
+    zoom.steps = 0
+    match event {
+        Scroll(_, dy) => {
+            if modifiers(w) != CTRL { zoom.remainder = 0; return false }
+            if dy == 0 { return false }
+            let unit = 10 * 256
+            let limit = 8 * unit
+            let delta = if dy < -limit { -limit } else if dy > limit { limit } else { dy }
+            let total = zoom.remainder - delta
+            zoom.steps = total / unit
+            zoom.remainder = total % unit
+            return true
+        }
+        Focus(active) => { if !active { zoom.remainder = 0 } }
+        Leave => { zoom.remainder = 0 }
+        _ => {}
+    }
+    false
+}

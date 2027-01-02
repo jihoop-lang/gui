@@ -2,6 +2,35 @@ import "../mod.jhp" as ui
 import canvas.api as coords
 import "../widgets/style.jhp" as style
 import "../design.jhp" as d
+import std.testing { expect, expect_equal }
+
+// Consume small Ctrl+wheel deltas without scrolling or borrowing input from another pane.
+pub fn test_zoom_scroll() {
+    var w = zeroed(ui.Window)
+    var zoom = zeroed(ui.ZoomScroll)
+    var other = zeroed(ui.ZoomScroll)
+    let up = ui.Scroll(0, -1280)
+    expect(!ui.zoom_scroll(&w, &zoom, up))
+    w.wayland.events.delivered_modifiers = ui.CTRL
+    expect(ui.zoom_scroll(&w, &zoom, up) && zoom.steps == 0)
+    expect(!ui.zoom_scroll(&w, &zoom, ui.Scroll(2560, 0)))
+    expect(ui.zoom_scroll(&w, &other, up) && other.steps == 0)
+    expect(ui.zoom_scroll(&w, &zoom, up) && zoom.steps == 1)
+    expect(ui.zoom_scroll(&w, &zoom, ui.Scroll(0, 3 * 2560 + 100)))
+    expect_equal(zoom.steps, -3)
+    expect(ui.zoom_scroll(&w, &zoom, ui.Scroll(0, 2460)) && zoom.steps == -1)
+    expect(!ui.zoom_scroll(&w, &zoom, ui.Motion(3, 5)) && zoom.steps == 0)
+    expect(ui.zoom_scroll(&w, &zoom, ui.Scroll(0, -9223372036854775807)) && zoom.steps == 8)
+    expect(ui.zoom_scroll(&w, &zoom, ui.Scroll(0, 9223372036854775807)) && zoom.steps == -8)
+    for cancel in [ui.Leave, ui.Focus(false)] {
+        expect(!ui.zoom_scroll(&w, &other, cancel))
+        expect(ui.zoom_scroll(&w, &other, up) && other.steps == 0)
+    }
+    w.wayland.events.delivered_modifiers = ui.CTRL | ui.ALT
+    expect(!ui.zoom_scroll(&w, &other, up))
+    w.wayland.events.delivered_modifiers = ui.CTRL
+    expect(ui.zoom_scroll(&w, &other, up) && other.steps == 0)
+}
 
 // Clip rectangles and round negative coordinates at 150% scale.
 pub fn test_geometry() -> i64 {
