@@ -29,6 +29,6 @@ pub fn test_actions(ctx: *Context) { compile(ctx, "examples/actions.jhp"); }
 // Print explorer arguments without touching a display, reject a missing snapshot destination.
 pub fn test_explorer(ctx: *Context) {
     let bin = compile(ctx, "examples/explorer.jhp")
-    expect_command(ctx, [bin, "--help"], 0, includes("explorer [--pick] [PATH]"), AnyOutput)
+    expect_command(ctx, [bin, "--help"], 0, includes("explorer [--light] [--pick] [PATH]"), AnyOutput)
     expect_command(ctx, [bin, "--snapshot"], 2, includes("FILE.bmp"), AnyOutput)
 }

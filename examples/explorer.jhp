@@ -570,7 +570,7 @@ fn start(s: *App, envp: **u8, dir: *u8, snapshot: *u8) -> i64 {
         g.enable_keyboard(w)
         g.enable_text_input(w, g.PlainText)
     }
-    s.host = ui.host(Action, w, regular, bold, ui.dark())
+    s.host = ui.host(Action, w, regular, bold, if s.light { ui.light() } else { ui.dark() })
     s.home = env.get(envp, "HOME")
     s.memory = mem.arena()
     s.location = ui.field(s.memory, 4096)
@@ -592,10 +592,10 @@ fn start(s: *App, envp: **u8, dir: *u8, snapshot: *u8) -> i64 {
 }
 
 fn help() {
-    println("Usage: explorer [--pick] [PATH]")
-    println("       gui --files [--pick] [PATH]")
-    println("       gui --files --snapshot FILE.bmp|FILE.png [PATH]")
-    println("       explorer --snapshot FILE.bmp|FILE.png [PATH]")
+    println("Usage: explorer [--light] [--pick] [PATH]")
+    println("       gui --files [--light] [--pick] [PATH]")
+    println("       gui --files [--light] --snapshot FILE.bmp|FILE.png [PATH]")
+    println("       explorer [--light] --snapshot FILE.bmp|FILE.png [PATH]")
     println("Browse a folder or preview a file. Press F1 for keyboard shortcuts.")
     println("Use --pick to write the chosen file path to stdout and exit.")
 }
@@ -606,6 +606,7 @@ pub fn run_example(argc: i64, argv: **u8) -> i64 {
     var dir: *u8 = "."
     var i = 1
     if i < argc && equal(argv[i], "--help") { help(); return 0 }
+    if i < argc && equal(argv[i], "--light") { s.light = true; i += 1 }
     if i < argc && equal(argv[i], "--pick") { s.picker = true; i += 1 }
     else if i < argc && equal(argv[i], "--snapshot") {
         if i + 1 == argc { help(); return 2 }

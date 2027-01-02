@@ -24,7 +24,7 @@ Load once after opening the window and reuse the handle across redraws.
 ```jihoop
 let img = ui.load_image(&w, "photo.png")
 if img.width == 0 { return 1 }
-let ok = ui.clear(&w, 0x191918) &&
+let ok = ui.clear(&w, 0x171922) &&
          ui.image(&w, img, ui.rect(20, 20, 400, 300)) && ui.present(&w)
 ui.free_image(&w, img)
 if !ok { return 2 }

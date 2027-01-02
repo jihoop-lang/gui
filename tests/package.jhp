@@ -34,9 +34,10 @@ pub fn test_assets(ctx: *Context) {
 // Describe both installed examples without a display and reject malformed invocations.
 pub fn test_command(ctx: *Context) {
     let bin = compile(ctx, project().entry)
-    expect_command(ctx, [bin, "--help"], 0, includes("--files --snapshot FILE.bmp|FILE.png"), exact(""))
+    expect_command(ctx, [bin, "--help"], 0, includes("--files [--light] --snapshot FILE.bmp|FILE.png"), exact(""))
     expect_command(ctx, [bin, "--files", "--help"], 0, includes("--pick"), exact(""))
     expect_command(ctx, [bin, "--files", "--snapshot"], 2, includes("FILE.bmp|FILE.png"), exact(""))
+    expect_command(ctx, [bin, "--files", "--light", "--snapshot"], 2, includes("FILE.bmp|FILE.png"), exact(""))
     expect_command(ctx, [bin, "--landscape", "--bad"], 2, exact(""), includes("--landscape"))
     expect_command(ctx, [bin, "--landscape", "--smoke", "--snapshot"], 2, exact(""), includes("--landscape"))
 }

@@ -32,6 +32,24 @@ pub fn test_files_png(ctx: *Context) {
     codec.free(after)
 }
 
+// Both Iris themes use different, exact background colors in the real Files renderer.
+pub fn test_files_iris(ctx: *Context) {
+    set_env(ctx, "JIHOOP_GUI_ASSETS", format(ctx.mem, f"{ctx.root}/assets"))
+    let bin = compile(ctx, "examples/main.jhp")
+    let dark = format(ctx.mem, f"{ctx.tmp}/iris-dark.png")
+    let light = format(ctx.mem, f"{ctx.tmp}/iris-light.png")
+    validate(ctx, [bin, "--files", "--snapshot", dark, "tests/data/rgba.png"])
+    validate(ctx, [bin, "--files", "--light", "--snapshot", light, "tests/data/rgba.png"])
+    let a = codec.load(to_c(ctx.mem, dark))
+    let b = codec.load(to_c(ctx.mem, light))
+    expect(a != null && b != null)
+    expect(a.width == 1152 && a.height == 720 && b.width == a.width && b.height == a.height)
+    expect(equal_bytes(a.pixels, "\x17\x19\x22\xff", 4))
+    expect(equal_bytes(b.pixels, "\xf4\xf5\xf8\xff", 4))
+    codec.free(a)
+    codec.free(b)
+}
+
 // Unpremultiply translucent colors at device resolution and leave the cached frame untouched.
 pub fn test_alpha(ctx: *Context) {
     let path = to_c(ctx.mem, format(ctx.mem, f"{ctx.tmp}/frame.png"))

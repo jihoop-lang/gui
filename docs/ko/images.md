@@ -25,7 +25,7 @@ Jihoop Files와 이미지 뷰어는 JPEG, PNG, 무손실 WebP의 EXIF 방향을 
 ```jihoop
 let img = ui.load_image(&w, "photo.png")
 if img.width == 0 { return 1 }
-let ok = ui.clear(&w, 0x191918) &&
+let ok = ui.clear(&w, 0x171922) &&
          ui.image(&w, img, ui.rect(20, 20, 400, 300)) && ui.present(&w)
 ui.free_image(&w, img)
 if !ok { return 2 }

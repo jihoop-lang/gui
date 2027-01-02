@@ -110,7 +110,7 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
    `ui.ellipsize(arena, &label, width)`에 넘기세요. 문자 묶음을 유지하면서
    폭에 맞게 줄이고 필요한 경우 끝에 말줄임표를 붙여 아레나에 저장합니다.
    말줄임표도 들어갈 공간이 없으면 빈 문자열을 반환합니다.
-2. `ui.clear(&w, 0x191918)`로 프레임을 시작합니다. `ui.rect`, `fill`,
+2. `ui.clear(&w, 0x171922)`로 프레임을 시작합니다. `ui.rect`, `fill`,
    `rounded`, `stroke`, `line`, `text`, `button`으로 그릴 순서를 정합니다.
    `import gui.design as d`와 `import gui.icons as icons`를 추가하면
    `icons.draw(&w, icons.Search, box, d.TEXT)`로 검색 아이콘을 그릴 수 있습니다.

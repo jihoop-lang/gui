@@ -1,25 +1,40 @@
-// Shared ink, paper and signal colors. These are sRGB, without alpha.
+// Shared Iris dark palette. These are sRGB, without alpha.
 // Use the signal for an active control, caret or focus. Selections occupy
 // much larger areas and keep the regular text color.
-pub const CANVAS = 0x191918
-pub const PANEL = 0x222221
-pub const CONTROL = 0x2d2d2b
-pub const HOVER = 0x363633
-pub const SELECTION = 0x44423c
-pub const TEXT = 0xf1efe8
-pub const SECONDARY = 0xb9b7ad
-pub const QUIET = 0x99978e
-pub const RULE = 0x3c3b37
-pub const ACCENT = 0xff7349
-pub const ON_ACCENT = 0x20150f
+pub const CANVAS = 0x171922
+pub const PANEL = 0x20232e
+pub const CONTROL = 0x2b3040
+pub const HOVER = 0x353b4c
+pub const SELECTION = 0x383052
+pub const TEXT = 0xf1f3f8
+pub const SECONDARY = 0xa5adbe
+pub const QUIET = 0x8992a4
+pub const RULE = 0x3c4254
+pub const ACCENT = 0xb3a3ff
+pub const ON_ACCENT = 0x20242d
 
 // For content that carries its own semantics, such as syntax and diffs.
-pub const RED = 0xf58d80
-pub const GREEN = 0xb5cc8e
-pub const YELLOW = 0xe9c080
+pub const RED = 0xff8d9d
+pub const GREEN = 0x7ed9b1
+pub const YELLOW = 0xf7c078
 pub const BLUE = 0x96b9df
 pub const VIOLET = 0xc2acdc
 pub const CYAN = 0x88cbc3
+
+// Matching light palette for widgets and custom controls.
+pub const LIGHT_CANVAS = 0xf4f5f8
+pub const LIGHT_PANEL = 0xffffff
+pub const LIGHT_CONTROL = 0xe8eaf0
+pub const LIGHT_HOVER = 0xdde1ed
+pub const LIGHT_SELECTION = 0xe7e3fa
+pub const LIGHT_TEXT = 0x20242d
+pub const LIGHT_SECONDARY = 0x5b6474
+pub const LIGHT_RULE = 0xd5d9e2
+pub const LIGHT_ACCENT = 0x6354c5
+pub const LIGHT_ON_ACCENT = 0xffffff
+pub const LIGHT_RED = 0xc02f45
+pub const LIGHT_GREEN = 0x16734d
+pub const LIGHT_YELLOW = 0x9c5708
 
 // Logical pixels for standard controls, independent of output scale.
 pub const RADIUS = 3

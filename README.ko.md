@@ -9,6 +9,8 @@ Jihoop으로 Wayland 앱을 만듭니다. 행과 열, 목록과 대화상자로 
 
 ![폴더 목록과 미리보기를 함께 표시한 Jihoop Files](examples/explorer.png)
 
+[라이트 테마](examples/explorer-light.png) · `gui --files --light`
+
 **파일 탐색기 사용하기.** **Ctrl+L**로 경로를 편집하고 **Ctrl+F**로 폴더를
 검색하세요. **Alt+←**나 **Alt+→**로 이전에 열었던 폴더로 돌아가면 검색어와
 선택 항목도 복원됩니다. **F12**로 프레임을 검사하고 **F1**로 단축키를 확인합니다.
@@ -129,7 +131,7 @@ Esc를 누르면 닫힙니다.
    `ui.ellipsize(arena, &label, width)`에 넘기세요. 문자 묶음을 유지하면서
    폭에 맞게 줄이고 필요한 경우 끝에 말줄임표를 붙여 아레나에 저장합니다.
    말줄임표도 들어갈 공간이 없으면 빈 문자열을 반환합니다.
-2. `ui.clear(&w, 0x191918)`로 프레임을 시작합니다. `ui.rect`, `fill`,
+2. `ui.clear(&w, 0x171922)`로 프레임을 시작합니다. `ui.rect`, `fill`,
    `rounded`, `stroke`, `line`, `text`, `button`으로 그릴 순서를 정합니다.
    `import gui.design as d`와 `import gui.icons as icons`를 추가하면
    `icons.draw(&w, icons.Search, box, d.TEXT)`로 검색 아이콘을 그릴 수 있습니다.
@@ -181,7 +183,7 @@ Jihoop Files와 이미지 뷰어는 JPEG, PNG, 무손실 WebP의 EXIF 방향을 
 ```jihoop
 let img = ui.load_image(&w, "photo.png")
 if img.width == 0 { return 1 }
-let ok = ui.clear(&w, 0x191918) &&
+let ok = ui.clear(&w, 0x171922) &&
          ui.image(&w, img, ui.rect(20, 20, 400, 300)) && ui.present(&w)
 ui.free_image(&w, img)
 if !ok { return 2 }
