@@ -131,7 +131,8 @@ one tree or giving two controls the same ID makes `layout` fail.
   dismisses the popup and rebuilds the base.
 - `ui.dark()` and `ui.light()` return editable Iris themes with a violet accent.
   `gui.design` provides the matching dark colors and `LIGHT_*` constants for
-  custom drawing. Set `h.theme`
+  custom drawing. Default controls and panels have a 10 logical-pixel radius;
+  row highlights are slightly tighter. Set `theme.radius` to zero for square corners. Set `h.theme`
   before constructing a view. `font`, `accent`, `muted` and `disabled`
   modify individual controls.
 

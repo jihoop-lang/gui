@@ -68,7 +68,7 @@ pub fn test_closed() -> i64 {
     0
 }
 
-// Confirm the Iris palettes, the direct-drawing palette and unchanged spacing.
+// Confirm the Iris palettes, the direct-drawing palette, rounded controls and consistent spacing.
 pub fn test_iris() -> i64 {
     let dark = style.dark()
     let light = style.light()
@@ -81,7 +81,7 @@ pub fn test_iris() -> i64 {
     if dark.accent != d.ACCENT || dark.background != d.CANVAS || d.RED != 0xff8d9d ||
        d.GREEN != 0x7ed9b1 || d.YELLOW != 0xf7c078 || d.LIGHT_RED != 0xc02f45 ||
        d.LIGHT_GREEN != 0x16734d || d.LIGHT_YELLOW != 0x9c5708 { return 3 }
-    if dark.radius != light.radius || dark.gap != light.gap || dark.font_size != light.font_size ||
+    if dark.radius != 10 || light.radius != 10 || dark.gap != light.gap || dark.font_size != light.font_size ||
        dark.row_height != light.row_height || dark.pad != light.pad { return 4 }
     0
 }

@@ -37,4 +37,4 @@ pub const LIGHT_GREEN = 0x16734d
 pub const LIGHT_YELLOW = 0x9c5708
 
 // Logical pixels for standard controls, independent of output scale.
-pub const RADIUS = 3
+pub const RADIUS = 10
