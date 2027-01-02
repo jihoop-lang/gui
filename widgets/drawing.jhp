@@ -88,12 +88,17 @@ fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
     let ink = if v.disabled { t.muted } else { t.text }
     if selected || hot || pressed {
         let bg = if pressed { t.edge } else if selected { t.selected } else { t.hover }
-        if (v.kind != Tabs || pressed || hot) && !g.fill(w, box, bg) { return false }
+        // Keep the tab underline continuous, but soften the corners of list,
+        // table and tree highlights. A square custom theme stays square.
+        let radius = if v.kind == Tabs { 0 } else { max(0, t.radius - 2) }
+        if (v.kind != Tabs || pressed || hot) && !g.rounded(w, box, radius, bg) { return false }
         if selected && !v.disabled {
+            let trim = if v.kind == Tabs { 0 } else { min(radius / 2, max(0, (box.height - 2) / 2)) }
             let marker = if v.kind == Tabs { g.rect(box.x, box.y + box.height - 2, box.width, 2) }
-                         else { g.rect(box.x, box.y, 2, box.height) }
+                         else { g.rect(box.x + trim, box.y + trim, 2, box.height - trim * 2) }
             let active = s.active && s.focus == v.id
-            if !g.fill(w, marker, if active { t.accent } else { t.muted }) { return false }
+            let ink = if active { t.accent } else { t.muted }
+            if !g.rounded(w, marker, if trim > 0 { 1 } else { 0 }, ink) { return false }
         }
     }
     if v.kind == Tabs {

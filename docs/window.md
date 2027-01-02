@@ -112,7 +112,7 @@ nanoseconds. A new slot can need a full render even for a small update.
    `ui.ellipsize(arena, &label, width)`. It copies the result into the
    arena, preserves character clusters and appends an ellipsis if needed.
    If even the ellipsis cannot fit, it returns an empty string.
-2. Start a frame with `ui.clear(&w, 0x191918)`. Use `ui.rect`, `fill`,
+2. Start a frame with `ui.clear(&w, 0x171922)`. Use `ui.rect`, `fill`,
    `rounded`, `stroke`, `line`, `text`, and `button` in paint order.
    Add `import gui.design as d` and `import gui.icons as icons` for shared
    colors and symbols. `icons.draw(&w, icons.Search, box, d.TEXT)` centers

@@ -9,6 +9,8 @@ embed a `Host` in a frame you already draw.
 
 ![Jihoop Files with its folder list and preview pane](examples/explorer.png)
 
+[Light theme](examples/explorer-light.png) · `gui --files --light`
+
 **Try the file browser.** Press **Ctrl+L** to edit a path and **Ctrl+F** to
 filter the folder. **Alt+Left** and **Alt+Right** return to visited folders
 with the search and selection restored. Press **F12** to inspect a frame. Use `gui --pick PATH`
@@ -132,7 +134,7 @@ nanoseconds. A new slot can need a full render even for a small update.
    `ui.ellipsize(arena, &label, width)`. It copies the result into the
    arena, preserves character clusters and appends an ellipsis if needed.
    If even the ellipsis cannot fit, it returns an empty string.
-2. Start a frame with `ui.clear(&w, 0x191918)`. Use `ui.rect`, `fill`,
+2. Start a frame with `ui.clear(&w, 0x171922)`. Use `ui.rect`, `fill`,
    `rounded`, `stroke`, `line`, `text`, and `button` in paint order.
    Add `import gui.design as d` and `import gui.icons as icons` for shared
    colors and symbols. `icons.draw(&w, icons.Search, box, d.TEXT)` centers
@@ -181,7 +183,7 @@ Load once after opening the window and reuse the handle across redraws.
 ```jihoop
 let img = ui.load_image(&w, "photo.png")
 if img.width == 0 { return 1 }
-let ok = ui.clear(&w, 0x191918) &&
+let ok = ui.clear(&w, 0x171922) &&
          ui.image(&w, img, ui.rect(20, 20, 400, 300)) && ui.present(&w)
 ui.free_image(&w, img)
 if !ok { return 2 }

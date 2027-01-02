@@ -6,6 +6,8 @@ folder or expand a preview. Drag either divider to resize a pane.
 
 ![Jihoop Files showing the folder tree, file table and a landscape preview](@/explorer.png)
 
+[Iris light theme](@/explorer-light.png)
+
 ## Try the file browser
 
 After [installing gui](window.md), pass a folder or a file. A file argument
@@ -16,7 +18,11 @@ gui .
 gui --pick .
 gui --files --snapshot files.bmp .
 gui --files --snapshot files.png .
+gui --files --light --snapshot files-light.png .
 ```
+
+The default Iris theme is dark. Use `--light` to start with the matching
+light theme, including offscreen captures.
 
 The browser reads files without changing them. In chooser mode,
 `--pick` writes the selected regular file's absolute path and a newline
@@ -123,7 +129,10 @@ one tree or giving two controls the same ID makes `layout` fail.
   A menu anchors to a control ID. A dialog centers its body and dims the
   base. One popup can be active per host. Focus stays inside until the app
   dismisses the popup and rebuilds the base.
-- `ui.dark()` and `ui.light()` return editable themes. Set `h.theme`
+- `ui.dark()` and `ui.light()` return editable Iris themes with a violet accent.
+  `gui.design` provides the matching dark colors and `LIGHT_*` constants for
+  custom drawing. Default controls and panels have a 10 logical-pixel radius;
+  row highlights are slightly tighter. Set `theme.radius` to zero for square corners. Set `h.theme`
   before constructing a view. `font`, `accent`, `muted` and `disabled`
   modify individual controls.
 

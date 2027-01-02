@@ -6,6 +6,8 @@
 
 ![폴더 트리와 파일 목록, 해안 열차 그림 미리보기를 표시하는 Jihoop Files](@/explorer.png)
 
+[Iris 라이트 테마](@/explorer-light.png)
+
 ## 파일 탐색기 실행하기
 
 [gui 설치](window.md)를 마치면 폴더나 파일 경로를 인수로 넘길 수 있습니다.
@@ -16,7 +18,11 @@ gui .
 gui --pick .
 gui --files --snapshot files.bmp .
 gui --files --snapshot files.png .
+gui --files --light --snapshot files-light.png .
 ```
+
+기본 Iris 테마는 다크 테마입니다. `--light`로 라이트 테마를 선택하며
+화면 없는 스냅샷에도 적용됩니다.
 
 탐색기는 파일을 읽기만 합니다. `--pick`으로 실행해 일반 파일을 고르면
 절대 경로와 줄바꿈을 표준 출력에 쓴 뒤 종료합니다. 선택 없이 닫으면 아무것도
@@ -123,7 +129,11 @@ Tab과 Shift+Tab으로 포커스를 옮기고 Enter와 Space로 버튼을 누릅
   메뉴는 기준 컨트롤의 ID로 위치를 잡고 대화상자는 뒤를 어둡게 한 뒤 본문을
   가운데 놓습니다. 호스트마다 팝업 하나를 열 수 있습니다. 팝업 안에서 포커스가
   이동하고 앱이 팝업을 닫고 화면을 다시 구성하면 이전 포커스로 돌아갑니다.
-- `ui.dark()`와 `ui.light()`가 돌려준 테마 값을 바꿀 수 있습니다. 뷰를 만들기
+- `ui.dark()`와 `ui.light()`는 보라색 포인트의 Iris 테마를 반환하며 값을
+  바꿀 수 있습니다. 직접 그릴 때는 `gui.design`의 다크 색상과 `LIGHT_*`
+  상수를 사용하세요. 기본 버튼과 패널 모서리는 10 논리 픽셀로 둥글고,
+  행의 선택 영역은 조금 더 작은 반경을 씁니다. `theme.radius`를 0으로
+  지정하면 각진 모서리를 쓸 수 있습니다. 뷰를 만들기
   전에 `h.theme`을 설정하세요. `font`, `accent`, `muted`와 `disabled`는
   개별 컨트롤에 적용합니다.
 

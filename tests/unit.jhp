@@ -1,5 +1,7 @@
 import "../mod.jhp" as ui
 import canvas.api as coords
+import "../widgets/style.jhp" as style
+import "../design.jhp" as d
 
 // Clip rectangles and round negative coordinates at 150% scale.
 pub fn test_geometry() -> i64 {
@@ -63,5 +65,23 @@ pub fn test_closed() -> i64 {
     var label = zeroed(ui.Label)
     if ui.prepare(&w, &label, null, 12, "unopened") { return 19 }
     ui.release(&label)
+    0
+}
+
+// Confirm the Iris palettes, the direct-drawing palette, rounded controls and consistent spacing.
+pub fn test_iris() -> i64 {
+    let dark = style.dark()
+    let light = style.light()
+    if dark.background != 0x171922 || dark.surface != 0x20232e || dark.raised != 0x2b3040 ||
+       dark.edge != 0x3c4254 || dark.text != 0xf1f3f8 || dark.muted != 0xa5adbe ||
+       dark.accent != 0xb3a3ff || dark.selected != 0x383052 || dark.on_accent != 0x20242d { return 1 }
+    if light.background != 0xf4f5f8 || light.surface != 0xffffff || light.raised != 0xe8eaf0 ||
+       light.edge != 0xd5d9e2 || light.text != 0x20242d || light.muted != 0x5b6474 ||
+       light.accent != 0x6354c5 || light.selected != 0xe7e3fa || light.on_accent != 0xffffff { return 2 }
+    if dark.accent != d.ACCENT || dark.background != d.CANVAS || d.RED != 0xff8d9d ||
+       d.GREEN != 0x7ed9b1 || d.YELLOW != 0xf7c078 || d.LIGHT_RED != 0xc02f45 ||
+       d.LIGHT_GREEN != 0x16734d || d.LIGHT_YELLOW != 0x9c5708 { return 3 }
+    if dark.radius != 10 || light.radius != 10 || dark.gap != light.gap || dark.font_size != light.font_size ||
+       dark.row_height != light.row_height || dark.pad != light.pad { return 4 }
     0
 }

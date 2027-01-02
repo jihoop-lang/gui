@@ -11,8 +11,8 @@ fn main(argc: i64, argv: **u8) -> i64 {
         return 0
     }
     if argc == 2 && (equal(argv[1], "--help") || equal(argv[1], "-h")) {
-        println("gui [--files] [--pick] [PATH]")
-        println("gui --files --snapshot FILE.bmp|FILE.png [PATH]")
+        println("gui [--files] [--light] [--pick] [PATH]")
+        println("gui --files [--light] --snapshot FILE.bmp|FILE.png [PATH]")
         println("gui --landscape [--smoke | --snapshot]")
         println("gui --version")
         println("Browse a folder, or use --pick to print the path of a chosen file.")

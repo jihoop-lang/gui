@@ -32,6 +32,32 @@ pub fn test_files_png(ctx: *Context) {
     codec.free(after)
 }
 
+// Both Iris themes render exact backgrounds and rounded panel corners in Files.
+pub fn test_files_iris(ctx: *Context) {
+    set_env(ctx, "JIHOOP_GUI_ASSETS", format(ctx.mem, f"{ctx.root}/assets"))
+    let bin = compile(ctx, "examples/main.jhp")
+    let dark = format(ctx.mem, f"{ctx.tmp}/iris-dark.png")
+    let light = format(ctx.mem, f"{ctx.tmp}/iris-light.png")
+    validate(ctx, [bin, "--files", "--snapshot", dark, "tests/data/rgba.png"])
+    validate(ctx, [bin, "--files", "--light", "--snapshot", light, "tests/data/rgba.png"])
+    let a = codec.load(to_c(ctx.mem, dark))
+    let b = codec.load(to_c(ctx.mem, light))
+    expect(a != null && b != null)
+    expect(a.width == 1152 && a.height == 720 && b.width == a.width && b.height == a.height)
+    expect(equal_bytes(a.pixels, "\x17\x19\x22\xff", 4))
+    expect(equal_bytes(b.pixels, "\xf4\xf5\xf8\xff", 4))
+    // The outer panel starts at (18, 68). Its upper-left corner now
+    // shows the canvas; a point farther inside still shows the panel.
+    let corner = 4 * (70 * a.width + 20)
+    let inside = 4 * (80 * a.width + 18)
+    expect(equal_bytes(a.pixels + corner, "\x17\x19\x22\xff", 4))
+    expect(equal_bytes(b.pixels + corner, "\xf4\xf5\xf8\xff", 4))
+    expect(equal_bytes(a.pixels + inside, "\x20\x23\x2e\xff", 4))
+    expect(equal_bytes(b.pixels + inside, "\xff\xff\xff\xff", 4))
+    codec.free(a)
+    codec.free(b)
+}
+
 // Unpremultiply translucent colors at device resolution and leave the cached frame untouched.
 pub fn test_alpha(ctx: *Context) {
     let path = to_c(ctx.mem, format(ctx.mem, f"{ctx.tmp}/frame.png"))
