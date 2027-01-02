@@ -11,13 +11,13 @@ Both use the same window and the same frame. The server is optional.
 For Vulkan and Wayland alone, add
 [canvas](https://github.com/jihoop-lang/canvas)
 with `jihoop add canvas git https://github.com/jihoop-lang/canvas.git branch main`
-and use `import canvas as ui`. When mixing libraries, keep all canvas pins
-on one commit. Replace imports of the old private `gui.vulkan` and
+and use `import canvas as ui`. Use the same Canvas URL and branch
+across your libraries to share one checkout. Replace imports of the old private `gui.vulkan` and
 `gui.wayland` modules with their `canvas` counterparts.
 
 ## Run the landscape
 
-Use Git and [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) or later.
+Use Git and [Jihoop main](https://github.com/jihoop-lang/jihoop/tree/main).
 The runtime requires x86-64 or AArch64 Linux with
 glibc 2.34 or later and a Vulkan 1.1 driver. A software Vulkan
 device such as Mesa lavapipe also works. No C compiler, shader compiler,
@@ -34,12 +34,12 @@ gui --landscape
 The catalog selects `jihoop install https://github.com/jihoop-lang/gui.git --branch main`.
 To install your own checkout, run `jihoop install .` in it.
 
-For a local build, fetch the locked dependencies once before building
+For a local build, fetch the dependencies from `main` before building
 offline. With sibling checkouts, you can use
-`jihoop fetch --locked --local canvas ../canvas --local compress ../compress --local image ../image --local tui ../tui` instead.
+`jihoop fetch --local canvas ../canvas --local compress ../compress --local image ../image --local tui ../tui` instead.
 
 ```sh
-jihoop fetch --locked
+jihoop fetch
 jihoop build --offline
 out/hello
 ```
@@ -68,13 +68,13 @@ is a smaller starting point. Run it from the checkout with
 
 ## Draw in your own project
 
-Run `jihoop add gui` in your project to lock a commit from `main`.
+Run `jihoop add gui` in your project to follow `main`.
 
-Commit `project.jhp` and `jihoop.lock` together. Import the
+Commit `project.jhp`. Run `jihoop fetch` to refresh `main`. Import the
 [module](../mod.jhp) with `import gui as ui`. If your application uses
 bundled fonts, add `pub fn resources() = [tree("@gui/assets", "assets")]`
 to `project.jhp`. Both `jihoop stage` and `jihoop install` copy fonts
-from the locked gui commit. For a local build, run
+from the cached gui checkout. For a local build, run
 `export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"` in the project.
 
 ## Frame lifecycle

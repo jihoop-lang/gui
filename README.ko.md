@@ -25,7 +25,7 @@ Jihoop으로 Wayland 앱을 만듭니다. 행과 열, 목록과 대화상자로 
 
 ## 실행
 
-Git과 [Jihoop 0.26.0](https://jihoop-lang.github.io/jihoop/#install) 이상을 준비하세요.
+Git과 [Jihoop main](https://github.com/jihoop-lang/jihoop/tree/main)을 준비하세요.
 실행에는 x86-64 또는 AArch64 Linux,
 glibc 2.34 이상, Vulkan 1.1 드라이버가 필요합니다.
 Mesa lavapipe 같은 소프트웨어 Vulkan 장치도 쓸 수 있습니다.
@@ -42,12 +42,12 @@ jihoop tool run gui
 카탈로그로 설치하는 첫 명령은 `jihoop install https://github.com/jihoop-lang/gui.git --branch main`과 같습니다.
 로컬 소스를 설치하려면 gui 저장소에서 `jihoop install .`을 실행하세요.
 
-로컬에서 빌드할 때는 먼저 잠금 파일에 기록된 의존성을 가져온 뒤 오프라인으로 빌드합니다.
+로컬에서 빌드할 때는 먼저 각 의존성의 `main` 브랜치를 가져온 뒤 오프라인으로 빌드합니다.
 이웃 저장소가 있다면 첫 명령 대신
-`jihoop fetch --locked --local canvas ../canvas --local compress ../compress --local image ../image --local tui ../tui`를 실행해도 됩니다.
+`jihoop fetch --local canvas ../canvas --local compress ../compress --local image ../image --local tui ../tui`를 실행해도 됩니다.
 
 ```sh
-jihoop fetch --locked
+jihoop fetch
 jihoop build --offline
 out/gui
 ```
@@ -84,22 +84,22 @@ Space 또는 Enter를 누르세요. Esc로 창을 닫습니다.
 Vulkan과 Wayland만 필요하면
 `jihoop add canvas git https://github.com/jihoop-lang/canvas.git branch main`으로
 [canvas](https://github.com/jihoop-lang/canvas)를 추가하고
-`import canvas as ui`를 쓰세요. 여러 패키지에서 canvas를 쓰면 같은 커밋으로
-고정합니다. 이전에 `gui.vulkan`과 `gui.wayland`의 내부 모듈을 직접
+`import canvas as ui`를 쓰세요. 여러 패키지에서 canvas를 쓰면 같은 URL과 브랜치를
+지정하세요. 이전에 `gui.vulkan`과 `gui.wayland`의 내부 모듈을 직접
 가져왔다면 해당 경로의 첫 부분을 `canvas`로 바꾸세요.
 
-GUI와 이 프로젝트에서 고정한 Canvas는 모두 `ui.capture(&w, "frame.bmp")`를
+GUI와 `main`의 Canvas는 모두 `ui.capture(&w, "frame.bmp")`를
 제공합니다. 어느 쪽에서나 위에서 아래로 같은 BGRA 픽셀을 저장합니다. 알파를
 곱하기 전의 색이 필요하면 GUI의 `ui.capture_png(&w, "frame.png")`를 쓰세요.
 
 ## 다른 패키지에서 사용하기
 
-프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치의 커밋을 고정합니다.
+프로젝트에서 `jihoop add gui`를 실행하면 `main` 브랜치를 사용합니다.
 
-`project.jhp`과 `jihoop.lock`을 함께 커밋하고 `import gui as ui`로
+`project.jhp`를 커밋하고 `import gui as ui`로
 [모듈](mod.jhp)을 가져옵니다. 기본 제공 글꼴을 쓰면 프로그램의
 `project.jhp`에 `pub fn resources() = [tree("@gui/assets", "assets")]`를 추가하세요.
-`jihoop stage`와 `jihoop install`이 고정된 gui 커밋에서 글꼴을 복사합니다.
+`jihoop stage`와 `jihoop install`이 캐시된 gui 소스에서 글꼴을 복사합니다.
 개발용 빌드에서는 프로젝트 디렉터리에서
 `export JIHOOP_GUI_ASSETS="$(jihoop path gui)/assets"`를 실행하세요.
 

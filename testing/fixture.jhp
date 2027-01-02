@@ -2,7 +2,7 @@ import libjihoop.linux { os_symlink }
 import std.build { Context, executable, jihoop, output, read, set_env, unset_env, write }
 import std.string { to_c }
 import std.testing { expect_equal, fail }
-import std.text { contains, join, replace }
+import std.text { contains, join }
 
 // Keep the frame descriptors and first image valid, then damage the
 // first LZW code in the final six-byte data block.
@@ -46,13 +46,11 @@ fn link(ctx: *Context, src: str, dst: str) {
     expect_equal(os_symlink(to_c(ctx.mem, src), to_c(ctx.mem, dst)), 0)
 }
 
-// Compile a separate client with the same locked dependencies.
+// Compile a separate client against the same cached Git refs.
 pub fn consumer(ctx: *Context) {
     let tmp = ctx.tmp
     link(ctx, ctx.root, format(ctx.mem, f"{tmp}/gui"))
     link(ctx, format(ctx.mem, f"{ctx.root}/.jihoop"), format(ctx.mem, f"{tmp}/.jihoop"))
-    let pins = replace(ctx.mem, read(ctx, "jihoop.lock"), "pin \"", "pin \"gui/")
-    write(ctx, format(ctx.mem, f"{tmp}/jihoop.lock"), pins)
     let decl = "import std.package *\npub fn project() = Package { name: \"consumer\", version: \"0.1.0\", entry: \"main.jhp\" }\n"
     let deps = "pub fn dependencies() = [path(\"gui\", \"gui\")]\n"
     write(ctx, format(ctx.mem, f"{tmp}/project.jhp"), format(ctx.mem, f"{decl}{deps}"))
