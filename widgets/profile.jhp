@@ -1,0 +1,35 @@
+import "../mod.jhp" as g
+import "../theme.jhp" as th
+import "view.jhp" { Host, set_faces }
+import std.arena as mem
+import std.string { to_c }
+
+// Commit between frames. The caller can discard its profile arena immediately
+// afterwards. The window retains the faces and textures used by the host.
+pub fn apply_profile(comptime A: type, a: *mem.Arena, h: *Host(A), entries: **u8, p: *th.Profile) -> str {
+    let w = h.window
+    if w == null { h.theme = p.style; h.redraw = true; return "" }
+    var images = zeroed(th.IconSet)
+    let error = th.prepare_icons(a, w, p, &images)
+    if error.len > 0 { return error }
+    defer th.release_icons(w, &images)
+    let reg = if p.font.len == 0 { g.interface_font(w, entries, false) } else { g.cached_font(w, to_c(a, p.font)) }
+    let bold = if p.font.len == 0 { g.interface_font(w, entries, true) } else { reg }
+    let mono = if p.mono_font.len == 0 { null } else { g.cached_font(w, to_c(a, p.mono_font)) }
+    if reg == null || bold == null { return format(a, f"cannot load interface font '{p.font}'") }
+    if p.mono_font.len > 0 && mono == null { return format(a, f"cannot load mono font '{p.mono_font}'") }
+    th.apply_icons(w, &images)
+    set_faces(h, reg, bold)
+    h.mono = mono
+    h.theme = p.style
+    ""
+}
+
+// Convenience for applications which have no application-specific options.
+// Callers that need options can validate profile.options before apply_profile.
+pub fn load_theme(comptime A: type, a: *mem.Arena, h: *Host(A), entries: **u8, app: str, choice: str) -> str {
+    var p = th.iris()
+    let reason = th.load(a, entries, app, choice, &p)
+    if reason.len > 0 { return reason }
+    apply_profile(a, h, entries, &p)
+}

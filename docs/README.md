@@ -8,6 +8,7 @@ Build a Jihoop app from widgets or draw directly with Wayland and Vulkan.
 ## Guides
 
 - [Widgets and layout](widgets.md) ![](@/jihoop/folder.svg) Build a counter, filter files and inspect a frame.
+- [Themes and skins](themes.md) ![](@/jihoop/picture.svg) Make a theme pack and customize a control's size, painting and motion.
 - [Your first frame](window.md) ![](@/jihoop/board.svg) Open a window, draw in paint order and capture a bitmap offscreen.
 - [Controls and input](input.md) ![](@/jihoop/typewriter.svg) Move focus with Tab, accept composed text and handle the clipboard.
 - [Image viewer](images.md) ![](@/jihoop/picture.svg) Fit a texture to its bounds and schedule the next GIF frame.

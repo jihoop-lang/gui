@@ -1,0 +1,86 @@
+import "../mod.jhp" as g
+import "../widgets/style.jhp" { Theme, Gradient }
+
+fn smaller(x: i64, y: i64) -> i64 { if x < y { x } else { y } }
+fn positive(n: i64) -> i64 { if n < 0 { 0 } else { n } }
+
+fn inside(b: g.Rect, n: i64) -> g.Rect {
+    g.rect(b.x + n, b.y + n, positive(b.width - 2 * n), positive(b.height - 2 * n))
+}
+
+fn depth(b: g.Rect, t: Theme) -> i64 { smaller(positive(t.depth), b.height / 4) }
+
+// Travel is measured in thousandths of a key's stroke. Keep the visual
+// shadow and the label inside the same fixed hit target during a press.
+pub fn key_face(b: g.Rect, t: Theme, travel: i64) -> g.Rect {
+    let d = depth(b, t)
+    let y = (d * smaller(1000, positive(travel)) + 500) / 1000
+    g.rect(b.x, b.y + y, b.width, b.height - d)
+}
+
+pub fn key_content(box: g.Rect, style: Theme, pressed: bool) -> g.Rect {
+    key_face(box, style, if pressed { 1000 } else { 0 })
+}
+
+// Applications using low-level drawing can share the same gradients as
+// widgets. Solid colors are the fallback for all unspecified roles.
+fn shade(t: Theme, fill: i64) -> Gradient {
+    if fill == t.surface { return t.gradients.surface }
+    if fill == t.raised { return t.gradients.raised }
+    if fill == t.accent { return t.gradients.accent }
+    if fill == t.selected { return t.gradients.selected }
+    if fill == t.hover { return t.gradients.hover }
+    if fill == t.background { return t.gradients.background }
+    zeroed(Gradient)
+}
+
+pub fn paint_fill(w: *g.Window, box: g.Rect, radius: i64, style: Theme, fill: i64) -> bool {
+    let pair = shade(style, fill)
+    if pair.enabled { return g.paint(w, box, radius as f32, g.gradient(pair.top, pair.bottom)) }
+    if !style.controls.highlight || fill == style.surface { return g.rounded(w, box, radius, fill) }
+    let lit = fill + (((0xffffff - fill) & 0xf8f8f8) >> 3)
+    g.paint(w, box, radius as f32, g.gradient(lit, fill))
+}
+
+// The bottom shadow, outline, ring and fill remain independent when a
+// user varies the border or disables depth. Tiny controls lose the ring first.
+pub fn draw_plate(w: *g.Window, box: g.Rect, style: Theme, fill: i64, travel: i64) -> bool {
+    if !g.bounded(box) { return false }
+    if box.width == 0 || box.height == 0 { return true }
+    let t = style
+    let b = key_face(box, t, travel)
+    let d = box.height - b.height
+    if d > 0 && b.y < box.y + d &&
+        !g.rounded(w, g.rect(box.x, box.y + d, box.width, b.height), t.radius, t.shadow) { return false }
+    let room = smaller(b.width, b.height) / 4
+    let edge = if t.controls.underline { 0 } else { smaller(positive(t.border_width), room) }
+    let ring = smaller(positive(t.ring_width), room - edge)
+    if edge > 0 && !g.rounded(w, b, t.radius, t.outline) { return false }
+    if ring > 0 && !g.rounded(w, inside(b, edge), positive(t.radius - edge), t.ring) { return false }
+    let face = inside(b, edge + ring)
+    let r = positive(t.radius - edge - ring)
+    if !paint_fill(w, face, r, t, fill) { return false }
+    if !t.controls.underline || t.border_width <= 0 { return true }
+    let line = smaller(t.border_width, face.height)
+    g.fill(w, g.rect(face.x, face.y + face.height - line, face.width, line),
+        if travel > 0 { t.accent } else { t.outline })
+}
+
+pub fn plate(w: *g.Window, box: g.Rect, style: Theme, fill: i64, pressed: bool) -> bool {
+    draw_plate(w, box, style, fill, if pressed { 1000 } else { 0 })
+}
+
+pub fn card(w: *g.Window, box: g.Rect, style: Theme) -> bool {
+    if style.controls.flat_panels {
+        return paint_fill(w, box, style.radius, style, style.surface) &&
+            (style.border_width <= 0 || g.stroke(w, box, style.radius, style.border_width as f32, style.edge))
+    }
+    plate(w, box, style, style.surface, false)
+}
+
+// Clear the entire window and, if supplied, draw the background gradient.
+pub fn clear(w: *g.Window, style: Theme) -> bool {
+    let pair = style.gradients.background
+    g.clear(w, style.background) && (!pair.enabled ||
+        g.paint(w, g.rect(0, 0, w.width, w.height), 0.0, g.gradient(pair.top, pair.bottom)))
+}

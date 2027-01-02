@@ -2,7 +2,8 @@
 // event loops. All byte offsets refer to UTF-8. Only the field's arena
 // retains text between events, including a compositor's temporary preedit.
 import "../mod.jhp" as g
-import "style.jhp" { Theme }
+import "style.jhp" { Theme, FieldPlate, FieldUnderline }
+import "../theme/paint.jhp" as plates
 import std.arena as mem
 import std.bytes { ascii_lower, copy_bytes }
 import std.string { append, view }
@@ -451,11 +452,23 @@ pub fn draw_field(w: *g.Window, f: *Field, box: g.Rect, face: *g.Face, pixels: i
     f.box = box
     if box.width == 0 || box.height == 0 { return true }
     let edge = if focused { theme.accent } else { theme.edge }
-    if !theme.transparent && (!g.rounded(w, box, theme.radius, theme.raised) ||
-       !g.stroke(w, box, theme.radius, 1.0, edge)) { return false }
+    var frame = box
+    if !theme.transparent {
+        if theme.controls.field == FieldPlate {
+            var style = theme
+            if focused { style.outline = edge }
+            if !plates.plate(w, box, style, theme.raised, false) { return false }
+            frame = plates.key_content(box, style, false)
+        } else if theme.controls.field == FieldUnderline {
+            let height = if focused && box.height > 1 { 2 } else { 1 }
+            let rule = g.rect(box.x, box.y + box.height - height, box.width, height)
+            if !plates.paint_fill(w, box, 0, theme, theme.raised) || !g.fill(w, rule, edge) { return false }
+        } else if !plates.paint_fill(w, box, theme.radius, theme, theme.raised) ||
+                  !g.stroke(w, box, theme.radius, 1.0, edge) { return false }
+    }
     let pad = if theme.transparent { 0 } else { theme.pad }
     if pad < 0 || pad > 1048576 || box.width < 2 * pad + 2 { return true }
-    let area = g.rect(box.x + pad, box.y, box.width - 2 * pad, box.height)
+    let area = g.rect(frame.x + pad, frame.y, frame.width - 2 * pad, frame.height)
     if !g.clip(w, area) { return false }
     let temp = mem.arena()
     let text = display_text(temp, f, focused, hint)

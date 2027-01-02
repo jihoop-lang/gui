@@ -1,0 +1,146 @@
+import "../theme.jhp" as th
+import "../widgets.jhp" as ui
+import std.arena as mem
+import std.build { Context, write, mkdir, replace_file }
+import std.testing { expect, expect_equal }
+import std.string { to_c, from_c }
+import std.json
+import std.text { join }
+
+// A shared pack may change both the starting preset and the component
+// geometry per application. Options stay private to their owner.
+pub fn test_profile() {
+    let a = mem.arena()
+    defer mem.release(a)
+    let doc = `{
+        "base":"iris","name":"Shared","font":"ui.ttf","mono_font":"/code.ttf",
+        "colors":{"red":"#f05","accent":"#03549a"},"curve":"linear",
+        "controls":{"field":"underline","raised_tabs":true,"highlight":true},
+        "gradients":{"raised":["#FfF","#ffeebb"]},
+        "apps":{"jem":{"panel":"left"},"jterm":{"panel":"bottom"}},
+        "overrides":{
+            "jem":{"metrics":{"radius":7,"depth":4},"controls":{"field":"plate","flat_panels":true}},
+            "jterm":{"base":"light","colors":{"red":"#000"},"controls":{"highlight":false,"accent_thumb":true,"underline":true}}
+        }
+    }`
+    var editor = th.light()
+    var terminal = th.iris()
+    expect_equal(th.parse(a, doc, "jem", "/pack", &editor), "")
+    expect_equal(th.parse(a, doc, "jterm", "/pack", &terminal), "")
+    expect_equal(editor.name, "Shared")
+    expect_equal(editor.style.controls.field, th.FieldPlate)
+    expect(editor.style.controls.raised_tabs && editor.style.controls.flat_panels)
+    expect(editor.style.controls.highlight && !editor.style.controls.accent_thumb)
+    expect_equal(editor.style.depth, 4)
+    expect_equal(editor.style.radius, 7)
+    expect_equal(editor.style.curve, ui.Linear)
+    expect_equal(editor.style.text, ui.dark().text)
+    expect_equal(editor.red, 0xff0055)
+    expect_equal(editor.style.accent, 0x03549a)
+    expect_equal(editor.style.gradients.raised.top, 0xffffff)
+    expect_equal(terminal.style.gradients.raised.bottom, 0xffeebb)
+    expect_equal(terminal.style.controls.field, ui.FieldUnderline)
+    expect(terminal.style.controls.raised_tabs && !terminal.style.controls.flat_panels)
+    expect(!terminal.style.controls.highlight && terminal.style.controls.accent_thumb)
+    expect(terminal.style.controls.underline && !editor.style.controls.underline)
+    expect_equal(terminal.style.curve, ui.Linear)
+    expect(terminal.light && terminal.red == 0)
+    expect_equal(editor.font, "/pack/ui.ttf")
+    expect_equal(terminal.mono_font, "/code.ttf")
+    expect_equal(str(from_c(json.get(editor.options, "panel"))), "left")
+    expect_equal(str(from_c(json.get(terminal.options, "panel"))), "bottom")
+}
+
+// Fail before replacing any value or borrowing strings from a failed candidate.
+pub fn test_invalid() {
+    let a = mem.arena()
+    defer mem.release(a)
+    var active = th.light()
+    for invalid in [`{"controls":{"field":"wrong"}}`, `{"controls":{"highlight":1}}`,
+        `{"controls":{"wrong":true}}`, `{"controls":{"raised_tabs":false,"raised_tabs":true}}`,
+        "", "[]", "{", "{\"base\":\"unknown\"}", "{\"name\":\"a\",\"name\":\"b\"}",
+        "{\"colors\":{\"text\":\"#ggg\"}}", "{\"metrics\":{\"depth\":-1}}",
+        "{\"metrics\":{\"pad\":1.5}}", "{\"metrics\":{\"row_height\":\"30\"}}",
+        "{\"icons\":{\"Terminal\":\"\"}}", "{\"icons\":{\"terminal\":\"a.png\"}}",
+        "{\"gradients\":{\"accent\":[\"#fff\"]}}", "{\"apps\":{\"jem\":null}}",
+        "{\"overrides\":{\"jem\":{\"overrides\":{}}}}", "{\"base\":\"light\",\"oops\":true}"] {
+        expect(th.parse(a, invalid, "jem", ".", &active).len > 0)
+        expect_equal(active.style, ui.light())
+        expect_equal(active.name, "light")
+    }
+    expect_equal(th.rgb("fff"), -1)
+    expect_equal(th.rgb("#000"), 0)
+    expect_equal(th.rgb("#FF0080"), 0xff0080)
+}
+
+pub fn test_resolution(ctx: *Context) {
+    let a = ctx.mem
+    let root = format(a, f"{ctx.tmp}/config")
+    var env: [4]*u8 = [to_c(a, format(a, f"XDG_CONFIG_HOME={root}")), "JEM_THEME=custom", "GUI_THEME=light", null]
+    let dir = format(a, f"{root}/gui/themes/custom")
+    mkdir(ctx, dir)
+    mkdir(ctx, format(a, f"{root}/jterm"))
+    write(ctx, format(a, f"{dir}/theme.json"), "{\"name\":\"Local\",\"icons\":{\"Search\":\"loupe.png\"}}")
+    write(ctx, format(a, f"{root}/gui/theme.json"), "{\"theme\":\"custom\"}")
+    write(ctx, format(a, f"{root}/jterm/theme.json"), "{\"theme\":\"iris\"}")
+    var p = th.light()
+    expect_equal(th.load(a, &env[0], "jem", "iris", &p), "")
+    expect_equal(p.name, "iris")
+    expect_equal(th.load(a, &env[0], "jem", "", &p), "")
+    expect_equal(p.name, "Local")
+    expect_equal(th.load(a, &env[0], "jterm", "", &p), "")
+    expect_equal(p.name, "iris")
+    expect_equal(th.load(a, &env[0], "jwc", "", &p), "")
+    expect_equal(p.name, "light")
+    env[2] = null
+    expect_equal(th.load(a, &env[0], "gui", "", &p), "")
+    expect_equal(p.name, "Local")
+    expect_equal(p.directory, dir)
+    expect_equal(th.asset(a, &p, "loupe.png"), format(a, f"{dir}/loupe.png"))
+    replace_file(ctx, format(a, f"{dir}/theme.json"), "{\"theme\":\"custom\"}")
+    expect(th.load(a, &env[0], "gui", "", &p).len > 0)
+    expect_equal(p.name, "Local")
+    expect_equal(th.load(a, null, "gui", "", &p), "")
+    expect_equal(p.name, "iris")
+}
+
+pub fn test_icon_overrides() {
+    let a = mem.arena()
+    defer mem.release(a)
+    let source = join(a, [
+            "{\"icons\":{\"Close\":\"common.png\",\"Search\":\"find.png\"},",
+            "\"overrides\":{\"jem\":{\"icons\":{\"Close\":\"editor.png\"}}}}"
+        ], "")
+    var p = th.iris()
+    expect_equal(th.parse(a, source, "jem", "here", &p), "")
+    expect_equal(str(from_c(json.get(p.icons, "Close"))), "editor.png")
+    expect_equal(str(from_c(json.get(p.icons, "Search"))), "find.png")
+    expect_equal(th.parse(a, source, "jterm", "here", &p), "")
+    expect_equal(str(from_c(json.get(p.icons, "Close"))), "common.png")
+}
+
+// A pack cannot turn a malformed part into a partially applied style.
+pub fn test_parts() {
+    let a = mem.arena()
+    defer mem.release(a)
+    var p = th.light()
+    let source = `{"parts":{"a":{"layers":[],"ink":"#000"},"b":{"layers":[{"fill":"text"}]}},
+        "overrides":{"edit":{"parts":{"a":{"layers":[{"fill":"accent","when":"!disabled"}]}}}}}`
+    expect_equal(th.parse(a, source, "edit", "", &p), "")
+    expect_equal(p.parts.name, "a")
+    expect_equal(p.parts.layers.len, 1)
+    let prev = p.parts
+    for bad in [
+        `{"parts":[]}`, `{"parts":{"button":{}}}`, `{"parts":{"x":{"ink":"wrong","layers":[]}}}`,
+        `{"parts":{"x":{"layers":[],"inset":[-1,0,0,1]}}}`, `{"parts":{"x":{"layers":[{"fill":"#d00","size":2}]}}}`,
+        `{"parts":{"x":{"layers":[{"fill":"text","when":"release"}]}}}`,
+        `{"parts":{"x":{"layers":[{"fill":["#fff","error"]}]}}}`,
+        `{"parts":{"x":{"layers":[{"fill":"text","edge":"right"}]}}}`,
+        `{"parts":{"x":{"layers":[{"fill":"accent","path":[[0,0],[1,1001]],"stroke":1}]}}}`,
+        `{"parts":{"x":{"layers":[{"fill":"text","opacity":101}]}}}`,
+        `{"parts":{"x":{"layers":[],"layers":[]}}}`, `{"parts":{"x":{"layers":[]},"x":{"layers":[]}}}`
+    ] {
+        expect(th.parse(a, bad, "edit", "", &p).len > 0)
+        expect(p.parts == prev)
+    }
+}

@@ -7,7 +7,8 @@ struct Appearance {
     focused: bool, keyboard: bool, pressed: bool, hovered: bool, fade: i64
     row: Item, selected: bool, offset: i64, height: i64, count: i64
     input: str, pending: str, cursor: i64, anchor: i64, begin: i64, end: i64
-    image: i64, version: i64, dynamic: bool
+    image: i64, version: i64, dynamic: bool, travel: i64
+    role: str, style: Theme, matrix: fx.Transform, custom_skin: bool
 }
 
 struct Visual { data: Appearance, next: *Visual }
@@ -20,9 +21,9 @@ fn saved(f: *Frame, text: str) -> str {
 fn describe(s: *State, x: i64, y: i64) -> Info {
     var v = s.current.last
     while v != null {
-        if g.contains(v.clip, x, y) {
-            return Info { found: true, kind: v.kind, id: v.id, item: item_at(v, x, y), depth: v.depth,
-                          bounds: v.bounds, clip: v.clip, focused: v.id != 0 && v.id == s.focus && s.active,
+        if covers(v, x, y) {
+            return Info { found: true, kind: v.kind, id: v.id, item: row_at(v, x, y), depth: v.depth,
+                          bounds: screen_bounds(v), clip: screen_clip(v), focused: v.id != 0 && v.id == s.focus && s.active,
                           enabled: !v.disabled && (s.current.popup == null || v.modal) }
         }
         v = v.prev
@@ -78,6 +79,19 @@ fn record(f: *Frame, a: Appearance) {
     if before != null { f.cursor = before.next }
 }
 
+fn appearance(v: *View, a: *Appearance) {
+    a.style = *v.style
+    if v.plane != null {
+        a.matrix = v.plane.matrix
+        a.clip = visible_box(v, a.clip)
+    }
+    if v.renderer != null {
+        a.custom_skin = true
+        a.dynamic = !v.versioned
+        a.version = v.version
+    }
+}
+
 fn record_rows(s: *State, v: *View) {
     let f = &s.current
     let range = visible_rows(v)
@@ -97,6 +111,7 @@ fn record_rows(s: *State, v: *View) {
         a.pixels = v.pixels
         a.hovered = s.hover.view == v.id && s.hover.item == a.row.id
         a.pressed = s.press.view == v.id && s.press.item == a.row.id
+        appearance(v, &a)
         record(f, a)
     }
 }
@@ -111,6 +126,7 @@ fn record_view(s: *State, v: *View) {
     a.id = v.id
     a.bounds = if v.kind == Split { v.divider } else { v.bounds }
     a.clip = g.intersect(v.clip, a.bounds)
+    a.role = saved(f, v.role)
     a.text = saved(f, v.text)
     a.symbol = v.symbol
     a.pad = v.pad
@@ -121,14 +137,19 @@ fn record_view(s: *State, v: *View) {
     a.disabled = v.disabled
     a.focused = s.active && v.id != 0 && v.id == s.focus
     a.keyboard = a.focused && s.keyboard
+    if parts.has_parts(s.window) {
+        a.hovered = v.id != 0 && s.hover.view == v.id
+        a.pressed = v.id != 0 && s.press.view == v.id
+    }
     if collection(v) || v.kind == Scroll {
         a.offset = v.offset
         a.height = max_scroll(v)
         a.count = v.rows.len
     } else {
         a.pressed = v.id != 0 && s.press.view == v.id
-        a.hovered = v.id != 0 && s.hover.view == v.id && a.pressed
+        a.hovered = a.hovered || (v.id != 0 && s.hover.view == v.id && (a.pressed || v.renderer != null))
         a.fade = sample(&v.fade, s.clock)
+        a.travel = sample(&v.depression, s.clock)
     }
     if v.kind == Input {
         let field = v.field
@@ -144,6 +165,7 @@ fn record_view(s: *State, v: *View) {
         a.dynamic = !v.versioned
         a.version = v.version
     }
+    appearance(v, &a)
     record(f, a)
     if collection(v) { record_rows(s, v) }
 }
@@ -155,6 +177,9 @@ fn capture(s: *State) {
     f.recorded = true
     f.overlay = s.inspect
     f.theme = s.theme
+    f.icon_version = icon_version(s.window)
+    f.regular = s.regular
+    f.bold = s.bold
     f.scale = if s.window == null { 120 } else { s.window.scale }
     f.changes.count = 0
     f.first_record = null
@@ -169,7 +194,8 @@ fn capture(s: *State) {
         changed(f, &f.cursor.data)
         f.cursor = f.cursor.next
     }
-    if f.incomplete || old.incomplete || !old.recorded || old.theme != f.theme || old.scale != f.scale || old.root.clip != f.root.clip {
+    if f.incomplete || old.incomplete || !old.recorded || old.theme != f.theme || old.regular != f.regular ||
+       old.bold != f.bold || old.icon_version != f.icon_version || old.scale != f.scale || old.root.clip != f.root.clip {
         f.changes.count = 0
         if old.recorded { mark(f, 0, 0, old.root.clip) }
         mark(f, 0, 0, f.root.clip)

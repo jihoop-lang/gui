@@ -1,0 +1,285 @@
+// A profile is loaded into caller-owned storage. Keep the old arena alive
+// until the new document, application options and assets have all passed
+// validation. No code or commands are evaluated when loading a theme.
+import "../widgets/style.jhp" as ui
+import "../widgets/animation.jhp" as motion
+import "../icons.jhp" as icons
+import "../src/parts.jhp" as rules
+import "../design.jhp" as d
+import std.arena as mem
+import std.env
+import std.file
+import std.json
+import std.path
+import std.text
+import std.bytes { ascii_lower }
+import std.result { Ok, Err }
+import std.string { to_c, view, from_c }
+import libjihoop.linux { os_file_info }
+
+pub struct Profile {
+    style: ui.Theme, name: str, light: bool
+    quiet: i64, red: i64, green: i64, yellow: i64, blue: i64, violet: i64, cyan: i64
+    font: str, mono_font: str, directory: str, options: *json.Value, icons: *json.Value, parts: *rules.Rule
+}
+
+pub fn iris() -> Profile {
+    Profile { style: ui.dark(), name: "iris", light: false, quiet: d.QUIET, red: d.RED,
+        green: d.GREEN, yellow: d.YELLOW, blue: d.BLUE, violet: d.VIOLET, cyan: d.CYAN,
+        font: "", mono_font: "", directory: "", options: null, icons: null, parts: null }
+}
+
+pub fn light() -> Profile {
+    Profile { style: ui.light(), name: "light", light: true, quiet: 0x717b8e, red: d.LIGHT_RED,
+        green: d.LIGHT_GREEN, yellow: d.LIGHT_YELLOW, blue: 0x2e639c, violet: 0x7549a0, cyan: 0x06717c,
+        font: "", mono_font: "", directory: "", options: null, icons: null, parts: null }
+}
+
+fn builtin(name: str, dst: *Profile) -> bool {
+    if name == "iris" { *dst = iris() }
+    else if name == "light" { *dst = light() }
+    else { return false }
+    true
+}
+
+// Parse a display color without conflating black with a malformed value.
+pub fn rgb(value: str) -> i64 {
+    if (value.len != 4 && value.len != 7) || value[0] != '#' { return -1 }
+    var result = 0
+    for i in 1..value.len {
+        let c = ascii_lower(value[i])
+        var digit = 0
+        if c >= '0' && c <= '9' { digit = c as i64 - 48 }
+        else if c >= 'a' && c <= 'f' { digit = c as i64 - 87 }
+        else { return -1 }
+        result = if value.len == 4 { result * 256 + digit * 17 } else { result * 16 + digit }
+    }
+    result
+}
+
+fn color(p: *Profile, key: str) -> *i64 {
+    let s = &p.style
+    if key == "background" { return &s.background }
+    if key == "surface" { return &s.surface }
+    if key == "raised" { return &s.raised }
+    if key == "hover" { return &s.hover }
+    if key == "selected" { return &s.selected }
+    if key == "text" { return &s.text }
+    if key == "muted" { return &s.muted }
+    if key == "edge" { return &s.edge }
+    if key == "accent" { return &s.accent }
+    if key == "on_accent" { return &s.on_accent }
+    if key == "outline" { return &s.outline }
+    if key == "ring" { return &s.ring }
+    if key == "shadow" { return &s.shadow }
+    if key == "quiet" { return &p.quiet }
+    if key == "red" { return &p.red }
+    if key == "green" { return &p.green }
+    if key == "yellow" { return &p.yellow }
+    if key == "blue" { return &p.blue }
+    if key == "violet" { return &p.violet }
+    if key == "cyan" { return &p.cyan }
+    null
+}
+
+fn metric(s: *ui.Theme, key: str, value: i64) -> bool {
+    if value < 0 { return false }
+    if key == "radius" && value <= 512 { s.radius = value }
+    else if key == "pad" && value <= 256 { s.pad = value }
+    else if key == "gap" && value <= 256 { s.gap = value }
+    else if key == "font_size" && value >= 6 && value <= 96 { s.font_size = value }
+    else if key == "row_height" && value >= 12 && value <= 512 { s.row_height = value }
+    else if key == "border_width" && value <= 16 { s.border_width = value }
+    else if key == "ring_width" && value <= 16 { s.ring_width = value }
+    else if key == "depth" && value <= 32 { s.depth = value }
+    else if key == "motion_ms" && value <= 5000 { s.motion_ms = value }
+    else { return false }
+    true
+}
+
+fn string_value(v: *json.Value) -> str {
+    let word = json.text(v)
+    if word == null || v.size > 4095 { return "" }
+    for ch in str(word) { if ch < 32 || ch == 127 { return "" } }
+    str(word)
+}
+
+pub fn asset(a: *mem.Arena, profile: *Profile, name: str) -> str {
+    if name.len == 0 || name.len > 4095 { return "" }
+    let base = to_c(a, profile.directory)
+    let file = to_c(a, name)
+    if base == null || file == null { return "" }
+    str(from_c(path.join(a, base, file)))
+}
+
+fn gradient(t: *ui.Theme, key: str, value: *json.Value) -> bool {
+    if value.kind != json.ARRAY || value.first == null || value.first.next == null ||
+        value.first.next.next != null { return false }
+    let top = rgb(string_value(value.first))
+    let bottom = rgb(string_value(value.first.next))
+    if top < 0 || bottom < 0 { return false }
+    let shade = ui.Gradient { top, bottom, enabled: true }
+    if key == "background" { t.gradients.background = shade }
+    else if key == "surface" { t.gradients.surface = shade }
+    else if key == "raised" { t.gradients.raised = shade }
+    else if key == "accent" { t.gradients.accent = shade }
+    else if key == "selected" { t.gradients.selected = shade }
+    else if key == "hover" { t.gradients.hover = shade }
+    else { return false }
+    true
+}
+
+fn control(c: *ui.Controls, key: str, obj: *json.Value, node: *json.Value) -> bool {
+    if key == "field" {
+        let value = string_value(node)
+        if value == "outline" { c.field = ui.FieldOutline }
+        else if value == "underline" { c.field = ui.FieldUnderline }
+        else if value == "plate" { c.field = ui.FieldPlate }
+        else { return false }
+        return true
+    }
+    if node.kind != json.BOOLEAN { return false }
+    let on = json.enabled(obj, node.key)
+    if key == "underline" { c.underline = on }
+    else if key == "flat_panels" { c.flat_panels = on }
+    else if key == "raised_tabs" { c.raised_tabs = on }
+    else if key == "accent_thumb" { c.accent_thumb = on }
+    else if key == "highlight" { c.highlight = on }
+    else { return false }
+    true
+}
+
+fn section(a: *mem.Arena, p: *Profile, key: str, node: *json.Value, app: str) -> str {
+    if node.kind != json.OBJECT { return format(a, f"{key} must be an object") }
+    for child in json.children(node) {
+        let label = str(from_c(child.key))
+        if child != json.field(node, child.key) { return format(a, f"duplicate {key}.{label}") }
+        if key == "colors" {
+            let slot = color(p, label)
+            if slot == null { return format(a, f"unknown color '{label}'") }
+            let value = rgb(string_value(child))
+            if value < 0 { return format(a, f"expected #RGB or #RRGGBB in colors.{label}") }
+            *slot = value
+        } else if key == "controls" {
+            if !control(&p.style.controls, label, node, child) {
+                return format(a, f"unknown control option or invalid value in controls.{label}")
+            }
+        } else if key == "metrics" {
+            if !metric(&p.style, label, json.integer(child)) {
+                return format(a, f"unknown metric or invalid value in metrics.{label}")
+            }
+        } else if key == "gradients" {
+            if !gradient(&p.style, label, child) {
+                return format(a, f"expected two colors and a known role in gradients.{label}")
+            }
+        } else if key == "icons" {
+            if icons.index(label) < 0 || string_value(child).len == 0 { return format(a, f"invalid icons.{label}") }
+        } else if key == "apps" {
+            if child.kind != json.OBJECT { return format(a, f"apps.{label} must be an object") }
+            if label == app { p.options = child }
+        }
+    }
+    ""
+}
+
+// Merge individual symbols so overriding one application icon preserves
+// the remaining shared icons. Neither input JSON object is modified.
+fn icon_overrides(a: *mem.Arena, shared: *json.Value, local: *json.Value) -> *json.Value {
+    if shared == null { return local }
+    let result = mem.alloc_one(json.Value, a)
+    *result = *local
+    for item in json.children(shared) {
+        if json.field(local, item.key) != null { continue }
+        let copy = mem.alloc_one(json.Value, a)
+        *copy = *item
+        copy.next = result.first
+        result.first = copy
+    }
+    result
+}
+
+include "rules.jhp"
+
+fn fields(a: *mem.Arena, root: *json.Value, app: str, next: *Profile, shared: bool) -> str {
+    for child in json.children(root) {
+        let key = str(from_c(child.key))
+        if child != json.field(root, child.key) { return format(a, f"duplicate theme key '{key}'") }
+        if key == "base" || (shared && key == "overrides") { continue }
+        if key == "colors" || key == "controls" || key == "metrics" || key == "gradients" || (shared && key == "apps") || key == "icons" {
+            let err = section(a, next, key, child, app)
+            if err.len != 0 { return err }
+            if key == "icons" { next.icons = icon_overrides(a, next.icons, child) }
+        } else if key == "parts" {
+            let issue = read_parts(a, child, next)
+            if issue.len != 0 { return issue }
+        } else if key == "light" {
+            if child.kind != json.BOOLEAN { return "light must be a boolean" }
+            next.light = json.enabled(root, child.key)
+        } else if key == "curve" {
+            let value = string_value(child)
+            if value == "linear" { next.style.curve = motion.Linear }
+            else if value == "smooth" { next.style.curve = motion.Smooth }
+            else if value == "ease-out" { next.style.curve = motion.EaseOut }
+            else if value == "spring" { next.style.curve = motion.Spring }
+            else { return "curve must be linear, smooth, ease-out or spring" }
+        } else if key == "name" {
+            next.name = string_value(child)
+            if next.name.len == 0 || next.name.len > 128 { return "expected a theme name of 1 to 128 bytes" }
+        } else if key == "font" || key == "mono_font" {
+            let name = asset(a, next, string_value(child))
+            if name.len == 0 { return format(a, f"invalid path for {key}") }
+            if key == "font" { next.font = name } else { next.mono_font = name }
+        } else { return format(a, f"unknown theme key '{key}'") }
+    }
+    ""
+}
+
+// The application can choose its own starting preset. Shared values still
+// apply on top of it, followed by the application's individual overrides.
+fn parse_object(a: *mem.Arena, root: *json.Value, app: str, directory: str, dst: *Profile) -> str {
+    if root.kind != json.OBJECT { return "expected a theme object" }
+    var next = iris()
+    let base = json.field(root, "base")
+    if base != null && !builtin(string_value(base), &next) { return "base must be iris or light" }
+    let variants = json.field(root, "overrides")
+    var local: *json.Value = null
+    if variants != null {
+        if variants.kind != json.OBJECT { return "overrides must be an object" }
+        for item in json.children(variants) {
+            let name = str(from_c(item.key))
+            if item != json.field(variants, item.key) { return format(a, f"duplicate overrides.{name}") }
+            if item.kind != json.OBJECT { return format(a, f"overrides.{name} must be an object") }
+            if name == app { local = item }
+        }
+        let preset = json.field(local, "base")
+        if preset != null && !builtin(string_value(preset), &next) {
+            return format(a, f"invalid base in overrides.{app}")
+        }
+    }
+    next.directory = directory
+    let err = fields(a, root, app, &next, true)
+    if err.len != 0 { return err }
+    if local != null {
+        let reason = fields(a, local, app, &next, false)
+        if reason.len > 0 { return format(a, f"overrides.{app}: {reason}") }
+    }
+    *dst = next
+    ""
+}
+
+pub fn parse(a: *mem.Arena, raw: str, app: str, directory: str, dst: *Profile) -> str {
+    if raw.len > 131072 { return "theme exceeds 128 KiB" }
+    match json.try_decode(a, raw) {
+        Ok(root) => parse_object(a, root, app, directory, dst)
+        Err(issue) => format(a, f"line {issue.line}, column {issue.column}: {issue.message}")
+    }
+}
+
+include "load.jhp"
+
+pub fn load(a: *mem.Arena, entries: **u8, app: str, choice: str, dst: *Profile) -> str {
+    if !valid_name(app) { return "invalid theme application name" }
+    let root = config(a, entries)
+    let selected = if choice.len > 0 { choice } else { select(a, entries, app, root) }
+    read_theme(a, root, app, selected, true, dst)
+}

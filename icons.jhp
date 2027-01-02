@@ -1,11 +1,37 @@
 // Single-color symbols on a sixteen-pixel grid. Canvas applies output
 // scaling, antialiasing and the current clip, including on rounded panels.
 import canvas.api as g
+import "src/window.jhp" { icon_set }
+import "src/image.jhp" { fit_image }
 
 pub type Icon = Add | Close | Terminal | Branch | Buffers | Search |
     Left | Right | Up | Down | File | Folder | Image | Menu | Check |
     Refresh | Settings | Grid | Minimize | Maximize | Restore | More |
     Power | Pin | Minus | Window | Fullscreen | Sun | Moon
+
+// The spelling used in a JSON theme is the public icon constructor.
+pub fn index(name: str) -> i64 {
+    let names = [
+        "Add", "Close", "Terminal", "Branch", "Buffers", "Search",
+        "Left", "Right", "Up", "Down", "File", "Folder",
+        "Image", "Menu", "Check", "Refresh", "Settings", "Grid",
+        "Minimize", "Maximize", "Restore", "More", "Power", "Pin",
+        "Minus", "Window", "Fullscreen", "Sun", "Moon",
+    ]
+    for i, key in names { if name == key { return i } }
+    -1
+}
+
+fn slot(shape: Icon) -> i64 {
+    match shape {
+        Add => 0, Close => 1, Terminal => 2, Branch => 3, Buffers => 4,
+        Search => 5, Left => 6, Right => 7, Up => 8, Down => 9,
+        File => 10, Folder => 11, Image => 12, Menu => 13, Check => 14,
+        Refresh => 15, Settings => 16, Grid => 17, Minimize => 18, Maximize => 19,
+        Restore => 20, More => 21, Power => 22, Pin => 23, Minus => 24,
+        Window => 25, Fullscreen => 26, Sun => 27, Moon => 28,
+    }
+}
 
 struct Pen { w: *g.Window, x: i64, y: i64, ink: i64 }
 
@@ -76,6 +102,15 @@ fn symbol(p: Pen, icon: Icon) -> bool {
 pub fn draw(w: *g.Window, icon: Icon, box: g.Rect, ink: i64) -> bool {
     if !g.bounded(box) { return false }
     if box.width == 0 || box.height == 0 { return true }
+    let set = icon_set(w)
+    let i = slot(icon)
+    if set != null && i >= 0 && i < set.slots.len && set.slots[i].width > 0 {
+        let image = set.slots[i]
+        let size = if box.width < box.height { box.width } else { box.height }
+        let side = if size > 20 { 20 } else { size }
+        let r = g.rect(box.x + (box.width - side)/2, box.y + (box.height - side)/2, side, side)
+        return g.image(w, image, fit_image(image.width, image.height, r))
+    }
     let clipped = box.width < 16 || box.height < 16
     if clipped && !g.clip(w, box) { return false }
     let ok = symbol(Pen { w, x: box.x + (box.width - 16) / 2, y: box.y + (box.height - 16) / 2, ink }, icon)

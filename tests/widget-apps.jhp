@@ -4,7 +4,7 @@ import "../widgets.jhp" as ui
 import "../testing/pixels.jhp" as px
 import "../testing/fixture.jhp" { compile, private_display, validate, portrait }
 import libjihoop.linux { os_create_private, os_close, os_rmdir, os_remove }
-import std.build { Context, command, mkdir, read, set_env, write }
+import std.build { Context, command, mkdir, read, set_env, write, replace_file }
 import std.string { to_c }
 import std.testing { expect, expect_equal }
 
@@ -281,11 +281,13 @@ pub fn test_history_retry(ctx: *Context) {
     ready(w)
     copied(w, restored)
     // Narrow windows keep the forward button as a chevron.
+    // Sample the straight section of the search field. At y = 96 the
+    // antialiased bottom corner can blend the border with its fill.
     way.resize(w, 480, 360)
     way.key(w, "Ctrl+l")
-    color(w, 22, 96, ui.dark().edge)
+    color(w, 22, 88, ui.dark().edge)
     click(w, 78, 28)
-    color(w, 22, 96, ui.dark().accent)
+    color(w, 22, 88, ui.dark().accent)
     copied(w, note)
     way.key(w, "Ctrl+q")
     expect_equal(way.wait(app), 0)
@@ -294,6 +296,7 @@ pub fn test_history_retry(ctx: *Context) {
 
 // A worker-decoded image appears in the saved preview without opening a display.
 pub fn test_snapshot(ctx: *Context) {
+    set_env(ctx, "GUI_THEME", "iris")
     set_env(ctx, "JIHOOP_GUI_ASSETS", format(ctx.mem, f"{ctx.root}/assets"))
     let shot = format(ctx.mem, f"{ctx.tmp}/preview.bmp")
     validate(ctx, [compile(ctx, "examples/main.jhp"), "--files", "--snapshot", shot, "tests/data/rgba.png"])
@@ -381,4 +384,29 @@ pub fn test_orientation(ctx: *Context) {
     expect_equal(px.at(fit, 480, 240, 4), center)
     expect_equal(px.at(fill, 480, 10, 180), center)
     expect(restored == fit)
+}
+
+// Reloading an invalid profile must not close the file browser or clear
+// the user's field. A corrected replacement takes effect in the same window.
+pub fn test_theme_reload(ctx: *Context) {
+    private_display(ctx, false)
+    let bin = compile(ctx, "examples/main.jhp")
+    let path = format(ctx.mem, f"{ctx.tmp}/theme.json")
+    write(ctx, path, "{\"base\":\"iris\"}")
+    let d = way.session(ctx, 1280, 900)
+    let app = way.launch(d, [bin, "--files", "--theme", path, ctx.tmp])
+    let w = way.window(d, "Jihoop Files", app)
+    ready(w)
+    way.text(w, "작업", "", -1, -1)
+    replace_file(ctx, path, "{\"base\":\"light\",\"icons\":{\"Add\":\"missing.png\"}}")
+    action(w, "Shift+F5")
+    color(w, 2, 2, ui.dark().background)
+    replace_file(ctx, path, "{\"base\":\"light\"}")
+    way.key(w, "Shift+F5")
+    color(w, 2, 2, ui.light().background)
+    way.key(w, "Ctrl+a")
+    expect_copy(w, "Ctrl+c", "작업")
+    way.key(w, "Ctrl+q")
+    expect_equal(way.wait(app), 0)
+    way.close(d)
 }

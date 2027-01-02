@@ -1,0 +1,52 @@
+import "../effects.jhp" as fx
+import std.testing { expect, expect_equal }
+
+pub fn test_polygon() {
+    let b = fx.bitmap(10, 8)
+    defer fx.free(b)
+    expect(fx.bitmap(1, 9000) == null)
+    expect(fx.polygon(b, [[-5, -10], [8, -10], [8, 4], [4, 4], [4, 12], [-5, 12]], 0xe24350, 1.0))
+    for y in 0..8 {
+        for x in 0..10 {
+            let pixel = b.pixels + 4 * (10 * y + x)
+            let inside = x < 4 || (x < 8 && y < 4)
+            expect_equal(pixel[3], if inside { 255u8 } else { 0u8 })
+            if inside { expect(pixel[0] == 0xe2 && pixel[1] == 0x43 && pixel[2] == 0x50) }
+        }
+    }
+    let stamp = fx.bitmap(10, 8)
+    defer fx.free(stamp)
+    expect(fx.polygon(stamp, [[0, 0], [8, 0], [0, 8]], 0, 1.0))
+    expect(fx.mask(b, stamp))
+    expect_equal(b.pixels[3], 255u8)
+    expect_equal(b.pixels[7 * 4 + 3], 128u8)
+    expect_equal(b.pixels[4 * (3 * 10 + 6) + 3], 0u8)
+    expect(!fx.polygon(b, [[0, 0], [1, 1]], 0, 1.0))
+    expect(!fx.polygon(b, [[0, 0], [1, 1], [0, 1]], 0, 1.1))
+}
+
+// A fully transparent red pixel contributes no color to a blue edge.
+pub fn test_blur() {
+    let b = fx.bitmap(3, 1)
+    defer fx.free(b)
+    b.pixels[0] = 255
+    b.pixels[6] = 255
+    b.pixels[7] = 255
+    expect(!fx.blur(b, -1))
+    expect(fx.blur(b, 0))
+    expect_equal(b.pixels[0], 255u8)
+    expect(fx.blur(b, 1))
+    for x in 0..3 {
+        let p = b.pixels + x * 4
+        expect(p[0] == 0 && p[1] == 0 && p[2] == 255 && p[3] == 85)
+    }
+    expect(fx.blur(b, 512))
+    expect_equal(b.pixels[3], 85u8)
+}
+
+pub fn test_bezier() {
+    let curve = [[-2, -2], [-2, 2], [2, 2], [2, -2]]
+    expect_equal(fx.bezier(curve, 0.0), [-2, -2])
+    expect_equal(fx.bezier(curve, 0.5), [0, 1])
+    expect_equal(fx.bezier(curve, 1.0), [2, -2])
+}

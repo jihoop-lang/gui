@@ -11,6 +11,7 @@ import std.text { repeat }
 
 // Files chooses PNG for a mixed-case extension and preserves every color from the BMP.
 pub fn test_files_png(ctx: *Context) {
+    set_env(ctx, "GUI_THEME", "iris")
     set_env(ctx, "JIHOOP_GUI_ASSETS", format(ctx.mem, f"{ctx.root}/assets"))
     let bin = compile(ctx, "examples/main.jhp")
     let bmp = format(ctx.mem, f"{ctx.tmp}/files.bmp")
@@ -34,6 +35,7 @@ pub fn test_files_png(ctx: *Context) {
 
 // Both Iris themes render exact backgrounds and rounded panel corners in Files.
 pub fn test_files_iris(ctx: *Context) {
+    set_env(ctx, "GUI_THEME", "iris")
     set_env(ctx, "JIHOOP_GUI_ASSETS", format(ctx.mem, f"{ctx.root}/assets"))
     let bin = compile(ctx, "examples/main.jhp")
     let dark = format(ctx.mem, f"{ctx.tmp}/iris-dark.png")

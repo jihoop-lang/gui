@@ -1,0 +1,96 @@
+// A named part lets an application retain its layout and actions while
+// accepting a replacement background, content rectangle and foreground.
+import "../mod.jhp" as g
+import "../widgets/style.jhp" { Theme }
+import "../src/window.jhp" { icon_set }
+import "../src/parts.jhp" as data
+pub import "../src/parts.jhp" { HOVER, PRESSED, SELECTED, FOCUSED, DISABLED, ACCENT }
+
+pub struct PartPaint { styled: bool, ok: bool, content: g.Rect, ink: i64 }
+
+fn resolve(t: *Theme, value: data.Color) -> i64 {
+    match value {
+        data.Inherit => -1
+        data.Fixed(rgb) => rgb
+        data.Role(i) => {
+            let colors = [t.background, t.surface, t.raised, t.hover, t.selected, t.text, t.muted,
+                t.edge, t.accent, t.on_accent, t.outline, t.ring, t.shadow]
+            if i < 0 || i >= colors.len { -1 } else { colors[i] }
+        }
+    }
+}
+
+fn min(x: i64, y: i64) -> i64 { if x < y { x } else { y } }
+
+fn inset(r: g.Rect, padding: [4]i64) -> g.Rect {
+    let x = min(padding[0], r.width)
+    let y = min(padding[1], r.height)
+    g.rect(r.x + x, r.y + y, r.width - x - min(padding[2], r.width - x),
+        r.height - y - min(padding[3], r.height - y))
+}
+
+fn region(r: g.Rect, side: data.Edge, size: i64) -> g.Rect {
+    let w = min(size, r.width)
+    let h = min(size, r.height)
+    match side {
+        data.Entire => r
+        data.Top => g.rect(r.x, r.y, r.width, h)
+        data.Right => g.rect(r.x + r.width - w, r.y, w, r.height)
+        data.Bottom => g.rect(r.x, r.y + r.height - h, r.width, h)
+        data.Left => g.rect(r.x, r.y, w, r.height)
+    }
+}
+
+fn draw(w: *g.Window, t: *Theme, box: g.Rect, layer: data.Layer) -> bool {
+    let r = region(inset(box, layer.inset), layer.edge, layer.size)
+    if r.width == 0 || r.height == 0 || layer.opacity == 0 { return true }
+    let top = resolve(t, layer.top)
+    if layer.path.len > 0 {
+        var x = r.x
+        var y = r.y
+        for i, point in layer.path {
+            let nx = r.x + (point[0] * (r.width - 1) + 500) / 1000
+            let ny = r.y + (point[1] * (r.height - 1) + 500) / 1000
+            if i != 0 && !g.line(w, x, y, nx, ny, layer.stroke as f32, top) { return false }
+            x = nx
+            y = ny
+        }
+        return true
+    }
+    let alpha = layer.opacity as f32 / 100.0f32
+    let brush = g.Paint { top: g.rgba(top, alpha), bottom: g.rgba(resolve(t, layer.bottom), alpha),
+        stroke: layer.stroke as f32, softness: 0.0 }
+    g.paint(w, r, layer.radius as f32, brush)
+}
+
+pub fn has_parts(w: *g.Window) -> bool {
+    let assets = icon_set(w)
+    assets != null && assets.rules != null
+}
+
+pub fn part(w: *g.Window, name: str, box: g.Rect, style: Theme, flags: i64) -> PartPaint {
+    var p = PartPaint { styled: false, ok: true, content: box, ink: -1 }
+    let assets = icon_set(w)
+    if assets == null || name.len == 0 { return p }
+    var rule = assets.rules
+    while rule != null && rule.name != name { rule = rule.next }
+    if rule == null { return p }
+    p.styled = true
+    var local = style
+    if !g.bounded(box) { p.ok = false; return p }
+    p.content = inset(box, rule.inset)
+    p.ink = resolve(&local, rule.ink[0])
+    for i, key in [ACCENT, FOCUSED, SELECTED, HOVER, PRESSED, DISABLED] {
+        if (key & flags) == 0 { continue }
+        let color = resolve(&local, rule.ink[i + 1])
+        if color >= 0 { p.ink = color }
+    }
+    if box.width == 0 || box.height == 0 || rule.layers.len == 0 { return p }
+    if !g.clip(w, box) { p.ok = false; return p }
+    for layer in rule.layers {
+        if (layer.require & flags) != layer.require || (layer.exclude & flags) != 0 { continue }
+        if !draw(w, &local, box, layer) { p.ok = false; break }
+    }
+    if !g.unclip(w) { p.ok = false }
+    p
+}

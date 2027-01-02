@@ -8,7 +8,8 @@ import canvas.atlas { mask }
 import std.arena as mem
 import std.bytes { equal, length }
 import std.env
-import libjihoop.linux { os_readlink }
+import std.string { to_c, from_c }
+import libjihoop.linux { os_readlink, os_file_info, OS_REGULAR }
 
 pub struct Label {
     owner: *Window, arena: *mem.Arena, face: *font.Face, source: *u8
@@ -19,6 +20,33 @@ pub struct Label {
 pub fn load_font(w: *Window, path: *u8) -> *font.Face {
     if w == null || w.arena == null || path == null { return null }
     font.load(w.arena, path, 0)
+}
+
+// Keep references from labels and glyphs valid across live profile changes.
+// Replaced files get a fresh face. Failed reads do not occupy window memory.
+pub fn cached_font(w: *Window, path: *u8) -> *font.Face {
+    if w == null || w.arena == null || path == null || path[0] == 0 { return null }
+    let t = cache(w)
+    if t == null { return null }
+    let st = os_file_info(path, true)
+    if st.status != 0 || st.kind != OS_REGULAR { return null }
+    let a = mem.arena()
+    defer mem.release(a)
+    let key = format(a, f"{st.device}:{st.inode}:{st.size}:{st.mtime_ns}")
+    var entry = t.fonts
+    while entry != null {
+        if entry.directory == null && str(from_c(entry.name)) == key { return entry.face }
+        entry = entry.next
+    }
+    let face = font.load(a, path, 0)
+    if face == null { return null }
+    entry = mem.alloc_one(CachedFace, a)
+    entry.name = to_c(a, key)
+    entry.face = face
+    entry.next = t.fonts
+    mem.absorb(w.arena, a)
+    t.fonts = entry
+    face
 }
 
 // Look beside a package's out/ directory, including the sibling gui checkout
@@ -49,7 +77,7 @@ fn cached(w: *Window, entries: **u8, name: *u8) -> *font.Face {
     let directory = if custom == null { "" } else { custom }
     var entry = t.fonts
     while entry != null {
-        if equal(name, entry.name) && equal(directory, entry.directory) { return entry.face }
+        if entry.directory != null && equal(name, entry.name) && equal(directory, entry.directory) { return entry.face }
         entry = entry.next
     }
     let face = asset(w, directory, name)

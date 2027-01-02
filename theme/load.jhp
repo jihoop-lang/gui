@@ -1,0 +1,68 @@
+// Look only in explicit paths and the user's configuration directory.
+fn setting(entries: **u8, key: *u8) -> str {
+    let value = env.nonempty(entries, key)
+    if value == null { "" } else { str(value) }
+}
+
+fn config(a: *mem.Arena, entries: **u8) -> str {
+    let xdg = setting(entries, "XDG_CONFIG_HOME")
+    if text.starts_with(xdg, "/") { return xdg }
+    let home = setting(entries, "HOME")
+    if text.starts_with(home, "/") { format(a, f"{home}/.config") } else { "" }
+}
+
+fn valid_name(name: str) -> bool {
+    if name.len < 1 || name.len > 128 || name == "." || name == ".." { return false }
+    for c in name { if c < 32 || c == 127 || c == '/' { return false } }
+    true
+}
+
+fn select(a: *mem.Arena, entries: **u8, app: str, root: str) -> str {
+    let key = mem.buffer(a)
+    for c in app {
+        let ch = c as i64
+        mem.push(key, if c >= 'a' && c <= 'z' { ch - 32 } else if c == '-' { 95 } else { ch })
+    }
+    mem.append_string(key, "_THEME")
+    let choice = setting(entries, mem.as_c_string(key))
+    if choice.len != 0 { return choice }
+    if root.len != 0 && app != "gui" {
+        let candidate = format(a, f"{root}/{app}/theme.json")
+        if os_file_info(to_c(a, candidate), false).status != -2 { return candidate }
+    }
+    let shared = setting(entries, "GUI_THEME")
+    if shared.len != 0 { return shared }
+    if root.len != 0 {
+        let candidate = format(a, f"{root}/gui/theme.json")
+        if os_file_info(to_c(a, candidate), false).status != -2 { return candidate }
+    }
+    "iris"
+}
+
+fn read_theme(a: *mem.Arena, root: str, app: str, choice: str, selector: bool, dst: *Profile) -> str {
+    if builtin(choice, dst) { return "" }
+    var name = choice
+    if !text.contains(choice, "/") && !text.ends_with(choice, ".json") {
+        if !valid_name(choice) || root.len == 0 { return "expected an installed theme name or JSON path" }
+        name = format(a, f"{root}/gui/themes/{choice}/theme.json")
+    }
+    let filename = to_c(a, name)
+    if filename == null || name.len > 4095 { return "invalid theme path" }
+    let data = file.read(a, filename, 131072)
+    if data == null { return format(a, f"cannot read theme '{name}' (expected a regular file up to 128 KiB)") }
+    match json.try_decode(a, str(view(data))) {
+        Err(issue) => format(a, f"{name}:{issue.line}:{issue.column}: {issue.message}")
+        Ok(doc) => {
+            let ref = json.field(doc, "theme")
+            if ref != null {
+                let selected = string_value(ref)
+                if !selector || ref != doc.first || ref.next != null || !valid_name(selected) || text.ends_with(selected, ".json") {
+                    return format(a, f"{name}: theme must be a single preset or installed theme name")
+                }
+                return read_theme(a, root, app, selected, false, dst)
+            }
+            let reason = parse_object(a, doc, app, str(from_c(path.dir(a, filename))), dst)
+            if reason.len != 0 { format(a, f"{name}: {reason}") } else { "" }
+        }
+    }
+}

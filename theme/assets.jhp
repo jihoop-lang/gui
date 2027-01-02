@@ -1,0 +1,88 @@
+import "../mod.jhp" as g
+import "../font/mod.jhp" as font
+import "../src/window.jhp" { icon_set, replace_icons }
+pub import "../src/window.jhp" { IconSet }
+import "../icons.jhp" as symbols
+import "profile.jhp" { Profile, asset }
+import "../src/parts.jhp" as parts
+import image as codec
+import std.arena as mem
+import std.json
+import std.string { to_c, from_c }
+
+pub fn release_icons(w: *g.Window, set: *IconSet) {
+    if set == null { return }
+    for img in set.slots {
+        if img.width > 0 { g.free_image(w, img) }
+    }
+    *set = zeroed(IconSet)
+}
+
+// Stage textures and a copy of the part rules without changing the window.
+// Keep the arena alive until apply_icons copies the rules to the window.
+pub fn prepare_icons(a: *mem.Arena, w: *g.Window, p: *Profile, dst: *IconSet) -> str {
+    if icon_set(w) == null { return "expected a GUI window for the icon set" }
+    var next = zeroed(IconSet)
+    for field in json.children(p.icons) {
+        let name = str(from_c(field.key))
+        let i = symbols.index(name)
+        let value = json.text(field)
+        if i < 0 || i >= next.slots.len || value == null {
+            release_icons(w, &next)
+            return format(a, f"invalid icons.{name}")
+        }
+        let path = asset(a, p, str(value))
+        let b = codec.load_limited(to_c(a, path), 512 * 512)
+        if b != null {
+            next.slots[i] = g.image_rgba(w, b.width, b.height, b.pixels, b.width * b.height * 4)
+            codec.free(b)
+        }
+        if next.slots[i].width == 0 {
+            release_icons(w, &next)
+            return format(a, f"cannot load icons.{name} from {path}")
+        }
+    }
+    next.rules = parts.copy(a, p.parts)
+    release_icons(w, dst)
+    *dst = next
+    ""
+}
+
+// Transfer only at the same commit point as the host's other assets.
+pub fn apply_icons(w: *g.Window, next: *IconSet) {
+    let current = icon_set(w)
+    if current == null || next == null { return }
+    release_icons(w, current)
+    replace_icons(w, next)
+}
+
+// A tool can check external files without a running display or a GPU.
+pub fn check_assets(a: *mem.Arena, p: *Profile) -> str {
+    for name in [p.font, p.mono_font] {
+        if name.len == 0 { continue }
+        let scratch = mem.arena()
+        let face = font.load(scratch, to_c(scratch, name), 0)
+        let ok = face != null
+        mem.release(scratch)
+        if !ok { return format(a, f"cannot load font '{name}'") }
+    }
+    for field in json.children(p.icons) {
+        let name = str(from_c(field.key))
+        let value = json.text(field)
+        if value == null { return format(a, f"invalid icons.{name}") }
+        let path = asset(a, p, str(value))
+        let b = codec.load_limited(to_c(a, path), 512 * 512)
+        if b == null { return format(a, f"cannot load icons.{name} from {path}") }
+        codec.free(b)
+    }
+    ""
+}
+
+// Decode under the same limits as gui.load_image without a Vulkan device.
+pub fn check_image(path: *u8) -> bool {
+    if path == null { return false }
+    let img = codec.load(path)
+    if img == null { return false }
+    codec.free(img)
+    true
+}

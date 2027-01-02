@@ -4,4 +4,6 @@ pub import "widgets/style.jhp" *
 pub import "widgets/field.jhp" *
 pub import "widgets/animation.jhp" *
 pub import "widgets/view.jhp" *
+pub import "widgets/drag.jhp" *
+pub import "widgets/profile.jhp" *
 pub import "widgets/app.jhp" { run, run_app }

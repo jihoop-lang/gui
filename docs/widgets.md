@@ -22,7 +22,8 @@ gui --files --light --snapshot files-light.png .
 ```
 
 The default Iris theme is dark. Use `--light` to start with the matching
-light theme, including offscreen captures.
+light theme, including offscreen captures. Use `--theme` to choose a
+[preset or theme pack](themes.md). Press Shift+F5 to reread the selected pack.
 
 The browser reads files without changing them. In chooser mode,
 `--pick` writes the selected regular file's absolute path and a newline
@@ -129,6 +130,8 @@ one tree or giving two controls the same ID makes `layout` fail.
   A menu anchors to a control ID. A dialog centers its body and dims the
   base. One popup can be active per host. Focus stays inside until the app
   dismisses the popup and rebuilds the base.
+- Use `ui.role` to associate a control with its own paint rules.
+  Use `ui.themed` for one subtree or `ui.skinned` for a [custom painter](themes.md).
 - `ui.dark()` and `ui.light()` return editable Iris themes with a violet accent.
   `gui.design` provides the matching dark colors and `LIGHT_*` constants for
   custom drawing. Default controls and panels have a 10 logical-pixel radius;

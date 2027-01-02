@@ -1,11 +1,27 @@
-// Colors are 24-bit RGB. Distances and font sizes are in logical pixels.
+// Value types only. A frame can retain this style without keeping an old
+// profile, its JSON document or resource arena alive.
 import "../design.jhp" as d
+import "animation.jhp" { Curve, EaseOut }
 
+// Rendering choices are independent of palette, spacing and motion.
+pub type FieldFrame = FieldOutline | FieldUnderline | FieldPlate
+
+pub struct Controls {
+    field: FieldFrame, underline: bool, flat_panels: bool
+    raised_tabs: bool, accent_thumb: bool, highlight: bool
+}
+
+pub struct Gradient { top: i64, bottom: i64, enabled: bool }
+pub struct Gradients { background: Gradient, surface: Gradient, raised: Gradient, accent: Gradient, selected: Gradient, hover: Gradient }
+
+// Colors are 24-bit sRGB. All measurements except motion_ms are logical pixels.
 pub struct Theme {
     background: i64, surface: i64, raised: i64, hover: i64, selected: i64
     text: i64, muted: i64, edge: i64, accent: i64, on_accent: i64
     radius: i64, gap: i64, pad: i64, font_size: i64, row_height: i64
     transparent: bool, motion_ms: i64
+    controls: Controls, curve: Curve, outline: i64, ring: i64, shadow: i64
+    border_width: i64, ring_width: i64, depth: i64, gradients: Gradients
 }
 
 pub fn dark() -> Theme {
@@ -13,6 +29,8 @@ pub fn dark() -> Theme {
         background: d.CANVAS, surface: d.PANEL, raised: d.CONTROL, hover: d.HOVER, selected: d.SELECTION,
         text: d.TEXT, muted: d.SECONDARY, edge: d.RULE, accent: d.ACCENT, on_accent: d.ON_ACCENT,
         radius: d.RADIUS, gap: 8, pad: 12, font_size: 15, row_height: 36, transparent: false, motion_ms: 120,
+        controls: zeroed(Controls), curve: EaseOut, outline: d.RULE, ring: d.PANEL, shadow: 0x090a12,
+        gradients: zeroed(Gradients), border_width: 0, ring_width: 0, depth: 0,
     }
 }
 
@@ -23,5 +41,7 @@ pub fn light() -> Theme {
         text: d.LIGHT_TEXT, muted: d.LIGHT_SECONDARY, edge: d.LIGHT_RULE,
         accent: d.LIGHT_ACCENT, on_accent: d.LIGHT_ON_ACCENT,
         radius: d.RADIUS, gap: 8, pad: 12, font_size: 15, row_height: 36, transparent: false, motion_ms: 120,
+        controls: zeroed(Controls), curve: EaseOut, outline: d.LIGHT_RULE, ring: d.LIGHT_PANEL, shadow: 0xbfc4d5,
+        gradients: zeroed(Gradients), border_width: 0, ring_width: 0, depth: 0,
     }
 }

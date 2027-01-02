@@ -1,0 +1,4 @@
+// Planar composition for low-level painters and custom widgets.
+pub import canvas.transform *
+pub import "effects/brush.jhp" *
+pub import "effects/bitmap.jhp" *

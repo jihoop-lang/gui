@@ -5,7 +5,17 @@ import std.arena { release }
 import std.task { context }
 import std.testing { expect_equal, fail }
 
-fn check(w: *way.Window, alpha: i64, expected: i64) {
+// The client stores premultiplied channels and alpha as BGRA8 before
+// composition. Round both steps against the actual counter background.
+fn check(w: *way.Window, step: i64) {
+    let alpha = (255*step + 2)/4
+    var expected = 0
+    for shift in [0, 8, 16] {
+        let src = (0xd86440 >> shift) & 255
+        let dst = (design.CANVAS >> shift) & 255
+        let channel = (src*step + 2)/4 + (dst*(255-alpha) + 127)/255
+        expected = expected | (channel << shift)
+    }
     way.wait_pixels(w, fn img => img.len >= 4 && img[3] as i64 == alpha)
     let frame = way.info(w)
     let d = w.display
@@ -30,24 +40,24 @@ fn main(argc: i64, argv: **u8) {
     let front = way.window(d, "Background opacity", client)
     way.move(front, 0, 0)
     way.focus(front)
-    check(front, 0, design.CANVAS)
+    check(front, 0)
     way.key(front, "Space")
-    check(front, 64, 0x492c22)
+    check(front, 1)
     way.motion(front, 210, 110)
     way.click(front)
-    check(front, 128, 0x783e2c)
+    check(front, 2)
     way.resize(front, 352, 184)
-    check(front, 128, 0x783e2c)
+    check(front, 2)
     way.key(front, "Right")
-    check(front, 191, 0xa85136)
+    check(front, 3)
     way.key(front, "Right")
-    check(front, 255, 0xd86440)
+    check(front, 4)
     way.key(front, "Left")
-    check(front, 191, 0xa85136)
+    check(front, 3)
     way.key(front, "Space")
-    check(front, 255, 0xd86440)
+    check(front, 4)
     way.key(front, "Space")
-    check(front, 0, design.CANVAS)
+    check(front, 0)
     way.key(front, "Escape")
     expect_equal(way.wait(client), 0)
     way.request_close(back)

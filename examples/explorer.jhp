@@ -2,6 +2,7 @@
 // the directory, selection and worker. The same view renders to a Wayland
 // window and the offscreen snapshot used by the documentation.
 import "../mod.jhp" as g
+import "../theme.jhp" as th
 import "../widgets.jhp" as ui
 import "../icons.jhp" as icons
 import "files.jhp" as files
@@ -11,9 +12,9 @@ import libjihoop.linux { OS_DIRECTORY, OS_REGULAR, OS_SYMLINK }
 import std.arena as mem
 import std.bytes { ascii_lower, equal, length }
 import std.env
-import std.io { println, write_all }
+import std.io { println, write_all, put }
 import std.path
-import std.string { to_c }
+import std.string { to_c, from_c }
 import std.text { starts_with }
 import std.time { monotonic_ns }
 import std.vec
@@ -36,7 +37,7 @@ const FIRST_ENTRY = 1000
 
 type Action = PathChanged | Go | Filter | Choose(i64) | Open(i64) |
               Highlight(i64) | Visit(i64) | Order(i64) | Parent | Refresh | Travel(history.Step) |
-              More | Hidden | Theme | Help | Close | Copy | Activate |
+              More | Hidden | Theme | ReloadTheme | Help | Close | Copy | Activate |
               EditPath | Find | Escape | Quit
 
 type Popup = None | Options | Details | Shortcuts
@@ -48,6 +49,7 @@ struct App {
     history: history.History, step: history.Step
     image: g.Image, image_id: i64, first: i64, folder: i64, order: files.Order
     hidden: bool, light: bool, loading: bool, picker: bool, done: bool
+    theme: str, entries: **u8
     notice: str, exit: i64
 }
 
@@ -217,6 +219,22 @@ fn select_all(s: *App, field: *ui.Field, id: i64) {
     ui.edit(field, &s.window, g.Stroke('a', g.CTRL));
 }
 
+fn restyle(s: *App, choice: str) -> bool {
+    let a = mem.arena()
+    defer mem.release(a)
+    var p = th.iris()
+    var reason = th.load(a, s.entries, "gui", choice, &p)
+    if reason.len == 0 { reason = ui.apply_profile(a, s.host, s.entries, &p) }
+    if reason.len > 0 {
+        put(2, to_c(a, format(a, f"gui: {reason}\n")))
+        s.notice = "Could not load the theme"
+        return false
+    }
+    s.light = p.light
+    s.mono = if s.host.mono != null { s.host.mono } else { g.mono_font(&s.window, s.entries, false, false) }
+    true
+}
+
 fn update(s: *App, action: Action) {
     let c = catalog(s)
     let e = selected(s)
@@ -249,7 +267,11 @@ fn update(s: *App, action: Action) {
         }
         More => { s.popup = Options }
         Hidden => { s.popup = None; s.hidden = !s.hidden; if c != null { s.folder = c.current }; filter(s) }
-        Theme => { s.popup = None; s.light = !s.light }
+        Theme => {
+            s.popup = None
+            restyle(s, if s.light { "iris" } else { "light" });
+        }
+        ReloadTheme => { s.popup = None; if restyle(s, s.theme) { s.notice = "Theme reloaded" } }
         Help => { s.popup = Shortcuts }
         Close => { s.popup = None }
         Copy => {
@@ -419,6 +441,7 @@ fn options(s: *App, h: *ui.Host(Action)) -> *ui.View {
     ui.size(ui.panel(h, ui.column(h, [
         ui.button(h, 60, hidden, Hidden),
         tool(h, 61, theme, if s.light { icons.Moon } else { icons.Sun }, Theme),
+        tool(h, 64, "Reload theme", icons.Refresh, ReloadTheme),
         tool(h, 62, "Keyboard shortcuts", icons.Menu, Help),
     ])), 224, 0)
 }
@@ -434,6 +457,7 @@ fn shortcuts(h: *ui.Host(Action)) -> *ui.View {
         ui.label(h, "Enter        Open the selected item"),
         ui.label(h, "Ctrl + C     Copy the selected path"),
         ui.label(h, "F5             Reload the current folder"),
+        ui.label(h, "Shift + F5   Reload the selected theme"),
         ui.label(h, "F12           Inspect the view and damage"),
         ui.accent(ui.button(h, 63, "Close", Close)),
     ])), 22), 444, 0)
@@ -465,6 +489,7 @@ fn build(s: *App, h: *ui.Host(Action)) -> *ui.View {
     ui.shortcut(h, g.LEFT, g.ALT, Travel(history.Back))
     ui.shortcut(h, g.RIGHT, g.ALT, Travel(history.Forward))
     ui.shortcut(h, g.F1 + 4, 0, Refresh)
+    ui.shortcut(h, g.F1 + 4, g.SHIFT, ReloadTheme)
     ui.shortcut(h, g.F1, 0, Help)
     ui.shortcut(h, 27, 0, Escape)
     let width = h.window.width
@@ -492,9 +517,8 @@ fn build(s: *App, h: *ui.Host(Action)) -> *ui.View {
 fn draw(s: *App, now: i64) -> bool {
     let h = s.host
     let w = &s.window
-    h.theme = if s.light { ui.light() } else { ui.dark() }
     ui.begin(h, now)
-    if !g.clear(w, h.theme.background) { return false }
+    if !th.clear(w, h.theme) { return false }
     upload(s)
     let root = build(s, h)
     ui.layout(h, root, g.rect(0, 0, w.width, w.height)) &&
@@ -570,7 +594,14 @@ fn start(s: *App, envp: **u8, dir: *u8, snapshot: *u8) -> i64 {
         g.enable_keyboard(w)
         g.enable_text_input(w, g.PlainText)
     }
-    s.host = ui.host(Action, w, regular, bold, if s.light { ui.light() } else { ui.dark() })
+    s.host = ui.host(Action, w, regular, bold, ui.dark())
+    s.entries = envp
+    if !restyle(s, s.theme) && (s.theme.len > 0 || snapshot != null) {
+        files.stop(&s.loader)
+        ui.release(s.host)
+        g.close(w)
+        return 2
+    }
     s.home = env.get(envp, "HOME")
     s.memory = mem.arena()
     s.location = ui.field(s.memory, 4096)
@@ -596,6 +627,7 @@ fn help() {
     println("       gui --files [--light] [--pick] [PATH]")
     println("       gui --files [--light] --snapshot FILE.bmp|FILE.png [PATH]")
     println("       explorer [--light] --snapshot FILE.bmp|FILE.png [PATH]")
+    println("Use --theme NAME|FILE.json in place of --light. Shift+F5 reloads the theme.")
     println("Browse a folder or preview a file. Press F1 for keyboard shortcuts.")
     println("Use --pick to write the chosen file path to stdout and exit.")
 }
@@ -606,7 +638,12 @@ pub fn run_example(argc: i64, argv: **u8) -> i64 {
     var dir: *u8 = "."
     var i = 1
     if i < argc && equal(argv[i], "--help") { help(); return 0 }
-    if i < argc && equal(argv[i], "--light") { s.light = true; i += 1 }
+    if i < argc && equal(argv[i], "--light") { s.theme = "light"; i += 1 }
+    else if i < argc && equal(argv[i], "--theme") {
+        if i + 1 >= argc || argv[i+1][0] == 0 { help(); return 2 }
+        s.theme = str(from_c(argv[i+1]))
+        i += 2
+    }
     if i < argc && equal(argv[i], "--pick") { s.picker = true; i += 1 }
     else if i < argc && equal(argv[i], "--snapshot") {
         if i + 1 == argc { help(); return 2 }

@@ -1,0 +1,65 @@
+// Small, immediate-mode decorations use the regular Canvas pipeline. An
+// application can combine these with its own stroke, clip or transform.
+import canvas.api as g
+
+pub fn tint(rgb: i64, opacity: f32) -> g.Paint {
+    var brush = g.solid(rgb)
+    brush.top = g.rgba(rgb, opacity)
+    brush.bottom = brush.top
+    brush
+}
+
+pub fn shadow(w: *g.Window, b: g.Rect, radius: i64, x: i64, y: i64,
+    softness: f32, color: i64, opacity: f32) -> bool {
+    if !g.bounded(b) || !g.bounded(g.rect(x, y, 0, 0)) ||
+        !(opacity >= 0.0f32 && opacity <= 1.0f32) { return false }
+    var brush = tint(color, opacity)
+    brush.softness = softness
+    g.paint(w, g.rect(b.x + x, b.y + y, b.width, b.height), radius as f32, brush)
+}
+
+pub fn glow(w: *g.Window, b: g.Rect, radius: i64, width: f32, spread: f32,
+    color: i64, opacity: f32) -> bool {
+    if !(width > 0.0f32 && opacity >= 0.0f32 && opacity <= 1.0f32) { return false }
+    var brush = tint(color, opacity)
+    brush.stroke = width
+    brush.softness = spread
+    g.paint(w, b, radius as f32, brush)
+}
+
+pub fn path(w: *g.Window, points: [][2]i64, width: f32, color: i64) -> bool {
+    for i in 1..points.len {
+        let a = points[i - 1]
+        let b = points[i]
+        if !g.line(w, a[0], a[1], b[0], b[1], width, color) { return false }
+    }
+    true
+}
+
+fn round(n: f64) -> i64 { if n < 0.0 { (n - 0.5) as i64 } else { (n + 0.5) as i64 } }
+
+// Return one cubic Bézier point for building a filled path or moving a
+// decoration along the same curve as its trail. Input coordinates are
+// logical pixels and t is normalized to [0, 1].
+pub fn bezier(p: [4][2]i64, t: f64) -> [2]i64 {
+    if !(t > 0.0) { return p[0] }
+    if t >= 1.0 { return p[3] }
+    let s = 1.0 - t
+    var result = [0, 0]
+    for axis in 0..2 {
+        result[axis] = round(s * s * s * p[0][axis] as f64 + 3.0 * s * s * t * p[1][axis] as f64 +
+            3.0 * s * t * t * p[2][axis] as f64 + t * t * t * p[3][axis] as f64)
+    }
+    result
+}
+
+pub fn cubic(w: *g.Window, p: [4][2]i64, width: f32, color: i64) -> bool {
+    for pt in p { if !g.bounded(g.rect(pt[0], pt[1], 0, 0)) { return false } }
+    var last = p[0]
+    for i in 1..33 {
+        let pos = bezier(p, i as f64 / 32.0)
+        if last != pos && !g.line(w, last[0], last[1], pos[0], pos[1], width, color) { return false }
+        last = pos
+    }
+    true
+}

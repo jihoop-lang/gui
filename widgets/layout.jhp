@@ -69,6 +69,12 @@ fn content_size(v: *View, across: bool) -> Axis {
     var ideal = 0
     let additive = ((v.kind == Row || v.kind == Split) && across) || (v.kind == Column && !across)
     for child in v.children {
+        if child.position != null {
+            let r = child.position
+            let extent = if across { r.x + r.width } else { r.y + r.height }
+            ideal = max(ideal, extent)
+            continue
+        }
         let a = axis(child, across)
         if additive { min_size += a.min; ideal += a.ideal }
         else { min_size = max(min_size, a.min); ideal = max(ideal, a.ideal) }
@@ -128,8 +134,8 @@ fn natural(s: *State, v: *View) -> bool {
             y.ideal = max(y.ideal, 16)
         }
         if v.kind == Button {
-            x.min = max(x.min, min(x.ideal, v.pixels)) + s.theme.pad * 2
-            x.ideal += s.theme.pad * 2
+            x.min = max(x.min, min(x.ideal, v.pixels)) + v.style.pad * 2
+            x.ideal += v.style.pad * 2
             y.ideal = max(y.ideal + 8, v.row_height)
         }
     } else if v.kind == Input {
@@ -147,15 +153,52 @@ fn natural(s: *State, v: *View) -> bool {
         x.ideal = v.image.width
         y.ideal = v.image.height
     }
+    if v.renderer != null && v.renderer.measure != null {
+        var hint = SizeHint { kind: v.kind, id: v.id, style: *v.style, data: v.renderer.data,
+            text: v.text, symbol: v.symbol, pixels: v.pixels, min_width: x.min, min_height: y.min,
+            width: x.ideal, height: y.ideal }
+        v.renderer.measure(&hint)
+        if !g.bounded(g.rect(0, 0, hint.min_width, hint.min_height)) ||
+           !g.bounded(g.rect(0, 0, hint.width, hint.height)) { return false }
+        x = Axis { min: hint.min_width, ideal: hint.width }
+        y = Axis { min: hint.min_height, ideal: hint.height }
+    }
     fit(&v.x, x, v.width, v.pad)
     fit(&v.y, y, v.height, v.pad)
     v.x.ideal <= 1048576 && v.y.ideal <= 1048576
 }
 
+fn projected(v: *View, r: g.Rect) -> g.Rect {
+    if v.plane == null { r } else { fx.bounds(v.plane.matrix, r) }
+}
+
+fn visible_box(v: *View, r: g.Rect) -> g.Rect {
+    if v.plane == null { r } else { g.intersect(v.plane.outer, projected(v, r)) }
+}
+
+fn inherit(s: *State, v: *View, parent: *View) -> bool {
+    if v.style == null { v.style = if parent == null { &s.theme } else { parent.style } }
+    if parent != null {
+        if v.renderer == null { v.renderer = parent.renderer }
+        if v.plane != null && parent.plane != null { return false }
+        if v.plane == null { v.plane = parent.plane }
+    }
+    if v.position != null && (parent == null || parent.kind != Stack || !g.bounded(*v.position)) { return false }
+    let t = v.style
+    if t.pad < 0 || t.pad > 8192 || t.radius < 0 || t.radius > 8192 || t.motion_ms < 0 ||
+       t.motion_ms > 86400000 || t.depth < 0 || t.depth > 8192 || t.border_width < 0 || t.border_width > 8192 ||
+       t.ring_width < 0 || t.ring_width > 8192 { return false }
+    if !v.explicit_gap { v.gap = t.gap }
+    if !v.explicit_pixels { v.pixels = t.font_size + (if v.heading { 8 } else { 0 }) }
+    if !v.explicit_row { v.row_height = t.row_height }
+    if v.kind == Panel && !v.explicit_pad { v.pad = t.pad }
+    true
+}
+
 fn measure(s: *State, v: *View, parent: *View, depth: i64, modal: bool) -> bool {
     let f = &s.current
     if v == null || v.frame != f.arena || depth > 64 || f.count >= 16384 || v.depth != 0 ||
-       v.id < 0 || (v.id == 0 && (control(v) || v.kind == Menu || v.kind == Dialog || v.kind == Scroll)) ||
+       !inherit(s, v, parent) || v.id < 0 || (v.id == 0 && (control(v) || v.kind == Menu || v.kind == Dialog || v.kind == Scroll)) ||
        find(f, v.id) != null || (v.kind == Grid && (v.columns < 1 || v.columns > 16384)) ||
        v.width < 0 || v.width > 1048576 || v.height < 0 || v.height > 1048576 ||
        v.x.min < 0 || v.x.min > 1048576 || v.y.min < 0 || v.y.min > 1048576 ||
@@ -190,6 +233,7 @@ fn measure(s: *State, v: *View, parent: *View, depth: i64, modal: bool) -> bool 
         v.remainder = old.remainder
         v.split = old.split
         v.fade = old.fade
+        v.depression = old.depression
         v.follow = old.selected != v.selected || old.selected_index != v.selected_index
     }
     true
@@ -300,12 +344,36 @@ fn right_pane(v: *View, room: i64) -> i64 {
 fn place(s: *State, v: *View, bounds: g.Rect, clip: g.Rect) {
     v.bounds = bounds
     v.clip = g.intersect(bounds, clip)
+    let plane = v.plane
+    if plane != null && plane.root == v {
+        plane.outer = clip
+        if bounds.width == 0 || bounds.height == 0 { return }
+        if plane.relative {
+            plane.matrix = fx.compose(fx.rotate(bounds, plane.angle), fx.tilt(bounds, plane.lean, plane.perspective))
+        }
+        if !fx.valid(plane.matrix) || fx.bounds(plane.matrix, bounds).width <= 0 {
+            s.current.failed = true
+            return
+        }
+        v.clip = bounds
+    }
     let box = inset(bounds, v.pad)
     let children = v.children
     match v.kind {
         Row => linear(s, v, box, true)
         Column => linear(s, v, box, false)
         Grid => tiled(s, v, box)
+        Stack => {
+            for child in children {
+                let r = child.position
+                if r == null { place(s, child, box, v.clip) }
+                else {
+                    let local = g.rect(box.x + r.x, box.y + r.y, r.width, r.height)
+                    if !g.bounded(local) { s.current.failed = true; return }
+                    place(s, child, local, g.intersect(box, v.clip))
+                }
+            }
+        }
         Center => {
             if children.len != 1 { s.current.failed = true; return }
             place(s, children[0], centered(box, children[0]), v.clip)
@@ -329,7 +397,7 @@ fn place(s: *State, v: *View, bounds: g.Rect, clip: g.Rect) {
             place(s, children[0], box, v.clip)
             let anchor = find(&s.current, v.anchor)
             if anchor == null || anchor.modal { s.current.failed = true; return }
-            let a = anchor.bounds
+            let a = if anchor.plane == v.plane { anchor.bounds } else { screen_bounds(anchor) }
             var r = centered(box, children[1])
             r.x = clamp(a.x + a.width - r.width, box.x, box.x + box.width - r.width)
             r.y = a.y + a.height + v.gap
@@ -393,6 +461,7 @@ fn set_layout(comptime A: type, h: *Host(A), root: *View, bounds: g.Rect) -> boo
     let f = &s.current
     let t = h.theme
     s.theme = t
+    if root != null && root.renderer == null { root.renderer = h.skin }
     if f.root != null || h.frame == null || !g.bounded(bounds) ||
        t.row_height < 1 || t.row_height > 8192 || t.pad < 0 || t.pad > 8192 ||
        t.radius < 0 || t.radius > 8192 || !measure(s, root, null, 1, false) { f.failed = true; return false }

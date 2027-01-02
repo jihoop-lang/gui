@@ -1,4 +1,4 @@
-# gui 1.3.0
+# gui 2.0.0
 
 [Manual](https://jihoop-lang.github.io/gui/) · [Korean](README.ko.md) · [Widgets](docs/widgets.md) · [Counter](examples/actions.jhp) · [File browser](examples/explorer.jhp)
 
@@ -6,6 +6,16 @@ Build native Wayland applications in Jihoop. Describe a view with rows,
 columns, lists and dialogs. Give each control a stable ID and send typed
 actions back to your application. Use `gui.widgets.run` to open a window or
 embed a `Host` in a frame you already draw.
+
+Use [themes and skins](docs/themes.md) to configure layouts, control rendering,
+fonts, icons and motion. Select shared settings with `GUI_THEME` or choose
+independently with `JEM_THEME`, `JTERM_THEME` and `JWC_THEME`.
+Check a profile with `gui --check-theme`. In Files, select it with `--theme`
+and press **Shift+F5** to reload it.
+
+**Migrating to 2.0** · If you construct `widgets.Theme` with a full record
+literal, start with `widgets.dark()` or `widgets.light()` and set the fields
+you need. See the [API notes](docs/themes.md).
 
 ![Jihoop Files with its folder list and preview pane](examples/explorer.png)
 
@@ -369,6 +379,9 @@ Run `jihoop test unit/focus` for just that case or `jihoop test unit` for the gr
 | `jihoop test viewer/inspect viewer/late_error` | Hold and step through GIF frames on jway and keep the last good image after a decoding error. |
 | `jihoop test viewer/resize` | Open a PNG and toggle cropping across a resize on jway. Requires Vulkan and a sibling jway checkout. |
 | `jihoop test smoke` | Offscreen Vulkan pixels, batching, 150% scale and readback. |
+| `jihoop test theme skins effects` | Validate profiles, scoped styles, transforms, drag gestures and bitmaps. |
+| `jihoop test appearance` | Check custom painting, theme switching and asset lifetime on Vulkan. |
+| `jihoop test apps/theme_reload` | Check reload and recovery in Files on a private jway display. |
 | `jihoop test snapshots` | Reproduce both themes, compare PNG and BMP captures, and check transparency and file replacement. |
 | `jihoop test display/wayland` | Connect to Wayland. Use `display/shm` for shared memory. |
 | `jihoop -C ../canvas test shaders` | Both generated modules with SPIRV-Tools' `spirv-val`. |

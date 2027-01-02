@@ -34,6 +34,8 @@ pub fn validate(ctx: *Context, args: []str) {
 pub fn verify(ctx: *Context, source: str) { validate(ctx, [compile(ctx, source)]) }
 
 pub fn private_display(ctx: *Context, dma: bool) {
+    // Visual fixtures that do not opt into a theme must be deterministic.
+    set_env(ctx, "GUI_THEME", "iris")
     for key in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "JIHOOP_GUI_SHM"] { unset_env(ctx, key) }
     let source: str = if dma { "examples/egl.jhp" } else { "examples/headless.jhp" }
     let bin = format(ctx.mem, f"{ctx.tmp}/server")

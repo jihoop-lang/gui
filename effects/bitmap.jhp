@@ -1,0 +1,167 @@
+// Build artwork once, then draw the uploaded texture many times. These
+// helpers also accept straight-alpha RGBA bitmaps from the image package.
+import canvas.api as g
+import std.arena as mem
+pub import image.mod { Bitmap, free }
+
+fn dimensions(width: i64, height: i64) -> bool {
+    width >= 1 && width <= 8192 && height >= 1 && height <= 8192
+}
+
+fn valid_bitmap(b: *Bitmap) -> bool {
+    b != null && b.pixels != null && dimensions(b.width, b.height)
+}
+
+pub fn bitmap(width: i64, height: i64) -> *Bitmap {
+    if !dimensions(width, height) { return null }
+    let a = mem.arena()
+    let b = mem.alloc_one(Bitmap, a)
+    b.arena = a
+    b.width = width
+    b.height = height
+    b.pixels = mem.alloc(a, width * height * 4)
+    b
+}
+
+pub fn upload(w: *g.Window, b: *Bitmap) -> g.Image {
+    if !valid_bitmap(b) { return zeroed(g.Image) }
+    g.image_rgba(w, b.width, b.height, b.pixels, b.width * b.height * 4)
+}
+
+pub fn mask(b: *Bitmap, stencil: *Bitmap) -> bool {
+    if !valid_bitmap(b) || !valid_bitmap(stencil) ||
+        b.width != stencil.width || b.height != stencil.height { return false }
+    for i in 0..b.width * b.height {
+        let at = i * 4 + 3
+        b.pixels[at] = ((b.pixels[at] as i64 * stencil.pixels[at] as i64 + 127) / 255) as u8
+    }
+    true
+}
+
+fn min(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+fn max(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+
+fn accumulate(sum: *i64, pixel: *u8, sign: i64) {
+    let alpha = pixel[3] as i64 * sign
+    for c in 0..3 { sum[c] += pixel[c] as i64 * alpha }
+    sum[3] += alpha
+}
+
+// Use a sliding premultiplied sum so transparent RGB never bleeds
+// into the result. Only one row or column is copied at a time.
+fn filter(src: *u8, scratch: *u8, n: i64, stride: i64, radius: i64) {
+    for i in 0..n {
+        for c in 0..4 { scratch[4 * i + c] = src[stride * i + c] }
+    }
+    var sum = [0, 0, 0, 0]
+    for i in 0..2 * radius + 1 {
+        accumulate(&sum[0], scratch + 4 * min(n - 1, max(0, i - radius)), 1)
+    }
+    for i in 0..n {
+        let dst = src + stride * i
+        let a = sum[3]
+        for c in 0..3 {
+            dst[c] = if a <= 0 { 0u8 } else { ((sum[c] + a / 2) / a) as u8 }
+        }
+        dst[3] = ((a + radius) / (2 * radius + 1)) as u8
+        accumulate(&sum[0], scratch + 4 * max(0, i - radius), -1)
+        accumulate(&sum[0], scratch + 4 * min(n - 1, i + radius + 1), 1)
+    }
+}
+
+pub fn blur(b: *Bitmap, radius: i64) -> bool {
+    if !valid_bitmap(b) || radius < 0 || radius > 512 { return false }
+    if radius == 0 { return true }
+    let a = mem.arena()
+    defer mem.release(a)
+    let tmp = mem.alloc(a, 4 * max(b.width, b.height))
+    let stride = 4 * b.width
+    for y in 0..b.height { filter(b.pixels + y * stride, tmp, b.width, 4, radius) }
+    for x in 0..b.width { filter(b.pixels + 4 * x, tmp, b.height, stride, radius) }
+    true
+}
+
+fn over(p: *u8, rgb: i64, alpha: i64) {
+    if alpha == 0 { return }
+    let back = p[3] as i64 * (255 - alpha)
+    let weight = 255 * alpha + back
+    if weight <= 0 { return }
+    for c in 0..3 {
+        let channel = (rgb >> (16 - 8 * c)) & 255
+        p[c] = ((channel * 255 * alpha + p[c] as i64 * back + weight / 2) / weight) as u8
+    }
+    p[3] = ((weight + 127) / 255) as u8
+}
+
+// Intersections on one of four subpixel scan lines. Use 8 fractional
+// bits in x and half-open edges in y, including at repeated vertices.
+fn scan(points: [][2]i64, y: i64, cuts: *i64, limit: i64) -> i64 {
+    if points.len == 0 { return 0 }
+    var prev = points[points.len - 1]
+    var count = 0
+    for p in points {
+        let a = prev
+        prev = p
+        if (a[1] * 8 <= y) == (p[1] * 8 <= y) { continue }
+        let lo = if a[1] < p[1] { a } else { p }
+        let hi = if a[1] < p[1] { p } else { a }
+        let height = hi[1] - lo[1]
+        if height <= 0 { continue }
+        let x = lo[0] * 256 + (y - lo[1] * 8) * (hi[0] - lo[0]) * 32 / height
+        var i = count
+        while i > 0 && cuts[i - 1] > x {
+            cuts[i] = cuts[i - 1]
+            i -= 1
+        }
+        cuts[i] = min(limit, max(0, x))
+        count += 1
+    }
+    count
+}
+
+// Fill closed, possibly concave outlines with the even-odd rule. Artwork
+// outside the bitmap is clipped, so shapes may extend past its edges.
+pub fn polygon(b: *Bitmap, points: [][2]i64, rgb: i64, opacity: f32) -> bool {
+    if !valid_bitmap(b) || !(opacity >= 0.0f32 && opacity <= 1.0f32) ||
+        points.len < 3 || points.len > 1024 { return false }
+    var top = b.height
+    var bottom = 0
+    for p in points {
+        if !g.bounded(g.rect(p[0], p[1], 0, 0)) { return false }
+        top = min(top, max(0, p[1]))
+        bottom = max(bottom, min(b.height, p[1]))
+    }
+    if top >= bottom || opacity == 0.0f32 { return true }
+    let a = mem.arena()
+    defer mem.release(a)
+    let cuts = mem.alloc_slice(i64, a, points.len)
+    let coverage = mem.alloc_slice(i64, a, b.width)
+    let alpha = (255.0f32 * opacity + 0.5f32) as i64
+    for y in top..bottom {
+        var left = b.width
+        var right = 0
+        for sub in 0..4 {
+            let n = scan(points, y * 8 + sub * 2 + 1, cuts.data, 256 * b.width)
+            var i = 0
+            while i >= 0 && i < cuts.len && i + 1 < n && i + 1 < cuts.len {
+                let x0 = cuts[i]
+                let x1 = cuts[i + 1]
+                let start = x0 / 256
+                let stop = (x1 + 255) / 256
+                if start < 0 || stop > coverage.len { return false }
+                left = min(left, start)
+                right = max(right, stop)
+                for x in start..stop {
+                    coverage[x] += min(x1, (x + 1) * 256) - max(x0, x * 256)
+                }
+                i += 2
+            }
+        }
+        if left < 0 || right > coverage.len { return false }
+        for x in left..right {
+            over(b.pixels + 4 * (y * b.width + x), rgb, (coverage[x] * alpha + 512) / 1024)
+            coverage[x] = 0
+        }
+    }
+    true
+}

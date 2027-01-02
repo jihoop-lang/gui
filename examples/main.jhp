@@ -1,3 +1,6 @@
+import "../theme.jhp" as th
+import std.arena as mem
+import std.string { to_c, from_c }
 import "explorer.jhp" as files
 import "hello.jhp" as landscape
 import "../project.jhp" { project }
@@ -14,6 +17,8 @@ fn main(argc: i64, argv: **u8) -> i64 {
         println("gui [--files] [--light] [--pick] [PATH]")
         println("gui --files [--light] --snapshot FILE.bmp|FILE.png [PATH]")
         println("gui --landscape [--smoke | --snapshot]")
+        println("gui --files --theme NAME|FILE.json [--pick] [PATH]")
+        println("gui --check-theme NAME|FILE.json")
         println("gui --version")
         println("Browse a folder, or use --pick to print the path of a chosen file.")
         println("In Files, press F1 for shortcuts and F12 to inspect a frame.")
@@ -30,6 +35,20 @@ fn main(argc: i64, argv: **u8) -> i64 {
             return 2
         }
         return landscape.run_example(argc - 1, argv + 1)
+    }
+    if argc > 1 && equal(argv[1], "--check-theme") {
+        if argc != 3 || argv[2][0] == 0 {
+            put(2, "usage: gui --check-theme NAME|FILE.json\n")
+            return 2
+        }
+        let a = mem.arena()
+        defer mem.release(a)
+        var p = th.iris()
+        var err = th.load(a, argv + argc + 1, "gui", str(from_c(argv[2])), &p)
+        if err.len == 0 { err = th.check_assets(a, &p) }
+        if err.len > 0 { put(2, to_c(a, format(a, f"gui: {err}\n"))); return 2 }
+        println("gui theme OK")
+        return 0
     }
     if argc > 1 && equal(argv[1], "--files") {
         return files.run_example(argc - 1, argv + 1)

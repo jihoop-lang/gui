@@ -8,6 +8,7 @@ Jihoop 위젯을 조합해 앱을 만들거나 Wayland와 Vulkan으로 화면을
 ## 가이드
 
 - [위젯과 레이아웃](widgets.md) ![](@/jihoop/folder.svg) 카운터를 만들고 파일을 검색한 뒤 프레임을 살펴보세요.
+- [테마와 스킨 만들기](themes.md) ![](@/jihoop/picture.svg) 테마 팩을 만들고 컨트롤의 크기와 모양, 움직임을 바꿉니다.
 - [첫 프레임](window.md) ![](@/jihoop/board.svg) 창을 열고 순서대로 도형을 그립니다. 화면 없이 비트맵으로 저장할 수도 있습니다.
 - [컨트롤과 입력](input.md) ![](@/jihoop/typewriter.svg) Tab으로 포커스를 옮기고 한글 조합과 클립보드 이벤트를 처리합니다.
 - [이미지 뷰어](images.md) ![](@/jihoop/picture.svg) 이미지 비율을 유지하며 창에 맞추고 다음 GIF 프레임을 표시할 때를 정합니다.

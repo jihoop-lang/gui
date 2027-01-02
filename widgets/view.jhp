@@ -4,6 +4,10 @@
 import "../mod.jhp" as g
 import "../icons.jhp" as icons
 import "style.jhp" { Theme }
+import "../theme/paint.jhp" as plates
+import "../theme/parts.jhp" as parts
+import "../effects.jhp" as fx
+import "../src/window.jhp" { icon_version }
 import "field.jhp" { Field, Edit, Changed, Unhandled, PasteUnavailable, edit, value, draw_field, retire, late_input }
 import "animation.jhp" { Tween, sample, animating, retarget, EaseOut }
 import std.arena as mem
@@ -36,6 +40,38 @@ struct Axis { min: i64, ideal: i64 }
 struct Hit { view: i64, item: i64 }
 struct Cache { labels: [128]g.Label }
 
+// A skin can take over a component, draw its background and delegate
+// content, or keep the stock painter. The host still owns all interaction.
+pub type Finish = DefaultPaint | DrawContent | Painted | PaintFailed
+pub type PartKind = Body | Entry | Thumb | Divider
+pub struct Part {
+    kind: Kind, part: PartKind, id: i64, style: Theme, data: *u8
+    box: g.Rect, content: g.Rect, ink: i64, fill: i64
+    text: str, pixels: i64, face: *g.Face, symbol: Icon, row: Item
+    selected: bool, accent: bool, disabled: bool, hovered: bool, pressed: bool
+    focused: bool, keyboard: bool, hover: i64, travel: i64, now: i64
+}
+pub struct SizeHint {
+    kind: Kind, id: i64, style: Theme, data: *u8
+    text: str, symbol: Icon, pixels: i64
+    min_width: i64, min_height: i64, width: i64, height: i64
+}
+pub struct WidgetSkin {
+    data: *u8
+    measure: fn(*SizeHint)
+    draw: fn(*g.Window, *Part) -> Finish
+    icon: fn(*g.Window, icons.Icon, g.Rect, i64) -> bool
+}
+
+pub fn skin(draw: fn(*g.Window, *Part) -> Finish) -> WidgetSkin {
+    WidgetSkin { data: null, measure: null, draw, icon: null }
+}
+
+struct Plane {
+    root: *View, matrix: fx.Transform, outer: g.Rect
+    angle: f64, lean: f64, perspective: f64, relative: bool
+}
+
 pub struct View {
     kind: Kind, id: i64, bounds: g.Rect, clip: g.Rect
     private parent: *View, private children: []*View, private prev: *View, private next: *View
@@ -49,7 +85,10 @@ pub struct View {
     private selected_index: i64, private follow: bool, private offset: i64, private remainder: i64
     private divider: g.Rect, private split: i64
     private context: *u8, private painter: fn(*u8, *g.Window, g.Rect) -> bool
-    private fade: Tween
+    private fade: Tween, private depression: Tween
+    private role: str, private style: *Theme, private renderer: *WidgetSkin, private plane: *Plane
+    private position: *g.Rect, private explicit_gap: bool, private explicit_pad: bool
+    private explicit_pixels: bool, private explicit_row: bool, private heading: bool
     private versioned: bool, private version: i64
 }
 
@@ -57,7 +96,7 @@ struct Frame {
     arena: *mem.Arena, root: *View, first: *View, last: *View, popup: *View
     index: *hashmap.Map(i64, *View)
     count: i64, failed: bool
-    theme: Theme, scale: i64, recorded: bool, overlay: bool, incomplete: bool
+    icon_version: i64, theme: Theme, regular: *g.Face, bold: *g.Face, scale: i64, recorded: bool, overlay: bool, incomplete: bool
     first_record: *Visual, last_record: *Visual, cursor: *Visual
     changes: Changes
 }
@@ -83,6 +122,7 @@ struct Binding(A) {
 
 pub struct Host(A) {
     frame: *mem.Arena, window: *g.Window, theme: Theme, now: i64, redraw: bool, last_edit: Edit
+    skin: *WidgetSkin, mono: *g.Face
     private state: *State, private bindings: *Binding(A)
 }
 
@@ -175,12 +215,67 @@ pub fn minimum(v: *View, width: i64, height: i64) -> *View {
 }
 
 pub fn grow(v: *View, weight: i64) -> *View { v.weight = weight; v }
-pub fn spacing(v: *View, gap: i64) -> *View { v.gap = gap; v }
-pub fn padding(v: *View, pad: i64) -> *View { v.pad = pad; v }
+pub fn spacing(v: *View, gap: i64) -> *View { v.gap = gap; v.explicit_gap = true; v }
+pub fn padding(v: *View, pad: i64) -> *View { v.pad = pad; v.explicit_pad = true; v }
 pub fn accent(v: *View) -> *View { v.accent = true; v }
 pub fn muted(v: *View) -> *View { v.muted = true; v }
 pub fn disabled(v: *View, off: bool) -> *View { v.disabled = off; v }
-pub fn font(v: *View, pixels: i64, bold: bool) -> *View { v.pixels = pixels; v.bold = bold; v }
+pub fn font(v: *View, pixels: i64, bold: bool) -> *View { v.pixels = pixels; v.bold = bold; v.explicit_pixels = true; v }
+
+// Scope a palette and metrics to a subtree. Explicit view sizes, gaps
+// and fonts have priority. The copies expire with the current tree.
+pub fn themed(v: *View, style: Theme) -> *View {
+    v.style = mem.alloc_one(Theme, v.frame)
+    *v.style = style
+    v
+}
+
+// A semantic paint name is independent of the stable ID used for focus
+// and actions. Unmatched names fall back to the standard widget painter.
+pub fn role(v: *View, name: str) -> *View { v.role = name; v }
+
+pub fn skinned(v: *View, renderer: WidgetSkin) -> *View {
+    v.renderer = mem.alloc_one(WidgetSkin, v.frame)
+    *v.renderer = renderer
+    v
+}
+
+// Position a direct child of stack relative to its padded origin. Later
+// siblings are painted on top and get the first chance at pointer input.
+pub fn at(v: *View, r: g.Rect) -> *View {
+    v.position = mem.alloc_one(g.Rect, v.frame)
+    *v.position = r
+    v
+}
+
+// A layer may contain ordinary layouts, fields, scroll views and controls.
+// Use fx.compose for multiple transforms on the same branch.
+pub fn transform(v: *View, matrix: fx.Transform) -> *View {
+    v.plane = mem.alloc_one(Plane, v.frame)
+    v.plane.root = v
+    v.plane.matrix = matrix
+    v
+}
+
+pub fn pose(v: *View, angle: f64, lean: f64, perspective: f64) -> *View {
+    transform(v, fx.identity())
+    v.plane.relative = true
+    v.plane.angle = angle
+    v.plane.lean = lean
+    v.plane.perspective = perspective
+    v
+}
+
+// Screen coordinates, including transforms. v.bounds remains useful to
+// a custom painter which draws in the layout's local coordinates.
+pub fn screen_bounds(v: *View) -> g.Rect { projected(v, v.bounds) }
+pub fn screen_clip(v: *View) -> g.Rect { visible_box(v, v.clip) }
+
+pub fn set_faces(comptime A: type, h: *Host(A), regular: *g.Face, bold: *g.Face) {
+    h.state.regular = regular
+    h.state.bold = if bold == null { regular } else { bold }
+    h.redraw = true
+}
 
 // Borrow an exact face for a caption. A null face restores the host's
 // regular or bold choice. The size still comes from font or the theme.
@@ -210,7 +305,7 @@ pub fn center(comptime A: type, h: *Host(A), child: *View) -> *View { group(h, C
 pub fn space(comptime A: type, h: *Host(A)) -> *View { grow(node(h, Space, 0), 1) }
 
 pub fn panel(comptime A: type, h: *Host(A), child: *View) -> *View {
-    padding(group(h, Panel, 0, [child]), h.theme.pad)
+    group(h, Panel, 0, [child])
 }
 
 pub fn grid(comptime A: type, h: *Host(A), columns: i64, children: []*View) -> *View {
@@ -236,7 +331,10 @@ pub fn label(comptime A: type, h: *Host(A), text: str) -> *View {
 }
 
 pub fn heading(comptime A: type, h: *Host(A), text: str) -> *View {
-    font(label(h, text), h.theme.font_size + 8, true)
+    let v = label(h, text)
+    v.bold = true
+    v.heading = true
+    v
 }
 
 fn bind(comptime A: type, h: *Host(A), target: *View, trigger: Trigger, command: A) -> *Binding(A) {
@@ -427,7 +525,7 @@ pub fn items(comptime A: type, h: *Host(A), rows: []Item) -> []Item {
     clone(h.frame, rows)
 }
 
-pub fn row_height(v: *View, height: i64) -> *View { v.row_height = height; v }
+pub fn row_height(v: *View, height: i64) -> *View { v.row_height = height; v.explicit_row = true; v }
 
 include "drawing.jhp"
 include "inspector.jhp"

@@ -1,0 +1,158 @@
+// Compile named parts once per profile. The renderer never walks JSON.
+// Color roles resolve against the actual subtree style during painting.
+fn paint_color(v: *json.Value) -> rules.Color {
+    let name = string_value(v)
+    let rgb24 = rgb(name)
+    if rgb24 >= 0 { return rules.Fixed(rgb24) }
+    let roles = ["background", "surface", "raised", "hover", "selected", "text", "muted",
+        "edge", "accent", "on_accent", "outline", "ring", "shadow"]
+    for i, key in roles { if name == key { return rules.Role(i) } }
+    rules.Inherit
+}
+
+fn state_index(name: str) -> i64 {
+    for i, key in ["normal", "accent", "focused", "selected", "hover", "pressed", "disabled"] {
+        if name == key { return i }
+    }
+    -1
+}
+
+fn state_mask(name: str) -> i64 {
+    match state_index(name) {
+        1 => rules.ACCENT
+        2 => rules.FOCUSED
+        3 => rules.SELECTED
+        4 => rules.HOVER
+        5 => rules.PRESSED
+        6 => rules.DISABLED
+        _ => 0
+    }
+}
+
+fn read_inset(v: *json.Value, dst: *[4]i64) -> bool {
+    if v.kind != json.ARRAY { return false }
+    var count = 0
+    for n in json.children(v) {
+        let val = json.integer(n)
+        if val < 0 || val > 4096 || count >= 4 { return false }
+        (*dst)[count] = val
+        count += 1
+    }
+    count == 4
+}
+
+fn read_ink(v: *json.Value, dst: *[7]rules.Color) -> bool {
+    if v.kind == json.STRING {
+        (*dst)[0] = paint_color(v)
+        return (*dst)[0] != rules.Inherit
+    }
+    if v.kind != json.OBJECT || v.first == null { return false }
+    for color in json.children(v) {
+        let i = state_index(str(from_c(color.key)))
+        if i < 0 || color != json.field(v, color.key) { return false }
+        (*dst)[i] = paint_color(color)
+        if (*dst)[i] == rules.Inherit { return false }
+    }
+    true
+}
+
+fn read_points(a: *mem.Arena, v: *json.Value, layer: *rules.Layer) -> bool {
+    if v.kind != json.ARRAY { return false }
+    var n = 0
+    for pt in json.children(v) {
+        if n == 32 || pt.kind != json.ARRAY || pt.first == null || pt.first.next == null ||
+            pt.first.next.next != null { return false }
+        n += 1
+    }
+    if n < 2 { return false }
+    let points = mem.alloc_slice([2]i64, a, n)
+    for i, pt in json.children(v) {
+        let x = json.integer(pt.first)
+        let y = json.integer(pt.first.next)
+        if i < 0 || i >= points.len || x < 0 || x > 1000 || y < 0 || y > 1000 { return false }
+        points[i] = [x, y]
+    }
+    layer.path = points
+    true
+}
+
+fn read_layer(a: *mem.Arena, v: *json.Value, l: *rules.Layer) -> bool {
+    if v.kind != json.OBJECT { return false }
+    l.opacity = 100
+    for f in json.children(v) {
+        if json.field(v, f.key) != f { return false }
+        let key = str(from_c(f.key))
+        let n = json.integer(f)
+        if key == "fill" {
+            if f.kind == json.ARRAY {
+                if f.first == null || f.first.next == null || f.first.next.next != null { return false }
+                l.top = paint_color(f.first)
+                l.bottom = paint_color(f.first.next)
+            } else { l.top = paint_color(f); l.bottom = l.top }
+        } else if key == "when" {
+            let value = string_value(f)
+            if value.len > 1 && value[0] == '!' { l.exclude = state_mask(value[1..]) }
+            else { l.require = state_mask(value) }
+            if l.require == 0 && l.exclude == 0 { return false }
+        } else if key == "edge" {
+            let word = string_value(f)
+            if word == "left" { l.edge = rules.Left }
+            else if word == "right" { l.edge = rules.Right }
+            else if word == "top" { l.edge = rules.Top }
+            else if word == "bottom" { l.edge = rules.Bottom }
+            else { return false }
+        } else if key == "size" && n > 0 && n <= 4096 { l.size = n }
+        else if key == "radius" && n >= 0 && n <= 4096 { l.radius = n }
+        else if key == "stroke" && n >= 0 && n <= 128 { l.stroke = n }
+        else if key == "opacity" && n >= 0 && n <= 100 { l.opacity = n }
+        else if key == "inset" { if !read_inset(f, &l.inset) { return false } }
+        else if key == "path" { if !read_points(a, f, l) { return false } }
+        else { return false }
+    }
+    if l.top == rules.Inherit || l.bottom == rules.Inherit { return false }
+    if (l.edge == rules.Entire) != (l.size == 0) { return false }
+    if l.path.len > 0 && (l.stroke == 0 || l.radius != 0 || l.top != l.bottom || l.opacity != 100) { return false }
+    true
+}
+
+fn read_part(a: *mem.Arena, rule: *rules.Rule, v: *json.Value) -> str {
+    if v.kind != json.OBJECT { return "expected an object" }
+    let layers = json.field(v, "layers")
+    if layers == null || layers.kind != json.ARRAY { return "expected a layers array" }
+    for f in json.children(v) {
+        let key = str(from_c(f.key))
+        if json.field(v, f.key) != f { return format(a, f"duplicate {key}") }
+        if f == layers { continue }
+        if key == "inset" && read_inset(f, &rule.inset) { continue }
+        if key == "ink" && read_ink(f, &rule.ink) { continue }
+        return format(a, f"unknown or invalid property '{key}'")
+    }
+    var n = 0
+    for item in json.children(layers) {
+        if item.kind != json.OBJECT || n == 32 { return "expected at most 32 layer objects" }
+        n += 1
+    }
+    let list = mem.alloc_slice(rules.Layer, a, n)
+    for i, item in json.children(layers) {
+        if i < 0 || i >= list.len || !read_layer(a, item, &list[i]) { return format(a, f"invalid layer {i+1}") }
+    }
+    rule.layers = list
+    ""
+}
+
+fn read_parts(a: *mem.Arena, v: *json.Value, p: *Profile) -> str {
+    if v.kind != json.OBJECT { return "parts must be an object" }
+    for i, field in json.children(v) {
+        let name = str(from_c(field.key))
+        if i >= 128 { return "expected at most 128 parts" }
+        if !valid_name(name) || field != json.field(v, field.key) { return format(a, f"invalid or duplicate part '{name}'") }
+        let rule = mem.alloc_one(rules.Rule, a)
+        let err = read_part(a, rule, field)
+        if err.len != 0 { return format(a, f"parts.{name}: {err}") }
+        // A more local definition replaces the entire named part.
+        rule.name = name
+        rule.next = p.parts
+        p.parts = rule
+    }
+    ""
+}

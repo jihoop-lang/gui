@@ -1,0 +1,80 @@
+// Caller-owned placement for absolute children of a stack. Coordinates
+// belong to the caller's screen or layer, so the same helper works with
+// both widget hosts and custom desktop surfaces.
+import canvas.api as g
+
+pub type Handle = MoveBox | ResizeBox
+pub type DragResult = Unrelated | Dragging | Dropped | Cancelled
+
+pub struct Drag {
+    id: i64, box: g.Rect
+    private origin: g.Rect, private x: i64, private y: i64, private handle: Handle
+}
+
+fn clamp(n: i64, low: i64, high: i64) -> i64 {
+    if n > high { high } else if n < low { low } else { n }
+}
+
+fn snap(value: i64, grid: i64) -> i64 {
+    if grid <= 1 || grid > 1048576 { value } else { ((value + grid / 2) / grid) * grid }
+}
+
+pub fn constrain(box: g.Rect, bounds: g.Rect) -> g.Rect {
+    if !g.bounded(box) || !g.bounded(bounds) { return zeroed(g.Rect) }
+    let width = clamp(box.width, 0, bounds.width)
+    let height = clamp(box.height, 0, bounds.height)
+    let x = clamp(box.x, bounds.x, bounds.x + bounds.width - width)
+    let y = clamp(box.y, bounds.y, bounds.y + bounds.height - height)
+    g.rect(x, y, width, height)
+}
+
+pub fn start_drag(d: *Drag, id: i64, handle: Handle, box: g.Rect, x: i64, y: i64) -> bool {
+    if d.id != 0 || id <= 0 || !g.bounded(box) || !g.bounded(g.rect(x, y, 0, 0)) { return false }
+    *d = Drag { id, handle, box, origin: box, x, y }
+    true
+}
+
+pub fn cancel_drag(d: *Drag) -> DragResult {
+    if d.id == 0 { return Unrelated }
+    d.box = d.origin
+    d.id = 0
+    Cancelled
+}
+
+fn move(d: *Drag, bounds: g.Rect, min_width: i64, min_height: i64, grid: i64, x: i64, y: i64) {
+    let dx = clamp(x, -1048576, 1048576) - d.x
+    let dy = clamp(y, -1048576, 1048576) - d.y
+    var b = constrain(d.origin, bounds)
+    if d.handle == MoveBox {
+        let u = snap(d.origin.x - bounds.x + dx, grid)
+        let v = snap(d.origin.y - bounds.y + dy, grid)
+        b.x = bounds.x + clamp(u, 0, bounds.width - b.width)
+        b.y = bounds.y + clamp(v, 0, bounds.height - b.height)
+    } else {
+        let w = bounds.x + bounds.width - b.x
+        let h = bounds.y + bounds.height - b.y
+        b.width = clamp(snap(d.origin.width + dx, grid), clamp(min_width, 0, w), w)
+        b.height = clamp(snap(d.origin.height + dy, grid), clamp(min_height, 0, h), h)
+    }
+    d.box = b
+}
+
+// After Dropped or Cancelled, d.box remains available and the capture
+// is cleared. A focus loss cancels the operation just like Escape.
+pub fn drag(d: *Drag, event: g.Event, bounds: g.Rect, min_width: i64, min_height: i64, grid: i64) -> DragResult {
+    if d.id == 0 { return Unrelated }
+    if !g.bounded(bounds) { return cancel_drag(d) }
+    match event {
+        g.Motion(x, y) => { move(d, bounds, min_width, min_height, grid, x, y); return Dragging }
+        g.Release(x, y) => {
+            move(d, bounds, min_width, min_height, grid, x, y)
+            d.id = 0
+            return Dropped
+        }
+        g.Focus(active) => { if !active { return cancel_drag(d) } }
+        g.Key(code) => { if code == 27 { return cancel_drag(d) } }
+        g.Stroke(code, _) => { if code == 27 { return cancel_drag(d) } }
+        _ => {}
+    }
+    Unrelated
+}

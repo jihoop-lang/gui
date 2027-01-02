@@ -1,0 +1,157 @@
+import "../mod.jhp" as g
+import "../widgets.jhp" as ui
+import "../effects.jhp" as fx
+import std.arena as mem
+import std.testing { expect, expect_equal }
+
+fn resize(hint: *ui.SizeHint) {
+    if hint.kind != ui.Button { return }
+    hint.width = 147
+    hint.height += 6
+    if hint.data != null { *(hint.data as *i64) = hint.pixels }
+}
+
+fn broken(hint: *ui.SizeHint) { hint.min_height = -1 }
+
+pub fn test_inheritance() {
+    let h = ui.host(i64, null, null, null, ui.dark())
+    defer ui.release(h)
+    var inspected = 0
+    var skin = ui.skin(null)
+    skin.data = &inspected as *u8
+    skin.measure = resize
+    ui.begin(h, 0)
+    let key = ui.button(h, 10, "A", 1)
+    let sibling = ui.button(h, 11, "A", 2)
+    var local = ui.light()
+    local.font_size = 16
+    local.pad = 16
+    local.row_height = 44
+    let group = ui.themed(ui.skinned(ui.panel(h, key), skin), local)
+    expect(ui.layout(h, ui.center(h, ui.column(h, [group, sibling])), g.rect(0, 0, 400, 300)))
+    expect_equal(inspected, local.font_size)
+    expect_equal(key.bounds.width, 147)
+    expect_equal(key.bounds.height, local.row_height + 6)
+    expect_equal(key.bounds.x, group.bounds.x + local.pad)
+    expect_equal(sibling.bounds.height, ui.dark().row_height)
+    h.skin = &skin
+    ui.begin(h, 1)
+    let explicit = ui.font(ui.button(h, 10, "A", 1), 18, true)
+    expect(ui.layout(h, ui.center(h, ui.themed(explicit, ui.light())), g.rect(0, 0, 400, 300)))
+    expect_equal(inspected, 18)
+    expect_equal(explicit.bounds.width, 147)
+    skin.measure = broken
+    ui.begin(h, 2)
+    expect(!ui.layout(h, ui.button(h, 10, "A", 1), g.rect(0, 0, 400, 300)))
+}
+
+fn emitted(reply: ui.Reply(i64), id: i64) {
+    match reply { ui.Emit(n) => expect_equal(n, id), _ => expect(false) }
+}
+
+fn choose(id: i64) -> i64 { id }
+
+// A hit target follows the card even when the pointer lies entirely
+// outside its original bounds. The stack still clips it to the viewport.
+pub fn test_projected_input() {
+    var style = ui.light()
+    style.row_height = 44
+    let h = ui.host(i64, null, null, null, style)
+    defer ui.release(h)
+    ui.begin(h, 0)
+    let rows = [ui.item(1, "One"), ui.item(2, "Two"), ui.item(3, "Three")]
+    let local = g.rect(10, 10, 104, 88)
+    let matrix = fx.compose(fx.translate(161.0, 15.0), fx.tilt(local, 0.23, 0.08))
+    let list = ui.at(ui.transform(ui.list(h, 3, rows[..], 0, choose), matrix), local)
+    let back = ui.button(h, 2, "Back", 44)
+    let bounds = g.rect(0, 0, 250, 140)
+    expect(ui.layout(h, ui.stack(h, [back, list]), bounds))
+    expect_equal(ui.screen_clip(list), g.intersect(ui.screen_bounds(list), bounds))
+    let p = fx.project(matrix, 52, 30)
+    expect(p.valid)
+    expect_equal(ui.inspect(h, p.x, p.y).id, 3)
+    expect_equal(ui.inspect(h, p.x, p.y).item, 1)
+    expect_equal(ui.inspect(h, 52, 30).id, 2)
+    expect(!ui.inspect(h, 252, 38).found)
+    ui.event(h, g.Click(p.x, p.y))
+    emitted(ui.event(h, g.Release(p.x, p.y)), 1)
+    ui.event(h, g.Motion(p.x, p.y))
+    ui.event(h, g.Scroll(0, 44 * 256))
+    expect_equal(ui.visible(list).first, 1)
+    expect_equal(ui.inspect(h, p.x, p.y).item, 2)
+    ui.event(h, g.Click(52, 30))
+    emitted(ui.event(h, g.Release(52, 30)), 44)
+    emitted(ui.event(h, g.Key(32)), 44)
+}
+
+pub fn test_restyle() {
+    let a = mem.arena()
+    defer mem.release(a)
+    let h = ui.host(i64, null, null, null, ui.dark())
+    defer ui.release(h)
+    let input = ui.field(a, 100)
+    var raised = ui.light()
+    raised.controls.field = ui.FieldPlate
+    raised.depth = 3
+    var flat = ui.dark()
+    flat.controls.field = ui.FieldUnderline
+    for i, style in [ui.dark(), raised, flat] {
+        h.theme = style
+        ui.begin(h, i * 16)
+        let field = ui.text_field(h, 7, input, "Search", 18)
+        let box = ui.at(ui.pose(ui.panel(h, field), -4.0, 0.07, 0.03), g.rect(35, 18, 240, 90))
+        let button = ui.at(ui.button(h, 1, "OK", 20), g.rect(320, 30, 80, 50))
+        expect(ui.layout(h, ui.stack(h, [button, box]), g.rect(0, 0, 400, 150)))
+        if i == 0 {
+            expect(ui.focus(h, 7))
+            ui.event(h, g.Preedit("하", 3, 3, 3))
+        }
+        expect_equal(ui.focus_id(h), 7)
+        if i == 1 { emitted(ui.event(h, g.Commit("한", 3)), 18) }
+        if i == 2 { expect_equal(ui.value(input), "한") }
+    }
+}
+
+pub fn test_layer_damage() {
+    let h = ui.host(i64, null, null, null, ui.dark())
+    defer ui.release(h)
+    let area = g.rect(0, 0, 400, 200)
+    for i in 0..4 {
+        ui.begin(h, i)
+        let x = if i < 2 { 15.0 } else { 70.0 }
+        let v = ui.transform(ui.at(ui.button(h, 1, "A", 1), g.rect(20, 10, 90, 45)), fx.translate(x, 0.0))
+        expect(ui.layout(h, ui.stack(h, [v]), area))
+        let changes = ui.changes(h)
+        if i == 1 || i == 3 { expect_equal(changes.len, 0) }
+        if i == 2 {
+            expect(changes.len == 2 && changes[0].area == g.rect(35, 10, 90, 45) &&
+                changes[1].area == g.rect(90, 10, 90, 45))
+        }
+    }
+    ui.begin(h, 10)
+    let bad = ui.transform(ui.button(h, 1, "A", 1), zeroed(fx.Transform))
+    expect(!ui.layout(h, bad, area))
+    ui.begin(h, 11)
+    let nested = ui.pose(ui.panel(h, ui.pose(ui.label(h, "A"), 2.0, 0.0, 0.0)), 2.0, 0.0, 0.0)
+    expect(!ui.layout(h, nested, area))
+}
+
+pub fn test_drag() {
+    var d = zeroed(ui.Drag)
+    let room = g.rect(10, 30, 300, 210)
+    let original = g.rect(20, 60, 100, 90)
+    expect(ui.start_drag(&d, 33, ui.MoveBox, original, 26, 68))
+    expect(!ui.start_drag(&d, 44, ui.ResizeBox, original, 90, 68))
+    expect_equal(ui.drag(&d, g.Motion(49, 42), room, 40, 32, 10), ui.Dragging)
+    expect_equal(d.box, g.rect(40, 30, 100, 90))
+    expect_equal(ui.drag(&d, g.Focus(false), room, 40, 32, 10), ui.Cancelled)
+    expect_equal(d.box, original)
+    expect(ui.start_drag(&d, 33, ui.ResizeBox, original, 120, 150))
+    expect_equal(ui.drag(&d, g.Release(2, 400), room, 40, 32, 10), ui.Dropped)
+    expect_equal(d.box, g.rect(20, 60, 40, 180))
+    expect_equal(ui.drag(&d, g.Key(27), room, 40, 32, 10), ui.Unrelated)
+    expect(ui.start_drag(&d, 11, ui.MoveBox, original, 22, 62))
+    let small = g.rect(0, 0, 42, 32)
+    expect_equal(ui.drag(&d, g.Release(50, 70), small, 50, 60, 10), ui.Dropped)
+    expect_equal(d.box, small)
+}

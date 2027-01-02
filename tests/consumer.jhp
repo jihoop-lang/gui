@@ -3,8 +3,18 @@ import gui
 import gui.design as design
 import gui.icons as icons
 import gui.widgets as ui
+import gui.theme as th
+import gui.effects as fx
+import std.arena as mem
 
 type Action = Clicked
+
+fn style(w: *gui.Window, p: *ui.Part) -> ui.Finish {
+    if p.kind != ui.Button { return ui.DefaultPaint }
+    if !th.draw_plate(w, p.box, p.style, p.fill, p.travel) { return ui.PaintFailed }
+    p.ink = p.style.accent
+    ui.DrawContent
+}
 
 fn main() -> i64 {
     let button = gui.Button { bounds: gui.rect(7, 8, 9, 10), focused: true }
@@ -24,5 +34,13 @@ fn main() -> i64 {
     if !ui.layout(h, action, button.bounds) { return 3 }
     match ui.event(h, gui.Key(13)) { ui.Emit(Clicked) => {}, _ => { return 4 } }
     if h.theme.text != design.TEXT { return 5 }
+    let a = mem.arena()
+    defer mem.release(a)
+    if ui.load_theme(a, h, null, "demo", "light").len > 0 || h.theme != th.light().style { return 8 }
+    ui.begin(h, 1)
+    let key = ui.skinned(ui.button(h, 1, "Test", Clicked), ui.skin(style))
+    let local = ui.at(ui.transform(ui.themed(key, ui.dark()), fx.translate(30.0, 6.0)), gui.rect(2, 2, 100, 56))
+    if !ui.layout(h, ui.stack(h, [local]), gui.rect(0, 0, 200, 90)) || ui.screen_bounds(key).x != 32 { return 9 }
+    if ui.inspect(h, 40, 20).id != 1 { return 10 }
     0
 }

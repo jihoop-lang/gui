@@ -1,10 +1,11 @@
 // Only gui owns font and emoji caches. The Vulkan canvas handles the
 // window lifetime and requests fresh mask pixels immediately before drawing.
 import canvas.atlas as view
-import canvas.api { close, set_app_id }
+import canvas.api { close, set_app_id, Image }
 import canvas.atlas { Frame }
 import "../font/mod.jhp" as font
 import "emoji.jhp" as emoji
+import "parts.jhp" as parts
 import std.arena as mem
 
 pub import canvas.api { Window, read_pixels }
@@ -15,13 +16,36 @@ pub struct CachedFace {
     directory: *u8, name: *u8, face: *font.Face, next: *CachedFace
 }
 
+// GPU icons and part rules change together on a window. Keep their version
+// separate from the glyph cache so replacing a sheet only damages paint.
+pub struct IconSet { slots: [29]Image, rules: *parts.Rule }
+
 struct Text {
+    icons: IconSet, icon_version: i64, rules: *mem.Arena
     arena: *mem.Arena, sheet: *font.Atlas, emoji: emoji.Renderer
     fonts: *CachedFace
     generation: i64, rebuilt: bool
 }
 
 pub fn cache(w: *Window) -> *Text { w.masks.context as *Text }
+
+pub fn icon_set(w: *Window) -> *IconSet {
+    if w == null || w.masks.context == null || w.masks.reset != reset { return null }
+    &cache(w).icons
+}
+
+pub fn icon_version(w: *Window) -> i64 {
+    if icon_set(w) == null { 0 } else { cache(w).icon_version }
+}
+
+pub fn replace_icons(w: *Window, next: *IconSet) {
+    let t = cache(w)
+    mem.reset_arena(t.rules)
+    t.icons = *next
+    t.icons.rules = parts.copy(t.rules, next.rules)
+    t.icon_version += 1
+    *next = zeroed(IconSet)
+}
 
 fn reset(context: *u8) {
     let t = context as *Text
@@ -48,6 +72,7 @@ fn update(context: *u8, frame: *Frame) -> bool {
 
 fn release(context: *u8) {
     let t = context as *Text
+    mem.release(t.rules)
     emoji.close(&t.emoji)
     mem.release(t.arena)
 }
@@ -55,6 +80,7 @@ fn release(context: *u8) {
 fn initialize(w: *Window, title: *u8, width: i64, height: i64, entries: **u8) -> bool {
     if !view.initialize(w, title, width, height, entries, 2048) { return false }
     let t = mem.alloc_one(Text, w.arena)
+    t.rules = mem.arena()
     t.arena = mem.arena()
     t.sheet = font.atlas(t.arena, w.renderer.side)
     w.masks = view.Masks { context: t as *u8, reset: reset, update: update, release: release }

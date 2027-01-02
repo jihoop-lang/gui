@@ -1,4 +1,4 @@
-# gui 1.3.0
+# gui 2.0.0
 
 [사용 설명서](https://jihoop-lang.github.io/gui/ko/) · [English](README.md) · [위젯](docs/ko/widgets.md) · [카운터](examples/actions.jhp) · [파일 탐색기](examples/explorer.jhp)
 
@@ -6,6 +6,15 @@ Jihoop으로 Wayland 앱을 만듭니다. 행과 열, 목록과 대화상자로 
 구성하고 각 컨트롤에 고유한 ID를 지정하세요. 앱은 합 타입으로 정의한
 동작을 받아 처리합니다. `gui.widgets.run`으로 창을 열거나 이미 그리는
 프레임에 `Host`를 넣을 수 있습니다.
+
+[테마와 스킨](docs/ko/themes.md)에서 앱별 배치와 컨트롤의 모양, 글꼴, 아이콘, 움직임을
+설정할 수 있습니다. 공통 설정은 `GUI_THEME`으로, 앱마다 다른 설정은
+`JEM_THEME`, `JTERM_THEME`, `JWC_THEME`으로 선택합니다.
+`gui --check-theme`으로 설정을 검사하고 탐색기에서는 `--theme`으로 선택한 뒤
+**Shift+F5**로 다시 읽습니다.
+
+**2.0으로 이전하기** · `widgets.Theme` 필드를 직접 나열한 코드는 `widgets.dark()`나
+`widgets.light()`로 초기화한 뒤 원하는 필드를 바꾸세요. [API 변경 사항](docs/ko/themes.md)을 확인하세요.
 
 ![폴더 목록과 미리보기를 함께 표시한 Jihoop Files](examples/explorer.png)
 
@@ -368,6 +377,9 @@ canvas와 gui에서 모두 `var img = zeroed(ui.Image)`로 시작합니다.
 | `jihoop test viewer/inspect viewer/late_error` | jway에서 GIF 일시 정지와 한 프레임 이동을 검사하고 디코딩 오류 뒤에도 마지막 이미지가 유지되는지 확인합니다. |
 | `jihoop test viewer/resize` | jway에서 PNG를 열고 창 크기와 자르기 모드를 바꿔 검사합니다. Vulkan과 이웃한 jway 저장소가 필요합니다. |
 | `jihoop test smoke` | 화면 없이 Vulkan으로 그린 픽셀, 일괄 그리기, 150% 배율과 픽셀 읽기. |
+| `jihoop test theme skins effects` | 설정 검사, 하위 트리 스킨, 변형, 드래그와 비트맵 검사. |
+| `jihoop test appearance` | Vulkan에서 그리기 규칙, 테마 교체와 리소스 수명 검사. |
+| `jihoop test apps/theme_reload` | 전용 jway 세션에서 탐색기의 테마 교체와 오류 복구 검사. |
 | `jihoop test snapshots` | 두 테마의 재현성, PNG와 BMP 픽셀 일치, 투명도와 파일 교체를 확인합니다. |
 | `jihoop test display/wayland` | Wayland 연결. 공유 메모리는 `display/shm`으로 검사합니다. |
 | `jihoop -C ../canvas test shaders` | SPIRV-Tools의 `spirv-val`로 두 모듈 검사. |

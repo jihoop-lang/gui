@@ -2,11 +2,12 @@
 // get the accumulated clip computed during placement. Deep layout trees
 // do not consume the canvas clip stack.
 fn mix(a: i64, b: i64, amount: i64) -> i64 {
+    let t = clamp(amount, 0, 1000)
     var color = 0
     for shift in [0, 8, 16] {
         let x = (a >> shift) & 255
         let y = (b >> shift) & 255
-        color = color | (((x * (1000 - amount) + y * amount + 500) / 1000) << shift)
+        color = color | (((x * (1000 - t) + y * t + 500) / 1000) << shift)
     }
     color
 }
@@ -39,7 +40,12 @@ fn line(s: *State, text: str, box: g.Rect, pixels: i64, face: *g.Face, ink: i64,
     g.unclip(w) && ok
 }
 
-fn icon(w: *g.Window, kind: Icon, x: i64, y: i64, ink: i64) -> bool {
+fn glyph(v: *View, w: *g.Window, shape: icons.Icon, box: g.Rect, ink: i64) -> bool {
+    if v.renderer != null && v.renderer.icon != null { return v.renderer.icon(w, shape, box, ink) }
+    icons.draw(w, shape, box, ink)
+}
+
+fn icon(v: *View, w: *g.Window, kind: Icon, x: i64, y: i64, ink: i64) -> bool {
     if kind == Blank { return true }
     let shape = match kind {
         Symbol(value) => value
@@ -47,45 +53,121 @@ fn icon(w: *g.Window, kind: Icon, x: i64, y: i64, ink: i64) -> bool {
         Photo => icons.Image
         _ => icons.File
     }
-    icons.draw(w, shape, g.rect(x, y - 8, 16, 16), ink)
+    glyph(v, w, shape, g.rect(x, y - 8, 16, 16), ink)
 }
 
-fn chevron(w: *g.Window, branch: Branch, x: i64, y: i64, ink: i64) -> bool {
+fn chevron(v: *View, w: *g.Window, branch: Branch, x: i64, y: i64, ink: i64) -> bool {
     if branch == Leaf { return true }
-    icons.draw(w, if branch == Expanded { icons.Down } else { icons.Right }, g.rect(x - 4, y - 8, 16, 16), ink)
+    glyph(v, w, if branch == Expanded { icons.Down } else { icons.Right }, g.rect(x - 4, y - 8, 16, 16), ink)
 }
 
-fn caption(s: *State, v: *View, box: g.Rect, ink: i64) -> bool {
+fn caption(s: *State, v: *View, p: *Part) -> bool {
+    let box = p.content
+    let ink = p.ink
     let centered = v.kind == Button
-    if v.symbol == Blank {
-        return line(s, v.text, box, v.pixels, v.face, ink, if centered { 0 } else { -1 })
+    if p.symbol == Blank {
+        return line(s, p.text, box, p.pixels, p.face, ink, if centered { 0 } else { -1 })
     }
     if box.width <= 0 || box.height <= 0 { return true }
     var width = 16
-    if box.width > 24 && v.text.len > 0 {
-        let label = get_label(s, v.text, v.pixels, v.face)
+    if box.width > 24 && p.text.len > 0 {
+        let label = get_label(s, p.text, p.pixels, p.face)
         if label == null { return g.atlas_full(s.window) }
         // Always show a caption that fits. Only reserve two em for a
         // shortened caption, where an ellipsis alone would add little.
-        if label.width <= box.width - 24 || box.width - 24 >= v.pixels * 2 {
+        if label.width <= box.width - 24 || box.width - 24 >= p.pixels * 2 {
             width = min(box.width, label.width + 24)
         }
     }
     let x = if centered { box.x + (box.width - width) / 2 } else { box.x }
     if !g.clip(s.window, box) { return false }
-    let ok = icon(s.window, v.symbol, x, box.y + box.height / 2, ink) &&
-        (width == 16 || line(s, v.text, g.rect(x + 24, box.y, width - 24, box.height), v.pixels, v.face, ink, -1))
+    let ok = icon(v, s.window, p.symbol, x, box.y + box.height / 2, ink) &&
+        (width == 16 || line(s, p.text, g.rect(x + 24, box.y, width - 24, box.height), p.pixels, p.face, ink, -1))
     g.unclip(s.window) && ok
 }
 
-fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
-    let w = s.window
-    let t = s.theme
-    let selected = row.id == v.selected && v.selected != 0
-    let face = if selected { s.bold } else { s.regular }
-    let hot = s.hover.view == v.id && s.hover.item == row.id
-    let pressed = s.press.view == v.id && s.press.item == row.id
-    let ink = if v.disabled { t.muted } else { t.text }
+fn part(s: *State, v: *View, role: PartKind, box: g.Rect) -> Part {
+    let t = *v.style
+    let hot = v.id != 0 && s.hover.view == v.id
+    let focused = v.id != 0 && s.focus == v.id && s.active
+    var p = zeroed(Part)
+    p.kind = v.kind
+    p.part = role
+    p.id = v.id
+    p.style = t
+    if v.renderer != null { p.data = v.renderer.data }
+    p.box = box
+    p.content = box
+    p.accent = v.accent
+    p.disabled = v.disabled
+    p.ink = if v.disabled || v.muted { t.muted } else if v.accent { t.accent } else { t.text }
+    p.fill = t.surface
+    p.text = v.text
+    p.symbol = v.symbol
+    p.face = v.face
+    p.pixels = v.pixels
+    p.focused = focused
+    p.keyboard = focused && s.keyboard
+    p.hovered = hot
+    p.pressed = hot && s.press.view == v.id
+    p.now = s.clock
+    p.hover = if v.disabled { 0 } else { sample(&v.fade, s.clock) }
+    p.travel = sample(&v.depression, s.clock)
+    p
+}
+
+fn role_name(v: *View, kind: PartKind) -> str {
+    if kind == Thumb { return "gui.thumb" }
+    if v.role.len > 0 { return v.role }
+    match v.kind {
+        Panel => "gui.panel"
+        Button => "gui.button"
+        Label => "gui.label"
+        Input => "gui.field"
+        Split => "gui.divider"
+        Tabs => "gui.tab"
+        Table => "gui.cell"
+        List => "gui.row"
+        Tree => "gui.node"
+        Picture => "gui.picture"
+        _ => ""
+    }
+}
+
+fn decorate(w: *g.Window, v: *View, p: *Part) -> Finish {
+    if v.renderer != null && v.renderer.draw != null {
+        let result = v.renderer.draw(w, p)
+        if !g.bounded(p.content) || p.pixels < 1 || p.pixels > 512 { return PaintFailed }
+        if result != DefaultPaint { return result }
+    }
+    if !parts.has_parts(w) { return DefaultPaint }
+    var flags = 0
+    if p.disabled { flags = flags | parts.DISABLED }
+    if p.focused { flags = flags | parts.FOCUSED }
+    if p.accent { flags = flags | parts.ACCENT }
+    if p.selected { flags = flags | parts.SELECTED }
+    if p.pressed { flags = flags | parts.PRESSED }
+    if p.hovered { flags = flags | parts.HOVER }
+    let result = parts.part(w, role_name(v, p.part), p.box, p.style, flags)
+    if !result.ok { return PaintFailed }
+    if !result.styled { return DefaultPaint }
+    p.content = result.content
+    if result.ink >= 0 { p.ink = result.ink }
+    DrawContent
+}
+
+fn row_background(w: *g.Window, v: *View, state: *Part) -> bool {
+    let t = state.style
+    let box = state.box
+    let selected = state.selected
+    let hot = state.hovered
+    let pressed = state.pressed
+    if t.controls.raised_tabs && v.kind == Tabs {
+        let tab = inset(box, 2)
+        let fill = if selected { t.selected } else if hot { t.hover } else { t.raised }
+        state.content = plates.key_content(tab, t, pressed)
+        return plates.plate(w, tab, t, fill, pressed)
+    }
     if selected || hot || pressed {
         let bg = if pressed { t.edge } else if selected { t.selected } else { t.hover }
         // Keep the tab underline continuous, but soften the corners of list,
@@ -96,57 +178,81 @@ fn draw_item(s: *State, v: *View, row: Item, box: g.Rect) -> bool {
             let trim = if v.kind == Tabs { 0 } else { min(radius / 2, max(0, (box.height - 2) / 2)) }
             let marker = if v.kind == Tabs { g.rect(box.x, box.y + box.height - 2, box.width, 2) }
                          else { g.rect(box.x + trim, box.y + trim, 2, box.height - trim * 2) }
-            let active = s.active && s.focus == v.id
+            let active = state.focused
             let ink = if active { t.accent } else { t.muted }
             if !g.rounded(w, marker, if trim > 0 { 1 } else { 0 }, ink) { return false }
         }
     }
-    if v.kind == Tabs {
-        return line(s, row.title, inset(box, 4), v.pixels, face, if selected { ink } else { t.muted }, 0)
+    true
+}
+
+fn draw_item(s: *State, v: *View, row: Item, area: g.Rect) -> bool {
+    let w = s.window
+    let t = *v.style
+    let selected = row.id == v.selected && v.selected != 0
+    var state = part(s, v, Entry, area)
+    state.selected = selected
+    state.row = row
+    state.text = row.title
+    state.symbol = row.icon
+    state.face = if selected { s.bold } else { s.regular }
+    state.hovered = state.hovered && s.hover.item == row.id
+    state.pressed = s.press.view == v.id && s.press.item == row.id
+    state.ink = if v.disabled || (v.kind == Tabs && !selected) { t.muted } else { t.text }
+    state.fill = if state.pressed { t.edge } else if selected { t.selected } else if state.hovered { t.hover } else { t.surface }
+    match decorate(w, v, &state) {
+        Painted => { return true }
+        PaintFailed => { return false }
+        DefaultPaint => { if !row_background(w, v, &state) { return false } }
+        DrawContent => {}
     }
+    let box = state.content
+    let ink = state.ink
+    let face = state.face
+    if v.kind == Tabs { return line(s, state.text, inset(box, 4), state.pixels, face, ink, 0) }
     let y = box.y + box.height / 2
     var x = box.x + t.pad
     let end = box.x + box.width - t.pad
     if v.kind == Tree {
         x += clamp(row.level, 0, 64) * 16
         if x >= end { return true }
-        if !chevron(w, row.branch, x, y, t.muted) { return false }
+        if !chevron(v, w, row.branch, x, y, t.muted) { return false }
         x += 16
     }
-    if row.icon != Blank {
-        if !icon(w, row.icon, x, y, if selected { ink } else { t.muted }) { return false }
+    if state.symbol != Blank {
+        if !icon(v, w, state.symbol, x, y, if selected { ink } else { t.muted }) { return false }
         x += 26
     }
-    let sub = max(1, v.pixels - 1)
+    let sub = max(1, state.pixels - 1)
     var right = end
     // Reserve the same columns for table rows with missing metadata.
     let available = if v.kind == Table { box.width - t.pad * 2 - 26 } else { end - x }
     var room = available
-    if (row.trailing.len > 0 || v.kind == Table) && room >= 154 {
+    if (state.row.trailing.len > 0 || v.kind == Table) && room >= 154 {
         let width = min(112, room / 3)
-        if !line(s, row.trailing, g.rect(right - width, box.y, width, box.height), sub, s.regular, t.muted, 1) { return false }
+        if !line(s, state.row.trailing, g.rect(right - width, box.y, width, box.height), sub, s.regular, t.muted, 1) { return false }
         right -= width + t.gap
         room -= width + t.gap
     }
-    if row.detail.len > 0 && v.kind == List && box.height >= 2 * v.pixels + 10 {
+    if state.row.detail.len > 0 && v.kind == List && box.height >= 2 * state.pixels + 10 {
         let h = box.height / 2
-        return line(s, row.title, g.rect(x, box.y + 2, right - x, h), v.pixels, face, ink, -1) &&
-               line(s, row.detail, g.rect(x, box.y + h - 2, right - x, h), sub, s.regular, t.muted, -1)
+        return line(s, state.text, g.rect(x, box.y + 2, right - x, h), state.pixels, face, ink, -1) &&
+               line(s, state.row.detail, g.rect(x, box.y + h - 2, right - x, h), sub, s.regular, t.muted, -1)
     }
-    if (row.detail.len > 0 || v.kind == Table) && room >= 180 {
+    if (state.row.detail.len > 0 || v.kind == Table) && room >= 180 {
         let width = min(132, room / 3)
         let align = if v.kind == Table { -1 } else { 1 }
-        if !line(s, row.detail, g.rect(right - width, box.y, width, box.height), sub, s.regular, t.muted, align) {
+        if !line(s, state.row.detail, g.rect(right - width, box.y, width, box.height), sub, s.regular, t.muted, align) {
             return false
         }
         right -= width + t.gap
     }
-    line(s, row.title, g.rect(x, box.y, right - x, box.height), v.pixels, face, ink, -1)
+    line(s, state.text, g.rect(x, box.y, right - x, box.height), state.pixels, face, ink, -1)
 }
 
 fn draw_rows(s: *State, v: *View, box: g.Rect) -> bool {
     let w = s.window
-    if v.kind == Tabs && !g.fill(w, g.rect(box.x, box.y + box.height - 1, box.width, 1), s.theme.edge) { return false }
+    if v.kind == Tabs && !v.style.controls.raised_tabs && !g.fill(w, g.rect(box.x, box.y + box.height - 1, box.width, 1), v.style.edge) { return false }
     let range = visible_rows(v)
     for i, row in visible_items(v.rows, range) {
         let area = item_box(v, range.first + i)
@@ -161,60 +267,90 @@ fn draw_rows(s: *State, v: *View, box: g.Rect) -> bool {
 
 fn scrollbar(s: *State, v: *View) -> bool {
     let knob = thumb(v)
-    knob.height == 0 || g.rounded(s.window, knob, 2, s.theme.edge)
+    if knob.height == 0 { return true }
+    var p = part(s, v, Thumb, knob)
+    p.fill = if v.style.controls.accent_thumb { v.style.accent } else { v.style.edge }
+    match decorate(s.window, v, &p) {
+        DrawContent => true
+        Painted => true
+        PaintFailed => false
+        DefaultPaint => g.rounded(s.window, knob, 2, p.fill)
+    }
 }
 
-fn draw_button(s: *State, v: *View, box: g.Rect, focused: bool) -> bool {
-    let t = s.theme
-    let pressed = s.press.view == v.id && s.hover.view == v.id
+fn draw_button(s: *State, v: *View, p: *Part) -> bool {
+    let t = p.style
     let base = if v.accent && !v.disabled { t.accent } else { t.raised }
     let over = if v.accent { mix(base, t.text, 170) } else { t.hover }
-    let hot = if v.disabled { 0 } else { sample(&v.fade, s.clock) }
-    let fill = if pressed { mix(base, t.background, 240) } else { mix(base, over, hot) }
-    let ink = if v.disabled { t.muted } else if v.accent { t.on_accent } else { t.text }
-    if !g.rounded(s.window, box, t.radius, fill) { return false }
-    if focused && s.keyboard &&
-       !g.stroke(s.window, inset(box, 2), max(0, t.radius - 2), 1.5, if v.accent { ink } else { t.accent }) {
-        return false
+    p.fill = if p.pressed { mix(base, t.background, 240) } else { mix(base, over, p.hover) }
+    p.ink = if v.disabled { t.muted } else if v.accent { t.on_accent } else { t.text }
+    let face = plates.key_face(p.box, t, p.travel)
+    p.content = inset(face, max(4, t.border_width + t.ring_width))
+    match decorate(s.window, v, p) {
+        Painted => { return true }
+        PaintFailed => { return false }
+        DrawContent => {}
+        DefaultPaint => {
+            if !plates.draw_plate(s.window, p.box, t, p.fill, p.travel) { return false }
+            if p.keyboard && !g.stroke(s.window, inset(face, 2), max(0, t.radius - 2), 1.5,
+                                     if v.accent { p.ink } else { t.accent }) { return false }
+        }
     }
-    caption(s, v, inset(box, 4), ink)
+    caption(s, v, p)
 }
 
 fn draw_view(s: *State, v: *View) -> bool {
     let w = s.window
-    let t = s.theme
-    let focused = v.id != 0 && s.focus == v.id && s.active
+    let t = *v.style
     let box = inset(v.bounds, v.pad)
-    if v.kind == Button { return draw_button(s, v, box, focused) }
-    if v.kind == Input {
-        return draw_field(w, v.field, box, s.regular, v.pixels, v.text, focused, t) || g.atlas_full(w)
-    }
-    if v.kind == Panel { return g.rounded(w, v.bounds, t.radius, t.surface) }
-    if v.kind == Label {
-        let ink = if v.disabled || v.muted { t.muted } else if v.accent { t.accent } else { t.text }
-        return caption(s, v, box, ink)
-    }
-    if v.kind == Picture {
-        let dst = g.fit_image(v.image.width, v.image.height, box)
-        return dst.width == 0 || g.image(w, v.image, dst)
-    }
-    if v.kind == Split {
-        let d = v.divider
-        let active = s.press.view == v.id || (focused && s.keyboard)
-        let ink = if active { t.accent } else { mix(t.edge, t.muted, sample(&v.fade, s.clock)) }
-        let length = min(d.height, 40)
-        return g.rounded(w, g.rect(d.x + (d.width - 3) / 2, d.y + (d.height - length) / 2, 3, length), 2, ink)
-    }
     if v.kind == Custom { return v.painter(v.context, w, box) }
     if collection(v) {
         if !draw_rows(s, v, box) { return false }
         if v.kind != Tabs && !scrollbar(s, v) { return false }
-        if focused && s.keyboard { return g.stroke(w, v.bounds, t.radius, 1.0, t.accent) }
+        if s.active && s.focus == v.id && s.keyboard { return g.stroke(w, v.bounds, t.radius, 1.0, t.accent) }
+        return true
+    }
+    let bounds = if v.kind == Panel { v.bounds } else if v.kind == Split { v.divider } else { box }
+    var p = part(s, v, if v.kind == Split { Divider } else { Body }, bounds)
+    if v.kind == Button { return draw_button(s, v, &p) }
+    if v.kind == Input { p.face = s.regular; p.fill = t.raised }
+    let finish = decorate(w, v, &p)
+    if finish == PaintFailed { return false }
+    if finish == Painted { return true }
+    if v.kind == Input {
+        var style = t
+        style.text = p.ink
+        if finish == DrawContent { style.transparent = true }
+        return draw_field(w, v.field, p.content, p.face, p.pixels, p.text, p.focused, style) || g.atlas_full(w)
+    }
+    if v.kind == Panel { return finish == DrawContent || plates.card(w, v.bounds, t) }
+    if v.kind == Label { return caption(s, v, &p) }
+    if v.kind == Picture {
+        let dst = g.fit_image(v.image.width, v.image.height, p.content)
+        return dst.width == 0 || g.image(w, v.image, dst)
+    }
+    if v.kind == Split && finish == DefaultPaint {
+        let d = v.divider
+        let active = s.press.view == v.id || p.keyboard
+        let ink = if active { t.accent } else { mix(t.edge, t.muted, p.hover) }
+        let length = min(d.height, 40)
+        return g.rounded(w, g.rect(d.x + (d.width - 3) / 2, d.y + (d.height - length) / 2, 3, length), 2, ink)
     }
     true
 }
 
 fn draw_tree(s: *State, v: *View) -> bool {
+    let plane = v.plane
+    if plane == null || plane.root != v { return draw_subtree(s, v) }
+    if plane.outer.width <= 0 || plane.outer.height <= 0 { return true }
+    let w = s.window
+    if !g.clip(w, plane.outer) { return false }
+    if !fx.begin(w, plane.matrix) { g.unclip(w); return false }
+    let ok = draw_subtree(s, v)
+    return fx.end(w) && g.unclip(w) && ok
+}
+
+fn draw_subtree(s: *State, v: *View) -> bool {
     let w = s.window
     if v.clip.width <= 0 || v.clip.height <= 0 { return true }
     if control(v) || v.kind == Label || v.kind == Panel || v.kind == Picture || v.kind == Custom {

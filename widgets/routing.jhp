@@ -25,14 +25,34 @@ fn item_at(v: *View, x: i64, y: i64) -> i64 {
     if i >= 0 && i < rows.len { rows[i].id } else { 0 }
 }
 
+fn local_point(v: *View, x: i64, y: i64) -> fx.Point {
+    if v.plane == null { fx.Point { x, y, valid: true } } else { fx.unproject(v.plane.matrix, x, y) }
+}
+
+fn covers(v: *View, x: i64, y: i64) -> bool {
+    if v.plane == null { return g.contains(v.clip, x, y) }
+    if !g.contains(v.plane.outer, x, y) { return false }
+    let p = local_point(v, x, y)
+    p.valid && g.contains(v.clip, p.x, p.y)
+}
+
+fn row_at(v: *View, x: i64, y: i64) -> i64 {
+    let p = local_point(v, x, y)
+    if p.valid { item_at(v, p.x, p.y) } else { 0 }
+}
+
 fn hit(s: *State, x: i64, y: i64, scroll: bool) -> *View {
     let f = &s.current
     var v = f.last
     while v != null {
-        if !v.disabled && (f.popup == null || v.modal) && g.contains(v.clip, x, y) {
+        if !v.disabled && (f.popup == null || v.modal) && covers(v, x, y) {
             if scroll {
                 if v.kind == Scroll || (collection(v) && v.kind != Tabs) { return v }
-            } else if control(v) && (v.kind != Split || g.contains(v.divider, x, y)) { return v }
+            } else if control(v) {
+                if v.kind != Split { return v }
+                let p = local_point(v, x, y)
+                if g.contains(v.divider, p.x, p.y) { return v }
+            }
         }
         v = v.prev
     }
@@ -42,7 +62,7 @@ fn hit(s: *State, x: i64, y: i64, scroll: bool) -> *View {
 fn point(s: *State, x: i64, y: i64) -> Hit {
     let v = hit(s, x, y, false)
     if v == null { return zeroed(Hit) }
-    Hit { view: v.id, item: item_at(v, x, y) }
+    Hit { view: v.id, item: row_at(v, x, y) }
 }
 
 fn equal(a: Hit, b: Hit) -> bool { a.view == b.view && a.item == b.item }
@@ -77,11 +97,23 @@ fn maintain(s: *State) {
     while v != null {
         if v.kind == Button || v.kind == Split {
             let to = if s.hover.view == v.id { 1000 } else { 0 }
+            let style = v.style
             let t = &v.fade
-            if t.to != to || s.theme.motion_ms == 0 {
-                retarget(t, to, s.clock, s.theme.motion_ms, EaseOut)
+            if t.to != to || style.motion_ms == 0 {
+                retarget(t, to, s.clock, style.motion_ms, style.curve)
             }
             frame_time(s, t)
+            if v.kind == Button {
+                let target = if s.press.view == v.id { to } else { 0 }
+                let p = &v.depression
+                let duration = if style.depth > 0 || v.renderer != null { style.motion_ms } else { 0 }
+                if p.to != target || duration == 0 {
+                    // A quick tap still reaches the bottom of its stroke.
+                    if target == 1000 { retarget(p, target, s.clock, 0, EaseOut) }
+                    else { retarget(p, 0, s.clock, duration, style.curve) }
+                }
+                frame_time(s, p)
+            }
         }
         v = v.next
     }
@@ -97,7 +129,7 @@ fn reveal(s: *State, target: *View) {
             else if pos + target.bounds.height > box.height {
                 p.offset += min(pos, pos + target.bounds.height - box.height)
             }
-            place(s, p, p.bounds, p.clip)
+            place(s, p, p.bounds, if p.plane != null && p.plane.root == p { p.plane.outer } else { p.clip })
         }
         p = p.parent
     }
@@ -307,7 +339,7 @@ fn slide(v: *View, y: i64) {
     v.remainder = 0
 }
 
-fn pointer(comptime A: type, h: *Host(A), e: g.Event, x: i64, y: i64, down: bool, up: bool) -> Reply(A) {
+fn pointer(comptime A: type, h: *Host(A), x: i64, y: i64, down: bool, up: bool) -> Reply(A) {
     let s = h.state
     let popup = s.current.popup
     let key = point(s, x, y)
@@ -320,23 +352,24 @@ fn pointer(comptime A: type, h: *Host(A), e: g.Event, x: i64, y: i64, down: bool
         if !equal(s.previous_click, key) { s.previous_click = zeroed(Hit) }
         if popup != null {
             let children = popup.children
-            if children.len < 2 || !g.contains(children[1].clip, x, y) {
+            if children.len < 2 || !covers(children[1], x, y) {
                 s.capture = true
                 return send(h, popup, Dismiss, 0)
             }
         }
         let track = hit(s, x, y, true)
         if track != null {
+            let p = local_point(track, x, y)
             let knob = thumb(track)
             let box = inset(track.bounds, track.pad)
-            if knob.height > 0 && g.contains(g.rect(knob.x - 4, box.y, 9, box.height), x, y) {
+            if knob.height > 0 && g.contains(g.rect(knob.x - 4, box.y, 9, box.height), p.x, p.y) {
                 s.scrolling = track.id
                 s.capture = true
                 s.press = zeroed(Hit)
-                s.grab = y - knob.y
+                s.grab = p.y - knob.y
                 if s.grab < 0 || s.grab >= knob.height {
                     s.grab = knob.height / 2
-                    slide(track, y - s.grab)
+                    slide(track, p.y - s.grab)
                 }
                 h.redraw = true
                 return Used
@@ -347,15 +380,19 @@ fn pointer(comptime A: type, h: *Host(A), e: g.Event, x: i64, y: i64, down: bool
         s.capture = true
         s.press = key
         change_focus(s, v.id, false)
-        if v.kind == Split { s.grab = x - v.divider.x }
-        if v.field != null { edit_field(h, v, e); }
+        let p = local_point(v, x, y)
+        if v.kind == Split { s.grab = p.x - v.divider.x }
+        if v.field != null { edit_field(h, v, g.Click(p.x, p.y)); }
         h.redraw = true
         return Used
     }
     if !s.capture { return if key.view != 0 || popup != null { Used } else { Ignored } }
     if s.scrolling != 0 {
         let track = find(&s.current, s.scrolling)
-        if track != null { slide(track, y - s.grab) }
+        if track != null {
+            let p = local_point(track, x, y)
+            if p.valid { slide(track, p.y - s.grab) }
+        }
         if up { s.capture = false; s.scrolling = 0 }
         h.redraw = true
         return Used
@@ -364,8 +401,12 @@ fn pointer(comptime A: type, h: *Host(A), e: g.Event, x: i64, y: i64, down: bool
     let v = find(&s.current, pressed.view)
     if up { s.capture = false; s.press = zeroed(Hit); h.redraw = true }
     if v == null { return Used }
-    if v.field != null { edit_field(h, v, e); }
-    else if v.kind == Split { adjust(v, x - s.grab); h.redraw = true }
+    let p = local_point(v, x, y)
+    if v.field != null {
+        if p.valid { edit_field(h, v, if up { g.Release(p.x, p.y) } else { g.Motion(p.x, p.y) }); }
+        else if up { edit_field(h, v, g.Leave); }
+    }
+    else if v.kind == Split && p.valid { adjust(v, p.x - s.grab); h.redraw = true }
     else if up && equal(key, pressed) {
         if v.kind == Button { return send(h, v, Activate, 0) }
         if collection(v) && key.item != 0 {
@@ -391,9 +432,9 @@ fn route(comptime A: type, h: *Host(A), e: g.Event) -> Reply(A) {
     }
     var text = false
     match e {
-        g.Click(x, y) => { return pointer(h, e, x, y, true, false) }
-        g.Release(x, y) => { return pointer(h, e, x, y, false, true) }
-        g.Motion(x, y) => { return pointer(h, e, x, y, false, false) }
+        g.Click(x, y) => { return pointer(h, x, y, true, false) }
+        g.Release(x, y) => { return pointer(h, x, y, false, true) }
+        g.Motion(x, y) => { return pointer(h, x, y, false, false) }
         g.Leave => {
             s.hover = zeroed(Hit)
             s.inside = false

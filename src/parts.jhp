@@ -1,0 +1,44 @@
+// Immutable geometry and color references. A live window owns a copy
+// independent of the application's short-lived JSON and glyph arenas.
+import std.arena as mem
+import std.slice { clone }
+
+pub const HOVER = 1
+pub const PRESSED = 2
+pub const SELECTED = 4
+pub const FOCUSED = 8
+pub const DISABLED = 16
+pub const ACCENT = 32
+
+pub type Edge = Entire | Top | Right | Bottom | Left
+pub type Color = Inherit | Fixed(i64) | Role(i64)
+
+pub struct Layer {
+    inset: [4]i64, edge: Edge, size: i64, radius: i64, stroke: i64, opacity: i64
+    top: Color, bottom: Color, path: [][2]i64, require: i64, exclude: i64
+}
+
+pub struct Rule {
+    name: str, inset: [4]i64, ink: [7]Color, layers: []Layer, next: *Rule
+}
+
+pub fn copy(a: *mem.Arena, src: *Rule) -> *Rule {
+    var first: *Rule = null
+    var tail = &first
+    var item = src
+    while item != null {
+        let rule = mem.alloc_one(Rule, a)
+        rule.name = str(clone(u8, a, item.name))
+        rule.inset = item.inset
+        rule.ink = item.ink
+        let layers = clone(Layer, a, item.layers)
+        for i in 0..layers.len {
+            if layers[i].path.len != 0 { layers[i].path = clone([2]i64, a, layers[i].path) }
+        }
+        rule.layers = layers
+        *tail = rule
+        tail = &rule.next
+        item = item.next
+    }
+    first
+}

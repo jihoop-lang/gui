@@ -2,9 +2,21 @@ import "../mod.jhp" as g
 import "view.jhp" { Host, View, host, begin, layout, paint, report_damage, release,
                     wait_ms, event, Emit, Ignored, Used }
 import "style.jhp" { dark }
+import "profile.jhp" { load_theme }
+import "../theme.jhp" as th
+import std.arena as mem
+import std.string { to_c }
+import std.io { put }
 import std.time { monotonic_ns }
 
-fn loop(comptime S: type, comptime A: type, h: *Host(A), state: *S,
+fn reload(comptime A: type, h: *Host(A), entries: **u8, id: str) {
+    let a = mem.arena()
+    defer mem.release(a)
+    let reason = load_theme(a, h, entries, id, "")
+    if reason.len != 0 { put(2, to_c(a, format(a, f"gui: {reason}\n"))) }
+}
+
+fn loop(comptime S: type, comptime A: type, h: *Host(A), state: *S, entries: **u8, id: str,
         comptime build: fn(*Host(A), *S) -> *View, comptime update: fn(*S, A)) -> i64 {
     let w = h.window
     var deadline = -1
@@ -13,7 +25,7 @@ fn loop(comptime S: type, comptime A: type, h: *Host(A), state: *S,
         if h.redraw || (deadline >= 0 && now >= deadline) {
             begin(h, now)
             let root = build(h, state)
-            if !g.clear(w, h.theme.background) || !layout(h, root, g.rect(0, 0, w.width, w.height)) ||
+            if !th.clear(w, h.theme) || !layout(h, root, g.rect(0, 0, w.width, w.height)) ||
                !paint(h) || !report_damage(h) || !g.present(w) { return 3 }
             let delay = wait_ms(h)
             deadline = if delay < 0 { -1 } else { now + delay }
@@ -32,8 +44,14 @@ fn loop(comptime S: type, comptime A: type, h: *Host(A), state: *S,
                     Used => {}
                     Ignored => {
                         match e {
-                            g.Key(code) => { if code == 27 { return 0 } }
-                            g.Stroke(code, mods) => { if code == 27 && mods == 0 { return 0 } }
+                            g.Key(code) => {
+                                if code == 27 { return 0 }
+                                if code == g.F1 + 4 { reload(h, entries, id) }
+                            }
+                            g.Stroke(code, mods) => {
+                                if code == 27 && mods == 0 { return 0 }
+                                if code == g.F1 + 4 && mods == 0 { reload(h, entries, id) }
+                            }
                             _ => {}
                         }
                     }
@@ -50,7 +68,7 @@ pub fn run(comptime S: type, comptime A: type, title: *u8, width: i64, height: i
            state: *S, comptime build: fn(*Host(A), *S) -> *View, comptime update: fn(*S, A)) -> i64 {
     var w = zeroed(g.Window)
     if !g.open(&w, title, width, height, entries) { return 1 }
-    session(&w, entries, state, build, update)
+    session(&w, entries, "gui", state, build, update)
 }
 
 // Give launchers and compositor rules a stable ID independent of the title.
@@ -58,10 +76,10 @@ pub fn run_app(comptime S: type, comptime A: type, id: str, title: *u8, width: i
                state: *S, comptime build: fn(*Host(A), *S) -> *View, comptime update: fn(*S, A)) -> i64 {
     var w = zeroed(g.Window)
     if !g.open_app(&w, id, title, width, height, entries) { return 1 }
-    session(&w, entries, state, build, update)
+    session(&w, entries, id, state, build, update)
 }
 
-fn session(comptime S: type, comptime A: type, w: *g.Window, entries: **u8,
+fn session(comptime S: type, comptime A: type, w: *g.Window, entries: **u8, id: str,
            state: *S, comptime build: fn(*Host(A), *S) -> *View, comptime update: fn(*S, A)) -> i64 {
     defer g.close(w)
     let regular = g.interface_font(w, entries, false)
@@ -70,7 +88,8 @@ fn session(comptime S: type, comptime A: type, w: *g.Window, entries: **u8,
     g.enable_keyboard(w)
     g.enable_text_input(w, g.PlainText)
     let h = host(A, w, regular, bold, dark())
-    let status = loop(h, state, build, update)
+    reload(h, entries, id)
+    let status = loop(h, state, entries, id, build, update)
     release(h)
     status
 }

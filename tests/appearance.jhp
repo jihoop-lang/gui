@@ -1,0 +1,240 @@
+import "../mod.jhp" as g
+import "../theme.jhp" as th
+import "../widgets.jhp" as ui
+import "../icons.jhp" as icons
+import "../effects.jhp" as fx
+import std.arena as mem
+import std.testing { expect, expect_equal }
+
+fn pixel(w: *g.Window, x: i64, y: i64) -> i64 {
+    let pixels = g.read_pixels(w) as *u32
+    (pixels[y * w.pixels_w + x] as i64) & 0xffffff
+}
+
+fn draw_symbol(w: *g.Window) -> i64 {
+    expect(g.clear(w, 0x123456))
+    expect(icons.draw(w, icons.Add, g.rect(2, 2, 16, 16), 0x012345))
+    expect(g.present(w))
+    pixel(w, 4, 4)
+}
+
+pub fn test_icon_commit() {
+    let a = mem.arena()
+    defer mem.release(a)
+    var w = zeroed(g.Window)
+    var other = zeroed(g.Window)
+    expect(g.offscreen(&w, 24, 24))
+    defer g.close(&w)
+    expect(g.offscreen(&other, 24, 24))
+    defer g.close(&other)
+    var profile = th.iris()
+    var pending = zeroed(th.IconSet)
+    defer th.release_icons(&w, &pending)
+    expect_equal(th.parse(a, "{\"icons\":{\"Add\":\"rgba.png\"}}", "gui", "tests/data", &profile), "")
+    expect_equal(th.prepare_icons(a, &w, &profile, &pending), "")
+    expect_equal(draw_symbol(&w), 0x123456)
+    th.apply_icons(&w, &pending)
+    expect_equal(draw_symbol(&w), 0xff0000)
+    expect_equal(draw_symbol(&other), 0x123456)
+    let bad = "{\"icons\":{\"Add\":\"rgba.png\",\"Close\":\"missing.png\"}}"
+    expect_equal(th.parse(a, bad, "gui", "tests/data", &profile), "")
+    expect(th.prepare_icons(a, &w, &profile, &pending).len > 0)
+    expect_equal(draw_symbol(&w), 0xff0000)
+    th.apply_icons(&w, &pending)
+    expect_equal(draw_symbol(&w), 0x123456)
+}
+
+struct Calls { bodies: i64, entries: i64, down: bool, travel: i64 }
+
+fn decorate(w: *g.Window, p: *ui.Part) -> ui.Finish {
+    let calls = p.data as *Calls
+    if p.kind == ui.Button {
+        calls.bodies += 1
+        calls.down = p.pressed
+        calls.travel = p.travel
+        if !g.fill(w, p.box, if p.pressed { 0xfbca44 } else { 0x03776b }) { return ui.PaintFailed }
+        p.ink = 0xffffff
+        return ui.DrawContent
+    }
+    if p.part == ui.Entry {
+        calls.entries += 1
+        if !g.fill(w, p.box, if p.selected { 0xd73983 } else { 0xfffae1 }) { return ui.PaintFailed }
+        return ui.Painted
+    }
+    ui.DefaultPaint
+}
+
+fn choose(id: i64) -> i64 { id }
+
+pub fn test_custom_skin() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 320, 160))
+    defer g.close(&w)
+    var env: [2]*u8 = ["JIHOOP_GUI_ASSETS=assets", null]
+    let face = g.interface_font(&w, &env[0], false)
+    expect(face != null)
+    let h = ui.host(i64, &w, face, null, ui.light())
+    defer ui.release(h)
+    var calls = zeroed(Calls)
+    var skin = ui.skin(decorate)
+    skin.data = &calls as *u8
+    h.skin = &skin
+    let rows = [ui.item(1, "Top"), ui.item(2, "Bottom")]
+    let region = g.rect(20, 30, 100, 64)
+    let m = fx.compose(fx.translate(8.0, 5.0), fx.rotate(region, 9.0))
+    let hit = fx.project(m, 32, 62)
+    for i in 0..3 {
+        calls = zeroed(Calls)
+        ui.begin(h, i * 30)
+        let button = ui.at(ui.transform(ui.button(h, 1, "Enter", 5), m), region)
+        let list = ui.at(ui.list(h, 2, rows[..], 2, choose), g.rect(164, 22, 132, 88))
+        expect(ui.layout(h, ui.stack(h, [button, list]), g.rect(0, 0, 320, 160)))
+        expect(g.clear(&w, 0x080808) && ui.paint(h) && ui.report_damage(h) && g.present(&w))
+        expect_equal(calls.bodies, 1)
+        expect_equal(calls.entries, 2)
+        expect_equal(pixel(&w, 196, 38), 0xfffae1)
+        expect_equal(pixel(&w, 196, 72), 0xd73983)
+        expect_equal(pixel(&w, hit.x, hit.y), if i == 1 { 0xfbca44 } else { 0x03776b })
+        expect_equal(calls.down, i == 1)
+        if i == 0 { ui.event(h, g.Click(hit.x, hit.y)) }
+        if i == 1 {
+            expect_equal(calls.travel, 1000)
+            ui.event(h, g.Release(hit.x, hit.y))
+        }
+    }
+    expect(ui.wait_ms(h) >= 0)
+}
+
+pub fn test_brushes() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 240, 160))
+    defer g.close(&w)
+    let a = mem.arena()
+    defer mem.release(a)
+    var p = th.iris()
+    let doc = "{\"metrics\":{\"border_width\":2,\"ring_width\":2,\"depth\":4},\"gradients\":{\"surface\":[\"#f00\",\"#00f\"]}}"
+    expect_equal(th.parse(a, doc, "gui", "", &p), "")
+    let box = g.rect(16, 20, 100, 100)
+    let b = fx.bitmap(32, 32)
+    defer fx.free(b)
+    expect(fx.polygon(b, [[0, 0], [32, 0], [0, 32]], 0x00c4a7, 1.0))
+    let texture = fx.upload(&w, b)
+    expect(g.clear(&w, 0))
+    expect(fx.shadow(&w, box, 10, 2, 3, 12.0, 0x808080, 0.5))
+    expect(fx.glow(&w, box, 10, 3.0, 16.0, 0xbada55, 0.75))
+    expect(th.card(&w, box, p.style))
+    expect(g.image(&w, texture, g.rect(142, 16, 64, 64)))
+    expect(fx.cubic(&w, [[130, 95], [150, 150], [185, 65], [225, 90]], 2.0, 0xffffff))
+    expect(g.present(&w))
+    expect(pixel(&w, 65, 35) > 0xc00000)
+    expect((pixel(&w, 65, 100) & 255) > 190)
+    expect_equal(pixel(&w, 154, 28), 0x00c4a7)
+    expect_equal(pixel(&w, 198, 70), 0)
+}
+
+pub fn test_font_cache() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 160, 96))
+    defer g.close(&w)
+    let a = mem.arena()
+    defer mem.release(a)
+    let path = "assets/JihoopGori-Regular.ttf"
+    let face = g.cached_font(&w, path)
+    expect(face != null && g.cached_font(&w, path) == face)
+    expect(g.cached_font(&w, "assets/OFL.txt") == null)
+    let h = ui.host(i64, &w, null, null, ui.light())
+    defer ui.release(h)
+    var p = th.iris()
+    p.font = str(path)
+    p.mono_font = "assets/JihoopGoriMono-Regular.ttf"
+    expect_equal(ui.apply_profile(a, h, null, &p), "")
+    expect(h.mono != null && h.mono != face)
+    ui.begin(h, 0)
+    expect(g.clear(&w, p.style.background))
+    expect(ui.layout(h, ui.label(h, "한글 A"), g.rect(0, 0, 160, 96)))
+    expect(ui.paint(h) && g.present(&w))
+}
+
+// Control geometry stays in layout coordinates. A stylesheet may change
+// just the label rectangle and selected pixels, even after its arena dies.
+fn assign(h: *ui.Host(i64), doc: str) -> bool {
+    let a = mem.arena()
+    defer mem.release(a)
+    var p = th.iris()
+    var env: [2]*u8 = ["JIHOOP_GUI_ASSETS=assets", null]
+    th.parse(a, doc, "app", ".", &p).len == 0 && ui.apply_profile(a, h, &env[0], &p).len == 0
+}
+
+pub fn test_part_paint() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 128, 64))
+    defer g.close(&w)
+    let h = ui.host(i64, &w, null, null, ui.dark())
+    defer ui.release(h)
+    let doc = `{"parts":{
+        "item":{"ink":{"normal":"#fff","selected":"accent","disabled":"#123"},"inset":[6,3,4,2],
+            "layers":[{"fill":"surface"},{"fill":"#0f0","edge":"left","size":3,"when":"selected"},
+                      {"fill":"#00f","path":[[100,500],[900,500]],"stroke":3}]},
+        "gui.button":{"layers":[{"fill":"#f00"},{"fill":"#ff0","when":"hover"}]},
+        "confirm":{"layers":[{"fill":"#ddd"},{"fill":"#f00","when":"pressed"}]}}}`
+    expect(assign(h, doc))
+    let box = g.rect(4, 8, 120, 48)
+    var t = ui.dark()
+    t.accent = 0x135731
+    expect(g.clear(&w, 0))
+    let p = th.part(&w, "item", box, t, th.SELECTED)
+    expect(p.ok && p.styled)
+    expect_equal(p.ink, t.accent)
+    expect_equal(p.content, g.rect(10, 11, 110, 43))
+    expect(g.present(&w))
+    expect_equal(pixel(&w, 5, 20), 0x00ff00)
+    expect_equal(pixel(&w, 70, 32), 0x0000ff)
+    expect_equal(pixel(&w, 46, 20), t.surface)
+    expect(g.clear(&w, 0))
+    let small = th.part(&w, "item", g.rect(0, 0, 4, 3), t, th.SELECTED | th.DISABLED)
+    expect_equal(small.content, g.rect(4, 3, 0, 0))
+    expect_equal(small.ink, 0x112233)
+    expect(g.present(&w))
+    expect(!assign(h, `{"parts":{"item":{"layers":[]}},"icons":{"Add":"bad.png"}}`))
+    for i in 0..4 {
+        ui.begin(h, i * 200)
+        let key = ui.button(h, 8, "", 77)
+        if i >= 2 { ui.role(key, "confirm"); }
+        expect(ui.layout(h, key, box))
+        expect(g.clear(&w, 0) && ui.paint(h) && ui.report_damage(h) && g.present(&w))
+        let color = if i == 0 || i == 3 { 0xff0000 } else if i == 1 { 0xffff00 } else { 0xdddddd }
+        expect_equal(pixel(&w, 32, 22), color)
+        if i == 0 { ui.event(h, g.Motion(32, 22)); }
+        if i == 2 { ui.event(h, g.Click(32, 22)); }
+    }
+    match ui.event(h, g.Release(32, 22)) { ui.Emit(n) => expect_equal(n, 77), _ => expect(false) }
+    expect(assign(h, "{}"))
+    expect(!th.part(&w, "item", box, t, 0).styled)
+}
+
+// A bottom rule replaces only the outer border. Depth, ring and press
+// travel must still work when selected independently by the application.
+pub fn test_control_layers() {
+    var w = zeroed(g.Window)
+    expect(g.offscreen(&w, 108, 40))
+    defer g.close(&w)
+    var t = ui.dark()
+    t.radius = 0
+    t.depth = 4
+    t.border_width = 2
+    t.ring_width = 2
+    t.controls.underline = true
+    t.controls.flat_panels = true
+    expect(g.clear(&w, t.background))
+    expect(th.plate(&w, g.rect(0, 0, 32, 32), t, t.raised, false))
+    expect(th.plate(&w, g.rect(36, 0, 32, 32), t, t.raised, true))
+    expect(th.card(&w, g.rect(72, 0, 32, 32), t))
+    expect(g.present(&w))
+    expect_equal(pixel(&w, 16, 0), t.ring)
+    expect_equal(pixel(&w, 16, 12), t.raised)
+    expect_equal(pixel(&w, 16, 24), t.outline)
+    expect_equal(pixel(&w, 16, 29), t.shadow)
+    expect_equal(pixel(&w, 52, 1), t.background)
+    expect_equal(pixel(&w, 52, 28), t.accent)
+    expect_equal(pixel(&w, 88, 28), t.surface)
+}

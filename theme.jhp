@@ -1,0 +1,7 @@
+// Import the profile layer on demand. Low-level apps and widget hosts
+// share the same value types and the same component painters.
+pub import "widgets/style.jhp" { Theme, Controls, FieldFrame, FieldOutline, FieldUnderline, FieldPlate, Gradient, Gradients }
+pub import "theme/profile.jhp" *
+pub import "theme/paint.jhp" *
+pub import "theme/assets.jhp" *
+pub import "theme/parts.jhp" *
